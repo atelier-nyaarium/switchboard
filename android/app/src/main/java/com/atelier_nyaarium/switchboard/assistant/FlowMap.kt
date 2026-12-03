@@ -149,7 +149,7 @@ private fun givenOf(raw: JsonElement): SiteGiven? =
 
 private fun pointerGivenOf(raw: JsonElement): SiteGiven? = (raw as? JsonPrimitive)?.let { SiteGiven.Literal(it.content) }
 
-/** Call-site bindings and parent. */
+/** Run-site bindings and parent. */
 private data class Site(val given: Map<String, SiteGiven>, val outer: String?)
 
 private data class LineKey(val from: FlowKey, val to: FlowKey, val act: FlowAct, val onFailure: Boolean, val case: FlowCase?)
@@ -213,7 +213,7 @@ private const val SCHEDULE_LABEL = "Schedule"
 private const val ASSISTANT_LABEL = "Assistant"
 private const val IFTTT_LABEL = "IFTTT"
 
-/** Nearest ancestor call site. */
+/** Nearest ancestor run site. */
 private fun siteAbove(sites: Map<String, Site>, path: String): String? {
 	var at = path
 	while (true) {

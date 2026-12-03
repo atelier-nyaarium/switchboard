@@ -274,7 +274,7 @@ class ScriptDraftTest {
 	@Test
 	fun aScriptOnlyCardShowsItsFirstLineOfScriptAndWhereItStarts() {
 		val cards = listOf(
-			StepDraft.ScriptOnly("kept", FunctionStep.Unparsed("humid = \"1\"")),
+			StepDraft.ScriptOnly("script-only", FunctionStep.Unparsed("humid = \"1\"")),
 			StepDraft.Action("plain", plugDraft(SANDBOX_DEVICE, "on")),
 			StepDraft.ScriptOnly("block", FunctionStep.Unparsed("parallel {")),
 		)
@@ -286,15 +286,15 @@ class ScriptDraftTest {
 			statements = listOf(ScriptStatement("0", 0, 11), ScriptStatement("1", 12, 42), ScriptStatement("2", 43, text.length.toLong())),
 		)
 
-		assertEquals(mapOf("kept" to ScriptOnlyLine("humid = \"1\"", 0), "block" to ScriptOnlyLine("parallel {", 43)), scriptOnlyLines(cards, print))
+		assertEquals(mapOf("script-only" to ScriptOnlyLine("humid = \"1\"", 0), "block" to ScriptOnlyLine("parallel {", 43)), scriptOnlyLines(cards, print))
 		assertEquals(emptyMap<String, ScriptOnlyLine>(), scriptOnlyLines(cards, null))
 	}
 
 	@Test
 	fun aRowSaysItsScriptHasErrorsWhenAFunctionItReachesHoldsThem() {
-		val call = FunctionStep.RunFunction(function = "inner")
+		val runFunction = FunctionStep.RunFunction(function = "inner")
 		val rows = listOf(
-			functionRow("outer", "Outer", listOf("mine"), steps = listOf(call)),
+			functionRow("outer", "Outer", listOf("mine"), steps = listOf(runFunction)),
 			functionRow("inner", "Inner", emptyList(), steps = listOf(FunctionStep.Unparsed("x("))),
 			functionRow("fine", "Fine", listOf("other")),
 		)
@@ -358,9 +358,9 @@ class ScriptDraftTest {
 
 	@Test
 	fun theErrorsAskNamesWhoRunsATargetAndNoOneForACopy() {
-		val call = FunctionStep.RunFunction(function = "inner")
+		val runFunction = FunctionStep.RunFunction(function = "inner")
 		val rows = listOf(
-			functionRow("warm", "Warm", listOf("mine"), steps = listOf(call)),
+			functionRow("warm", "Warm", listOf("mine"), steps = listOf(runFunction)),
 			functionRow("inner", "Inner", listOf("other"), steps = listOf(plugStep("on"))).copy(runBy = listOf("warm")),
 		)
 		val listed = offer.copy(functions = offer.functions!!.copy(rows = rows))

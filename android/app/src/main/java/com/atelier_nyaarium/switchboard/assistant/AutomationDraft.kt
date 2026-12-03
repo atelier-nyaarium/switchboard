@@ -414,12 +414,12 @@ internal data class AutomationDraft(
 		return swappedTarget(targetOf(row, offer)).let { it.copy(inside = it.inside + id) }
 	}
 
-	/** Untouched copies whose row moved, read again. */
+	/** Untouched copies whose row changed, read again. */
 	fun freshened(offer: AutomationOffer): AutomationDraft {
-		val moved = targets.values.mapNotNull { held ->
+		val changed = targets.values.mapNotNull { held ->
 			offer.functions?.row(held.id)?.takeIf { !held.heldOverRow() && it.revision != held.base }
 		}
-		return moved.fold(this) { draft, row -> draft.swappedTarget(targetOf(row, offer)) }
+		return changed.fold(this) { draft, row -> draft.swappedTarget(targetOf(row, offer)) }
 	}
 
 	/** True means edits dropped. */

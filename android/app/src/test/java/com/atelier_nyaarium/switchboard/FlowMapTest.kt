@@ -218,11 +218,11 @@ class FlowMapTest {
 			),
 		)
 		val graph = flowGraph(input(rows))
-		val call = graph.line(FlowKey.Function("warm"), FlowKey.Function("blink"))
+		val runLine = graph.line(FlowKey.Function("warm"), FlowKey.Function("blink"))
 		val newest = flowFacts(graph, flowRuns(rows))
 		val chosen = flowFacts(graph, flowRuns(rows), prefer = "mine")
 
-		assertEquals(listOf(FlowColour.RED, FlowColour.OK), listOf(colourOf(newest.lines[call]), colourOf(chosen.lines[call])))
+		assertEquals(listOf(FlowColour.RED, FlowColour.OK), listOf(colourOf(newest.lines[runLine]), colourOf(chosen.lines[runLine])))
 		val lamp = FlowKey.Plug(SANDBOX_DEVICE)
 		assertEquals(listOf(FlowColour.RED, FlowColour.OK), listOf(colourOf(newest.nodes.getValue(lamp)), colourOf(chosen.nodes.getValue(lamp))))
 		assertEquals(

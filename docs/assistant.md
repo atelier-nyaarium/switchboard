@@ -154,7 +154,7 @@ Router's record names. That Gateway feeds it events. The session decides what to
         Console's entities, and the Console's hint and completions above the keyboard for the placeholder
         under the cursor. Its back arrow returns to the automation with the text as typed. An If's
         Condition opens the same page in expression mode (`TextMode.EXPRESSION`): one expression, bare
-        names, and under it the issue a save would refuse or the warning that the newest event makes
+        names, and under it the error a save would report or the warning that the newest event makes
         it neither true nor false, from `automation_preview`'s `condition` (`conditionAsk`); no
         preview of the value itself. A Switch's Subject, a Variable's Value and an Await's Task open
         it too, as expressions with no preview (`expressionAt`). Any text that holds a placeholder shows the Gateway's filled form in a box
@@ -619,7 +619,7 @@ cannot rewrite what sorts its own events.
   effect rather than repeating it.
 - **Before a save:** `automation_preview` answers an event trigger's matches as above, and for any
   trigger its names as they stand now (`names`; an event's are its newest match's). Sent a `text`,
-  it answers the text filled from those names (`filled`) or the placeholder a save would refuse
+  it answers the text filled from those names (`filled`) or the placeholder error a save would report
   (`placeholder`).
   `automation_list` answers `serves`: the trigger kinds, each action's catalogue row (kind, label,
   `confirm`, `home` and its parameters), the numbers its sensors read and its devices. The phone's

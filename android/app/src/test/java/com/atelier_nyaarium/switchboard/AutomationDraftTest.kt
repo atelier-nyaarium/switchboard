@@ -793,9 +793,9 @@ class AutomationPartsTest {
 			actions = FULL.actions.map { row -> if (row.kind == "device_set") row.copy(params = row.params + ParamOffer("level", "Level", "dial")) else row },
 		)
 		val retired = FULL.copy(actions = FULL.actions.filter { it.kind != "device_set" })
-		val kept = { action: AutomationAction, offer: AutomationOffer -> actionDraftOf(action, offer) is ActionDraft.Unsupported }
+		val unsupported = { action: AutomationAction, offer: AutomationOffer -> actionDraftOf(action, offer) is ActionDraft.Unsupported }
 
-		assertEquals(listOf(false, true, true, true), listOf(kept(lamp, FULL), kept(lamp, dialled), kept(lamp, retired), kept(messaged, TELL_ONLY)))
+		assertEquals(listOf(false, true, true, true), listOf(unsupported(lamp, FULL), unsupported(lamp, dialled), unsupported(lamp, retired), unsupported(messaged, TELL_ONLY)))
 		assertEquals(messaged, actionOf(actionDraftOf(messaged, TELL_ONLY), TELL_ONLY))
 		assertEquals(listOf("tell_assistant", "ifttt_trigger"), addableActions(dialled, emptyList()).map { it.kind })
 		val voiced = FULL.copy(
@@ -864,15 +864,15 @@ class AutomationPartsTest {
 			listOf(Triple("key-1", "value2", "{x} here"), Triple("key-0", "value2", "{x} here"), Triple("key-1", "value1", "{x} here"), Triple("key-1", "value2", "{y} here"))
 				.map { (at, param, text) -> refusedPlaceholder(refused, at, param, text) },
 		)
-		val kept = eventDraft().copy(steps = listOf(StepDraft.Action(EVENT_ACTION_KEY, ActionDraft.Unsupported(future))))
+		val unsupported = eventDraft().copy(steps = listOf(StepDraft.Action(EVENT_ACTION_KEY, ActionDraft.Unsupported(future))))
 		val messaged = eventDraft().copy(steps = listOf(StepDraft.Action(EVENT_ACTION_KEY, toldDraft("now", "{x} here"))))
-		val onKept = AutomationSaid.Placeholder(EVENT_ACTION_KEY, "message", 0, 3, "no name x", "")
+		val onUnsupported = AutomationSaid.Placeholder(EVENT_ACTION_KEY, "message", 0, 3, "no name x", "")
 		val onField = AutomationSaid.Placeholder(EVENT_ACTION_KEY, "message", 0, 3, "no name x", "{x} here")
 		val shown = { said: AutomationSaid?, draft: AutomationDraft, offer: AutomationOffer -> generalLine(said, draft, offer) != null }
 		assertEquals(
 			listOf(true, false, true, true, false),
 			listOf(
-				shown(onKept, kept, FULL),
+				shown(onUnsupported, unsupported, FULL),
 				shown(onField, messaged, FULL),
 				shown(onField, messaged, TELL_ONLY),
 				shown(AutomationSaid.Line("no"), messaged, FULL),

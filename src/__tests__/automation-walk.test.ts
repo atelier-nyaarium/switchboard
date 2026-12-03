@@ -65,9 +65,9 @@ describe("the one walk's vectors", () => {
 
 describe("the walk through a run_function", () => {
 	const tell = { kind: "action", action: "tell_assistant", args: { when: { kind: "literal", value: "now" } } };
-	const call = (fn: string) => ({ kind: "run_function", function: fn });
+	const runFunction = (fn: string) => ({ kind: "run_function", function: fn });
 	const fn = (steps: unknown[]) => ({ name: "F", params: [], steps });
-	const pointing = { enabled: true, trigger: { kind: "interval", everyMin: 5 }, actions: [call("a")] };
+	const pointing = { enabled: true, trigger: { kind: "interval", everyMin: 5 }, actions: [runFunction("a")] };
 	const automation = {
 		...pointing,
 		actions: [{ kind: "run_function", function: "a" }],
@@ -79,7 +79,7 @@ describe("the walk through a run_function", () => {
 		});
 
 	it("answers a target's steps under its run's path, a function reached twice at two paths", () => {
-		const reachedTwice = rows({ a: fn([call("b"), tell, call("b")]), b: fn([tell]) });
+		const reachedTwice = rows({ a: fn([runFunction("b"), tell, runFunction("b")]), b: fn([tell]) });
 
 		expect(reachedTwice).toEqual([
 			["0.0", "run_function"],
@@ -90,11 +90,15 @@ describe("the walk through a run_function", () => {
 		]);
 	});
 
-	it("follows no call into a function already above it, one not held, or past its bound", () => {
+	it("follows no run into a function already above it, one not held, or past its bound", () => {
 		const wide = (target: string) =>
-			Array.from({ length: 8 }, () => ({ kind: "if", condition: "true", steps: [call(target), tell, tell] }));
-		const looping = rows({ a: fn([call("b")]), b: fn([call("a")]) });
-		const missing = rows({ a: fn([call("gone")]) });
+			Array.from({ length: 8 }, () => ({
+				kind: "if",
+				condition: "true",
+				steps: [runFunction(target), tell, tell],
+			}));
+		const looping = rows({ a: fn([runFunction("b")]), b: fn([runFunction("a")]) });
+		const missing = rows({ a: fn([runFunction("gone")]) });
 		const bounded = rows({ a: fn(wide("b")), b: fn(wide("c")), c: fn([tell]) }).filter(
 			(row) => row[2] !== undefined,
 		);
@@ -120,7 +124,7 @@ describe("the step path vectors", () => {
 });
 
 describe("the walk's step path", () => {
-	it("reads a step's call site from its path, and orders paths as written", () => {
+	it("reads a step's run site from its path, and orders paths as written", () => {
 		const followed = cases.find((vector) => vector.reached.some((row) => row.reach === "step")) as Case;
 		const paths = walkOf(followed).map((at) => at.path);
 

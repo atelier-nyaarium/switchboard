@@ -42,7 +42,7 @@ export const AUTOMATION_SAVE_REFUSALS = [
 	"newer_automation",
 	/** Every derived id it may take is held. */
 	"no_free_id",
-	/** `id`: a function its calls reach again. */
+	/** `id`: a function its runs reach again. */
 	"loop",
 	/** `id`: shared unnamed function. */
 	"unnamed",

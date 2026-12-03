@@ -94,8 +94,8 @@ class FunctionDraftTest {
 		)
 		val offer = offerOf(
 			SANDBOX_SERVES.copy(devices = listOf(
-				AutomationDeviceOffer("switch-a", "Lamp A"),
-				AutomationDeviceOffer("switch-b", "Lamp B"),
+				AutomationDeviceOffer("device-a", "Lamp A"),
+				AutomationDeviceOffer("device-b", "Lamp B"),
 			)),
 			away = false,
 			functions = listOf(function),
@@ -105,7 +105,7 @@ class FunctionDraftTest {
 			2L,
 			Automation(enabled = true, trigger = CROSSING, actions = listOf(AutomationAction.RunFunction(
 				"two-devices",
-				args = buildJsonObject { put("lamp", "switch-a"); put("lamp2", "switch-b") },
+				args = buildJsonObject { put("lamp", "device-a"); put("lamp2", "device-b") },
 			))),
 			"Mine",
 		)
@@ -216,7 +216,7 @@ class FunctionDraftTest {
 		val deviceArg = wireJson.decodeFromJsonElement(StepArg.serializer(), (written(savedFunction)[1] as FunctionStep.Action).args.getValue("device"))
 		assertEquals(StepArg.Expression("lamp3"), deviceArg)
 		assertEquals(
-			buildJsonObject { put("lamp", "switch-a"); put("lamp3", "switch-b") },
+			buildJsonObject { put("lamp", "device-a"); put("lamp3", "device-b") },
 			(written(op.automation).single() as AutomationAction.RunFunction).args,
 		)
 	}
@@ -241,7 +241,7 @@ class FunctionDraftTest {
 			steps.map { step -> wireJson.decodeFromJsonElement(StepArg.serializer(), step.args.getValue("device")) },
 		)
 		assertEquals(
-			buildJsonObject { put("lamp", "switch-a"); put("lamp3", "switch-b") },
+			buildJsonObject { put("lamp", "device-a"); put("lamp3", "device-b") },
 			(written(op.automation).single() as AutomationAction.RunFunction).args,
 		)
 	}

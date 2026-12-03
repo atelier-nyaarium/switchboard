@@ -268,7 +268,7 @@ describe("a function's steps as script", () => {
 		}
 	});
 
-	it("spans each step by its path, and offers a kept name after its line and e inside its catch", () => {
+	it("spans each step by its path, and offers a variable after its line and e inside its catch", () => {
 		const source = 'x = 1\nif (a) {\n\treturn\n} else if (b) {\n\ty = x\n}\ntry {\n} catch (e) {\n\tthrow "{e}"\n}';
 		const parsed = read(source);
 		const cut = (span: { start: number; end: number }) => source.slice(span.start, span.end);

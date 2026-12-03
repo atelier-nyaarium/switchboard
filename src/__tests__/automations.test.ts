@@ -80,7 +80,7 @@ function world(dir: string, home = true) {
 	let pokes = 0;
 	let failing = 0;
 	const effects: string[] = [];
-	let switches = ["plug"];
+	let devices = ["plug"];
 	let readable = true;
 	let placeholdersThrow = false;
 	let broken = false;
@@ -140,7 +140,7 @@ function world(dir: string, home = true) {
 				},
 				actions: {
 					ready: (action) => action.kind !== "ifttt_trigger" || iftttReady,
-					deviceName: (device) => (switches.includes(device) ? "Heater" : null),
+					deviceName: (device) => (devices.includes(device) ? "Heater" : null),
 					deviceSet: async (device, verb) => {
 						effects.push(`${device}:${verb}`);
 						if (gated === null || gated === `${device}:${verb}`) await gate;
@@ -200,10 +200,10 @@ function world(dir: string, home = true) {
 		return () => release();
 	};
 	const unplug = () => {
-		switches = [];
+		devices = [];
 	};
 	const plugIn = (device: string) => {
-		switches = [...switches, device];
+		devices = [...devices, device];
 	};
 	/** No placeholder reader. */
 	const unreadable = () => {

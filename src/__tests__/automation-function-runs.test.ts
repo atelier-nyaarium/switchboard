@@ -391,7 +391,7 @@ describe("a run through a function", () => {
 
 	it("tells twice from one function reached at two run sites", async () => {
 		const w = world();
-		const call = { kind: "run_function" as const, function: "chime" };
+		const runStep = { kind: "run_function" as const, function: "chime" };
 		w.automations.save({
 			id: "warm",
 			body: pointing(hourly),
@@ -399,7 +399,7 @@ describe("a run through a function", () => {
 			function: {
 				as: "edit",
 				id: "warm-up",
-				body: { name: "Warm up", params: room, steps: [call, call] },
+				body: { name: "Warm up", params: room, steps: [runStep, runStep] },
 				base: 0,
 			},
 			runFunctions: [
@@ -761,7 +761,7 @@ describe("a run and an edit of its function", () => {
 		],
 		["gone", FUNCTION_GONE, (row: { kind: string }) => (row.kind === "function" ? [] : [row])],
 	] as const) {
-		it(`ends a waiting run's call refused when its function is ${lost} at entry, after the started run finishes on what it pinned`, async () => {
+		it(`ends a waiting run failed when its function is ${lost} at entry, after the started run finishes on what it pinned`, async () => {
 			const w = world();
 			w.save(pointing({ kind: "interval", everyMin: 15 }, { retryForMin: 60 }), [turn("on")]);
 			w.answer(unreachable);
@@ -978,7 +978,7 @@ describe("the last run", () => {
 
 	it("is hidden when a function it entered twice ran at two versions", async () => {
 		const w = world();
-		const call = { kind: "run_function" as const, function: "inner" };
+		const runStep = { kind: "run_function" as const, function: "inner" };
 		const inner = (event: string) => ({ name: "Inner", params: [], steps: [ifttt(event)] });
 		const save = (bases: { automation: number; function: number; inner: number }, body: AutomationFunctionInput) =>
 			w.automations.save({
@@ -988,7 +988,11 @@ describe("the last run", () => {
 				function: {
 					as: "edit",
 					id: "warm-up",
-					body: { name: "Warm up", params: room, steps: [call, { kind: "wait", minutes: lit(5) }, call] },
+					body: {
+						name: "Warm up",
+						params: room,
+						steps: [runStep, { kind: "wait", minutes: lit(5) }, runStep],
+					},
 					base: bases.function,
 				},
 				runFunctions: [{ id: "inner", body, base: bases.inner }],
@@ -1454,12 +1458,12 @@ describe("a tree of steps", () => {
 });
 
 describe("a function running another", () => {
-	const call = (fn: string, values?: Record<string, StepArg>) => ({
+	const runFunction = (fn: string, values?: Record<string, StepArg>) => ({
 		kind: "run_function" as const,
 		function: fn,
 		...(values ? { args: values } : {}),
 	});
-	const passing = call("inner", { room: expr("room") });
+	const passing = runFunction("inner", { room: expr("room") });
 	/** A switched-off automation of its own points at it, so the save op can write it. */
 	const held = (
 		w: ReturnType<typeof world>,
@@ -1483,13 +1487,13 @@ describe("a function running another", () => {
 		steps: AutomationFunctionInput["steps"],
 		bases = { automation: 0, function: 0 },
 	) => held(w, "inner", steps, bases);
-	const toLeaf = call("leaf", { room: expr("room") });
+	const toLeaf = runFunction("leaf", { room: expr("room") });
 	const calls = (count: number) => Array.from({ length: count }, () => passing);
 
 	it("runs a target's steps under its run with the values the run gives, then carries on", async () => {
 		const w = world();
 		inner(w, [ifttt("inner", "{room}")]);
-		w.save(pointing(hourly), [turn("on"), call("inner", { room: lit(FAN) }), ifttt("after")]);
+		w.save(pointing(hourly), [turn("on"), runFunction("inner", { room: lit(FAN) }), ifttt("after")]);
 		await w.later(HOUR);
 
 		expect(w.effects).toEqual([`${PLUG}:on`, "ifttt:inner:Fan", "ifttt:after"]);
@@ -1520,8 +1524,8 @@ describe("a function running another", () => {
 		});
 		w.save(pointing(hourly), [
 			{ kind: "variable", name: "level", value: lit(7) },
-			call("say", { line: filled("Level {level}") }),
-			call("say", { line: lit("Level {level}") }),
+			runFunction("say", { line: filled("Level {level}") }),
+			runFunction("say", { line: lit("Level {level}") }),
 		]);
 		await w.later(HOUR);
 
@@ -1545,11 +1549,11 @@ describe("a function running another", () => {
 			},
 			confirmed: true,
 		});
-		expect(counted.saveOp(pointing(hourly), [call("count", { times: filled("{1}") })])).toMatchObject({
+		expect(counted.saveOp(pointing(hourly), [runFunction("count", { times: filled("{1}") })])).toMatchObject({
 			stored: true,
 			issues: [{ level: "error", record: "function", id: "warm-up", step: "0" }],
 		});
-		const fits = counted.saveOp(pointing(hourly), [call("count", { times: expr("1") })], {
+		const fits = counted.saveOp(pointing(hourly), [runFunction("count", { times: expr("1") })], {
 			automation: 1,
 			function: 1,
 		});
@@ -1602,7 +1606,7 @@ describe("a function running another", () => {
 	it("fails a run whose read values do not fit its function as its error, a try catching it as unread", async () => {
 		const w = world();
 		inner(w, [turn("on")]);
-		const misfit = call("inner", { room: expr('"aa:bb:cc:dd:ee:09"') });
+		const misfit = runFunction("inner", { room: expr('"aa:bb:cc:dd:ee:09"') });
 		const saved = w.saveOp(pointing(hourly), [
 			{ kind: "try", steps: [misfit, ifttt("skipped")], catch: [ifttt("caught", "{e.code}")] },
 			ifttt("after"),
@@ -1631,7 +1635,7 @@ describe("a function running another", () => {
 
 	it("refuses at the save a run that closes a loop, and fails at the run one an edit closed behind a waiting run", async () => {
 		const w = world();
-		const back = call("warm-up", { room: expr("room") });
+		const back = runFunction("warm-up", { room: expr("room") });
 		inner(w, [turn("on")]);
 		w.save(pointing(hourly), [{ kind: "wait", minutes: lit(5) }, passing]);
 		const closing = inner(w, [back], { automation: 1, function: 1 });
@@ -1672,7 +1676,7 @@ describe("a function running another", () => {
 		w.save(pointing(hourly), [{ kind: "wait", minutes: lit(5) }, ...calls(entered + 2)]);
 		await w.later(HOUR);
 		w.save(pointing(hourly), [passing], { automation: 1, function: 1 });
-		const pads = Array.from({ length: each - 2 }, () => call("pad", { room: expr("room") }));
+		const pads = Array.from({ length: each - 2 }, () => runFunction("pad", { room: expr("room") }));
 		const longer = inner(w, [toLeaf, ...pads], { automation: 1, function: 1 });
 		await w.later(5 * 60_000 + 1_000);
 
@@ -1699,12 +1703,12 @@ describe("a function running another", () => {
 			return [answer.stored, answer.issues?.map((issue) => issue.level)];
 		};
 		const calls = [
-			call("gone"),
-			call("inner"),
-			call("inner", { room: lit(5) }),
-			call("inner", { room: lit("aa:bb:cc:dd:ee:99") }),
-			call("inner", { room: expr("nobody") }),
-			call("inner", { room: expr("room"), other: lit("x") }),
+			runFunction("gone"),
+			runFunction("inner"),
+			runFunction("inner", { room: lit(5) }),
+			runFunction("inner", { room: lit("aa:bb:cc:dd:ee:99") }),
+			runFunction("inner", { room: expr("nobody") }),
+			runFunction("inner", { room: expr("room"), other: lit("x") }),
 			passing,
 		];
 
@@ -1734,7 +1738,7 @@ describe("a function running another", () => {
 				function: {
 					as: "edit",
 					id: "warm-up",
-					body: FunctionSchema.parse({ name: "Warm up", params: room, steps: [call(target, values)] }),
+					body: FunctionSchema.parse({ name: "Warm up", params: room, steps: [runFunction(target, values)] }),
 					base: 0,
 				},
 				runFunctions: [

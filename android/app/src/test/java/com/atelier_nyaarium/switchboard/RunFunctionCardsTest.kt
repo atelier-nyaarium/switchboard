@@ -50,7 +50,7 @@ class RunFunctionCardsTest {
 
 	private fun arg(value: StepArg) = wireJson.encodeToJsonElement(StepArg.serializer(), value)
 
-	private fun call(function: String, vararg args: Pair<String, StepArg>) =
+	private fun runFunction(function: String, vararg args: Pair<String, StepArg>) =
 		FunctionStep.RunFunction(function, JsonObject(args.associate { (name, value) -> name to arg(value) }).takeIf { args.isNotEmpty() })
 
 	private val chime = functionRow(
@@ -60,7 +60,7 @@ class RunFunctionCardsTest {
 		params = listOf(FunctionParam("count", "number"), FunctionParam("label", "text")),
 		steps = listOf(plugStep("on")),
 	).copy(runBy = listOf("warm-up"))
-	private val warmUp = functionRow("warm-up", "Warm up", listOf("mine"), steps = listOf(call("chime", "count" to StepArg.Literal(JsonPrimitive(2)))))
+	private val warmUp = functionRow("warm-up", "Warm up", listOf("mine"), steps = listOf(runFunction("chime", "count" to StepArg.Literal(JsonPrimitive(2)))))
 	private val offer = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, chime))
 	private val pointer = Automation(enabled = true, trigger = CROSSING, actions = listOf(AutomationAction.RunFunction(function = "warm-up")))
 
@@ -72,7 +72,7 @@ class RunFunctionCardsTest {
 
 	@Test
 	fun aRunFunctionReadsItsArgsAsTypedOrReadAndWritesThemBackByTheTargetsTypes() {
-		val stored = call(
+		val stored = runFunction(
 			"chime",
 			"count" to StepArg.Literal(JsonPrimitive(3)),
 			"label" to StepArg.Literal(JsonPrimitive("hall")),
@@ -85,9 +85,9 @@ class RunFunctionCardsTest {
 			card.args,
 		)
 		assertEquals(stored, stepOfDraft(card, offer, targetParams = listed(offer)))
-		assertTrue(treeOf(call("chime", "count" to StepArg.Literal(JsonPrimitive(true))), offer) is StepDraft.ScriptOnly)
+		assertTrue(treeOf(runFunction("chime", "count" to StepArg.Literal(JsonPrimitive(true))), offer) is StepDraft.ScriptOnly)
 		// Blank typed args are dropped.
-		assertEquals(call("chime"), stepOfDraft(card.copy(args = mapOf("count" to FunctionArg.Typed(" "))), offer, targetParams = listed(offer)))
+		assertEquals(runFunction("chime"), stepOfDraft(card.copy(args = mapOf("count" to FunctionArg.Typed(" "))), offer, targetParams = listed(offer)))
 	}
 
 	@Test
@@ -118,7 +118,7 @@ class RunFunctionCardsTest {
 	@Test
 	fun theFunctionPickerLeavesOutItsOwnFunctionWhatRunsBackAndUnnamedOnes() {
 		val unnamed = functionRow("own", "", listOf("other"))
-		val calledBack = functionRow("back", "Back", listOf("other"), steps = listOf(call("warm-up")))
+		val calledBack = functionRow("back", "Back", listOf("other"), steps = listOf(runFunction("warm-up")))
 		val wide = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, chime, unnamed, calledBack))
 		val draft = opened(wide)
 
@@ -290,7 +290,7 @@ class RunFunctionCardsTest {
 	fun theFreshListDecidesReachAndAListedInvalidTargetMarksItsCard() {
 		val bell = functionRow("bell", "Bell", emptyList(), steps = listOf(plugStep("off")))
 		val draft = opened(offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, chime, bell)))
-		val callsBack = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, chime, bell.copy(function = bell.function.copy(steps = listOf(call("warm-up"))))))
+		val callsBack = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, chime, bell.copy(function = bell.function.copy(steps = listOf(runFunction("warm-up"))))))
 		val broken = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, chime.copy(invalid = "broken"), bell))
 
 		assertEquals(false, functionChoices(draft, callsBack, tree = null).contains(FunctionChoice.Existing("bell", "Bell")))
@@ -369,7 +369,7 @@ class RunFunctionCardsTest {
 		val bell = functionRow("bell", "Bell", emptyList(), steps = listOf(plugStep("off")))
 		val first = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, chime, bell))
 		val opened = opened(first).openedTarget("bell", first).copy(inside = emptyList()).openedTarget("chime", first).copy(inside = emptyList())
-		val callsBack = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, chime, bell.copy(function = bell.function.copy(steps = listOf(call("warm-up"))))))
+		val callsBack = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, chime, bell.copy(function = bell.function.copy(steps = listOf(runFunction("warm-up"))))))
 		val narrowed = chime.copy(revision = 4L, function = chime.function.copy(params = listOf(FunctionParam("count", "number"))))
 		val fewer = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, narrowed, bell))
 		val labelled = opened.withStep(callKey(opened)) { (it as StepDraft.RunFunction).copy(args = mapOf("label" to FunctionArg.Typed("hall"))) }
@@ -386,7 +386,7 @@ class RunFunctionCardsTest {
 	fun aSaveSendsAnEditedTargetReachedThroughALiveRowNotThroughAStaleCopy() {
 		val bell = functionRow("bell", "Bell", emptyList(), steps = listOf(plugStep("off")))
 		val first = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, chime, bell))
-		val ringing = chime.copy(revision = 4L, function = chime.function.copy(steps = listOf(call("bell"))))
+		val ringing = chime.copy(revision = 4L, function = chime.function.copy(steps = listOf(runFunction("bell"))))
 		val now = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, ringing, bell))
 		val draft = opened(first).openedTarget("chime", first).copy(inside = emptyList())
 			.openedTarget("bell", first)
@@ -399,7 +399,7 @@ class RunFunctionCardsTest {
 	@Test
 	fun aListThatChangedReReadsUntouchedCopiesAndEditsNothingRunsAreSaidToBeLeft() {
 		val bell = functionRow("bell", "Bell", emptyList(), steps = listOf(plugStep("off")))
-		val ringing = chime.copy(function = chime.function.copy(steps = listOf(call("bell"))))
+		val ringing = chime.copy(function = chime.function.copy(steps = listOf(runFunction("bell"))))
 		val first = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, ringing, bell))
 		val draft = opened(first).openedTarget("chime", first).openedTarget("bell", first)
 			.plusStep(Slot(null, null, 1), StepDraft.Return("stop"), tree = "bell")

@@ -82,7 +82,7 @@ function open(home = true, seed: object[] = [], keyFile?: string) {
 	if (keyFile !== undefined) fs.writeFileSync(path.join(dir, "automation-function-key.json"), keyFile);
 	let n = 0;
 	let atHome = home;
-	const switches = new Set([PLUG, LAMP]);
+	const devices = new Set([PLUG, LAMP]);
 	const { automations } = openAutomationPair({
 		repairs: createRestoreRepairs(),
 		dataDir: dir,
@@ -97,7 +97,7 @@ function open(home = true, seed: object[] = [], keyFile?: string) {
 			placeholders: () => placeholdersOver(REGISTRY),
 			actions: {
 				ready: () => true,
-				deviceName: (device) => (switches.has(device) ? "Lamp" : null),
+				deviceName: (device) => (devices.has(device) ? "Lamp" : null),
 				deviceSet: async () => ({ word: "done" }),
 				iftttTrigger: async () => ({ word: "done" }),
 			},
@@ -116,7 +116,7 @@ function open(home = true, seed: object[] = [], keyFile?: string) {
 		functions,
 		dir,
 		leave: () => (atHome = false),
-		unplug: (device = PLUG) => switches.delete(device),
+		unplug: (device = PLUG) => devices.delete(device),
 	};
 }
 
