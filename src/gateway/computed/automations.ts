@@ -94,6 +94,17 @@ import {
 } from "./automationFires.js";
 import { addressIn, catchOf, entered, type FailureCode, stepAt as treeAt } from "./automationFrames.js";
 import {
+	fired,
+	type Gate,
+	type Gates,
+	gate,
+	gateOf,
+	holdAfter,
+	holdDue,
+	holdStands,
+	withHold,
+} from "./automationGate.js";
+import {
 	AUTOMATION_KIND,
 	type AutomationIntent,
 	type AutomationVerdict,
@@ -104,7 +115,7 @@ import {
 	NOT_HOME,
 } from "./automationJudge.js";
 import { type HeldLastRun, type RunStamp, settledRuns } from "./automationLastRun.js";
-import { COOLING, type Log, type LogRow, logged, loggedFor, lostRow, triggerRow } from "./automationLog.js";
+import { COOLING, type Log, type LogRow, logged, loggedFor, lostRow, QUIET, triggerRow } from "./automationLog.js";
 import { clip, type Dropped, memberOf, outboxOf, ownerOf, told } from "./automationOutbox.js";
 import { createPass, droppedRows, FRAME_UNREAD, NEWER_SET, STEP_ERRORS } from "./automationPass.js";
 import {
@@ -439,7 +450,7 @@ export function createAutomations(deps: AutomationsDeps) {
 
 	/** The one writer of the versions. */
 	/** Drops clocks, sets and rows of gone records. */
-	const pruned = (next: State): Pick<State, "firedAt" | "landedSets" | "log" | "lastRuns" | "order"> => ({
+	const pruned = (next: State): Pick<State, "gates" | "landedSets" | "log" | "lastRuns" | "order"> => ({
 		order: {
 			next: next.order.next,
 			members: Object.fromEntries(
@@ -454,8 +465,8 @@ export function createAutomations(deps: AutomationsDeps) {
 			Object.fromEntries(Object.entries(next.lastRuns).filter(([id, held]) => lastRunStands(id, held))),
 			new Set(next.fires.map((fire) => fire.member)),
 		),
-		firedAt: Object.fromEntries(
-			Object.entries(next.firedAt).filter(([id, held]) => records.get(id)?.incarnation === held.incarnation),
+		gates: Object.fromEntries(
+			Object.entries(next.gates).filter(([id, held]) => records.get(id)?.incarnation === held.incarnation),
 		),
 		landedSets: Object.fromEntries(
 			Object.entries(next.landedSets).filter(([device]) => (deps.actions?.deviceName(device) ?? null) !== null),
@@ -569,17 +580,6 @@ export function createAutomations(deps: AutomationsDeps) {
 		writtenStep(fire, path)?.step.action ??
 		treeStep(fire, path)?.kind;
 
-	/** Inside an event trigger's cool-down, from its last admission. */
-	const coolingAt = (
-		firedAt: State["firedAt"],
-		record: Pick<OwnerRecord<Automation>, "id" | "incarnation">,
-		now: number,
-		coolDownSec: number,
-	): boolean => {
-		const held = own(firedAt, record.id);
-		return held?.incarnation === record.incarnation && now - held.at < coolDownSec * 1000;
-	};
-
 	/** Its automation's window, else default. */
 	const windowOf = (fire: Fire): number => (bodyOf(fire)?.retryForMin ?? RETRY_FOR_MIN_DEFAULT) * 60_000;
 
@@ -590,16 +590,22 @@ export function createAutomations(deps: AutomationsDeps) {
 	interface Work {
 		log: Log;
 		fires: Fire[];
-		firedAt: State["firedAt"];
+		gates: Gates;
 		order: State["order"];
 	}
 
 	const workOf = (): Work => ({
 		log: state.value.log,
 		fires: [...state.value.fires],
-		firedAt: state.value.firedAt,
+		gates: state.value.gates,
 		order: state.value.order,
 	});
+
+	const gateSet = (gates: Gates, id: string, next: Gate | undefined): Gates => {
+		if (next) return { ...gates, [id]: next };
+		const { [id]: _gone, ...rest } = gates;
+		return rest;
+	};
 
 	/** `notes`: owner texts, placeholders unfilled. */
 	const withMessage = (
@@ -650,20 +656,24 @@ export function createAutomations(deps: AutomationsDeps) {
 		at: { member: string; seq: number; at: number },
 		names: FireNames,
 		fields: Record<string, string>,
-		/** By hand: no cool-down, replaces nothing. */
+		/** Manual runs bypass gates. */
 		manual = false,
 	): boolean => {
-		const fired = { automation: record.id, seq: at.seq, at: at.at };
+		const seen = { automation: record.id, seq: at.seq, at: at.at };
 		const { trigger } = record.body;
-		// A crossing's or a value's is its checkpoint's.
-		const cool = trigger.kind === "event" && !manual ? (trigger.coolDownSec ?? 0) : 0;
-		if (cool > 0 && coolingAt(work.firedAt, record, at.at, cool)) {
-			work.log = logged(work.log, lostRow(fired, COOLING));
-			return false;
+		const settings = manual ? null : gateOf(trigger);
+		if (settings) {
+			const judged = gate(settings, own(work.gates, record.id), record.incarnation, at.at);
+			work.gates = gateSet(work.gates, record.id, judged.next);
+			if (judged.verdict !== "pass") {
+				work.log = logged(work.log, lostRow(seen, judged.verdict === "cooling" ? COOLING : QUIET));
+				return false;
+			}
 		}
 		const cooled = (): void => {
-			if (cool > 0)
-				work.firedAt = { ...work.firedAt, [record.id]: { incarnation: record.incarnation, at: at.at } };
+			if (!settings) return;
+			const next = fired(settings, own(work.gates, record.id), record.incarnation, at.at);
+			work.gates = gateSet(work.gates, record.id, next);
 		};
 		const told = Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, clip(value)]));
 		const lane = laneOf(record.body);
@@ -673,10 +683,10 @@ export function createAutomations(deps: AutomationsDeps) {
 			cooled();
 			return false;
 		}
-		const own = ownTellPaths(record.body);
-		const light = Object.keys(steps).every((path) => own.has(path));
+		const tells = ownTellPaths(record.body);
+		const light = Object.keys(steps).every((path) => tells.has(path));
 		const recorded: Fire = {
-			...fired,
+			...seen,
 			member: at.member,
 			incarnation: record.incarnation,
 			revision: record.revision,
@@ -697,8 +707,9 @@ export function createAutomations(deps: AutomationsDeps) {
 		});
 		work.fires = verdict.fires;
 		for (const row of verdict.rows) work.log = logged(work.log, lostRow(row.fire, row.reason));
+		// Lane-told matches cool too.
+		if (verdict.admitted || lane.length > 0) cooled();
 		if (verdict.admitted) {
-			cooled();
 			const place = work.order.next;
 			work.order = { next: place + 1, members: { ...work.order.members, [at.member]: place } };
 		}
@@ -706,16 +717,18 @@ export function createAutomations(deps: AutomationsDeps) {
 	};
 
 	/** Replays transitions idempotently. */
-	function drain(): boolean {
+	function drain(completes = false): boolean {
 		const now = deps.now();
 		const work = workOf();
 		const checkpoints: State["automations"] = {};
 		const baselines: State["automations"] = {};
+		const judged = new Set<string>();
 		for (const record of records.list()) {
 			// The lane runs event triggers.
 			const trigger = watched(record);
 			if (!trigger || !armed(record)) continue;
 			const { field, becomes } = trigger;
+			const holdMs = gateOf(record.body.trigger)?.holdMs ?? 0;
 			const saved = own(state.value.automations, record.id);
 			const held = unsaved[record.id];
 			const was = held?.revision === record.revision && saved?.revision !== record.revision ? held : saved;
@@ -725,8 +738,6 @@ export function createAutomations(deps: AutomationsDeps) {
 				if (was) checkpoints[record.id] = was;
 				continue;
 			}
-			const carried =
-				was?.incarnation === record.incarnation && was.firedAt !== undefined ? { firedAt: was.firedAt } : {};
 			if (!was || was.revision !== record.revision || was.incarnation !== record.incarnation) {
 				// Record changes reset baseline.
 				const baseline = {
@@ -734,7 +745,6 @@ export function createAutomations(deps: AutomationsDeps) {
 					incarnation: record.incarnation,
 					fieldEpoch: current.epoch,
 					handledSeq: current.seq,
-					...carried,
 				};
 				checkpoints[record.id] = baseline;
 				baselines[record.id] = baseline;
@@ -749,8 +759,10 @@ export function createAutomations(deps: AutomationsDeps) {
 							incarnation: record.incarnation,
 							fieldEpoch: current.epoch,
 							handledSeq: 0,
-							...carried,
 						};
+			const basis = { revision: record.revision, epoch: current.epoch };
+			const kept = own(work.gates, record.id)?.hold;
+			let hold = holdMs > 0 && holdStands(kept, basis) ? kept : undefined;
 			const pending = current.changes.filter((row) => row.seq > at.handledSeq);
 			const oldest = pending[0]?.seq ?? current.seq + 1;
 			if (current.seq > at.handledSeq && oldest > at.handledSeq + 1) {
@@ -758,35 +770,43 @@ export function createAutomations(deps: AutomationsDeps) {
 				const gap = { automation: record.id, seq: oldest - 1, at: now };
 				work.log = logged(work.log, triggerRow(gap, "unsure", `missed ${missed} changes`));
 				at = { ...at, handledSeq: oldest - 1 };
+				// Gaps invalidate holds.
+				hold = undefined;
 			}
+			const triggered = (seq: number, when: number): void => {
+				const member = memberOf(record.id, record.incarnation, current.epoch, seq);
+				const names = namesOf(record, becomes, trigger.label);
+				const shown = (names.reading ?? names.value)?.shown;
+				const fields = { field: trigger.label, value: shown ?? String(becomes) };
+				fire(work, record, { member, seq, at: when }, names, fields);
+			};
 			for (const row of pending) {
 				const crossed = row.value === becomes && row.previous !== becomes;
-				const handled = { ...at, handledSeq: row.seq };
-				const seen = { automation: record.id, seq: row.seq, at: row.at };
-				if (!crossed) {
-					at = handled;
-					continue;
-				}
-				if (at.firedAt !== undefined && row.at - at.firedAt < trigger.coolDownSec * 1000) {
-					work.log = logged(work.log, lostRow(seen, COOLING));
-					at = handled;
-					continue;
-				}
-				const member = memberOf(record.id, record.incarnation, current.epoch, row.seq);
-				const names = namesOf(record, row.value, trigger.label);
-				const shown = (names.reading ?? names.value)?.shown;
-				const fields = { field: trigger.label, value: shown ?? String(row.value) };
-				const fired = fire(work, record, { member, seq: row.seq, at: row.at }, names, fields);
-				at = fired ? { ...handled, firedAt: row.at } : handled;
+				at = { ...at, handledSeq: row.seq };
+				// Any change ends one.
+				if (holdMs > 0) hold = holdAfter({ seq: row.seq, at: row.at, crossed }, basis);
+				else if (crossed) triggered(row.seq, row.at);
 			}
+			// Unknown preserves holds.
+			if (completes && hold && holdDue(hold, holdMs, now) !== null && deps.fields.value(field).known) {
+				triggered(hold.seq, now);
+				hold = undefined;
+			}
+			work.gates = gateSet(work.gates, record.id, withHold(own(work.gates, record.id), record.incarnation, hold));
+			judged.add(record.id);
 			checkpoints[record.id] = at;
+		}
+		// Unjudged holds end.
+		for (const [id, held] of Object.entries(work.gates)) {
+			if (held.hold && !judged.has(id))
+				work.gates = gateSet(work.gates, id, withHold(held, held.incarnation, undefined));
 		}
 		const next: State = {
 			...state.value,
 			automations: checkpoints,
 			log: work.log,
 			fires: work.fires,
-			firedAt: work.firedAt,
+			gates: work.gates,
 			order: work.order,
 		};
 		if (canonicalJson(next) === canonicalJson(state.value)) {
@@ -798,6 +818,15 @@ export function createAutomations(deps: AutomationsDeps) {
 		pump();
 		return landed;
 	}
+
+	const holdsDue = (): boolean => {
+		const now = deps.now();
+		return records.list().some((record) => {
+			const hold = own(state.value.gates, record.id)?.hold;
+			const holdMs = gateOf(record.body.trigger)?.holdMs ?? 0;
+			return hold !== undefined && holdMs > 0 && armed(record) && holdDue(hold, holdMs, now) !== null;
+		});
+	};
 
 	let clock: { handle: () => TimerHandle } | null = null;
 	let stopped = false;
@@ -864,7 +893,7 @@ export function createAutomations(deps: AutomationsDeps) {
 			slots,
 			log: work.log,
 			fires: work.fires,
-			firedAt: work.firedAt,
+			gates: work.gates,
 			order: work.order,
 		};
 		const landed = canonicalJson(next) === canonicalJson(state.value) || commit(next);
@@ -1877,8 +1906,8 @@ export function createAutomations(deps: AutomationsDeps) {
 				if (!record || !armed(record)) continue;
 				const member = memberOf(record.id, record.incarnation, key);
 				const { trigger } = record.body;
-				// A cooling one counts the lane's own tells.
-				const cools = trigger.kind === "event" && (trigger.coolDownSec ?? 0) > 0;
+				// Gated tells count too.
+				const cools = (gateOf(trigger)?.coolDownMs ?? 0) > 0;
 				const runs = Object.keys(runSteps(record.body)).length > 0;
 				if ((!runs && !cools) || fired.includes(member)) continue;
 				fired.push(member);
@@ -1892,7 +1921,7 @@ export function createAutomations(deps: AutomationsDeps) {
 					fires: work.fires,
 					fired: fired.slice(-FIRED_MAX),
 					log: work.log,
-					firedAt: work.firedAt,
+					gates: work.gates,
 					order: work.order,
 				})
 			)
@@ -1918,7 +1947,7 @@ export function createAutomations(deps: AutomationsDeps) {
 				fires: work.fires,
 				fired: [...state.value.fired, member].slice(-FIRED_MAX),
 				log: work.log,
-				firedAt: work.firedAt,
+				gates: work.gates,
 				order: work.order,
 			};
 			if (!commit(next)) return { ran: false, refusal: "not_admitted" };
@@ -1944,9 +1973,10 @@ export function createAutomations(deps: AutomationsDeps) {
 		drain: (): void => {
 			drain();
 		},
-		/** Clocks that a timer missed. */
+		/** Missed clocks, due holds. */
 		tick: (): void => {
 			tick();
+			if (holdsDue()) drain(true);
 		},
 		/** Sensors gone silent, or heard again. */
 		watchSensors: (): void => {
@@ -1985,15 +2015,31 @@ export function createAutomations(deps: AutomationsDeps) {
 			return record ? sentenceOf(record.body) : null;
 		},
 		/** A source's armed event automations. */
-		eventsOf(sourceId: string): { id: string; trigger: EventTrigger; when: TellWhen | null; cooling: boolean }[] {
-			const now = deps.now();
+		eventsOf(
+			sourceId: string,
+			now = deps.now(),
+		): { id: string; trigger: EventTrigger; when: TellWhen | null; cooling: boolean }[] {
 			return records.list().flatMap((record) => {
 				const { trigger } = record.body;
 				if (trigger.kind !== "event" || trigger.source !== sourceId || !armed(record)) return [];
-				const cool = trigger.coolDownSec ?? 0;
-				const cooling = cool > 0 && coolingAt(state.value.firedAt, record, now, cool);
+				const settings = gateOf(trigger);
+				const held = own(state.value.gates, record.id);
+				const cooling = settings !== null && gate(settings, held, record.incarnation, now).verdict !== "pass";
 				return [{ id: record.id, trigger, when: laneTellWhen(record.body, functionOf), cooling }];
 			});
+		},
+		/** Poll gate, no writes. */
+		eventGate(at: number): (id: string) => boolean {
+			let gates = state.value.gates;
+			return (id) => {
+				const record = records.get(id);
+				const settings = record ? gateOf(record.body.trigger) : null;
+				if (!record || !settings) return true;
+				const judged = gate(settings, own(gates, id), record.incarnation, at);
+				const passed = judged.verdict === "pass";
+				gates = gateSet(gates, id, passed ? fired(settings, judged.next, record.incarnation, at) : judged.next);
+				return passed;
+			};
 		},
 		log: (): readonly LogRow[] => state.value.log.rows,
 		/** Null before it ran, or once what it runs changed. */
@@ -2001,7 +2047,18 @@ export function createAutomations(deps: AutomationsDeps) {
 			const held = own(state.value.lastRuns, id);
 			return held && lastRunStands(id, held) ? held.run : null;
 		},
-		checkpoint: (id: string) => own(state.value.automations, id) ?? null,
+		/** Checkpoint with gate times. */
+		checkpoint: (id: string) => {
+			const held = own(state.value.automations, id);
+			const { firedAt, heardAt, hold } = own(state.value.gates, id) ?? {};
+			if (!held && firedAt === undefined && heardAt === undefined && !hold) return null;
+			return {
+				...held,
+				...(firedAt === undefined ? {} : { firedAt }),
+				...(heardAt === undefined ? {} : { heardAt }),
+				...(hold ? { hold: { at: hold.at } } : {}),
+			};
+		},
 		queued: () => state.value.queue,
 		outbox,
 	};

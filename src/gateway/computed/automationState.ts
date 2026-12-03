@@ -5,6 +5,7 @@ import type { Decoded } from "../../shared/durable-store.js";
 import { type Automation, AutomationSchema } from "../../shared/schemasAutomation.js";
 import { type AutomationFunction, FunctionSchema } from "../../shared/schemasFunction.js";
 import { FIRES_MAX, type Fire, readFire } from "./automationFires.js";
+import { type Gates, gatesOf } from "./automationGate.js";
 import { HeldLastRunSchema, type LastRuns, settledRuns } from "./automationLastRun.js";
 import { type Log, type LogRow, logged, readLog, triggerRow } from "./automationLog.js";
 import { QUEUE_MAX_EVENTS, QueueEntrySchema, type QueueState, retained } from "./automationOutbox.js";
@@ -33,10 +34,11 @@ const CheckpointSchema = z.object({
 	incarnation: z.string(),
 	fieldEpoch: z.string(),
 	handledSeq: z.number().int().nonnegative(),
-	/** The cool-down's clock. */
-	firedAt: z.number().optional(),
 });
 export type Checkpoint = z.infer<typeof CheckpointSchema>;
+
+// skew:gate-state.
+const OlderCheckpointSchema = z.object({ incarnation: z.string(), firedAt: z.number().optional() });
 
 export interface State {
 	automations: Record<string, Checkpoint>;
@@ -60,8 +62,8 @@ export interface State {
 	unusedFunctions: Record<string, number>;
 	/** Latest landed device set. */
 	landedSets: Record<string, DeviceLanded>;
-	/** Cool-down clock, set at admission. */
-	firedAt: Record<string, RunFired>;
+	/** Hold and trigger state. */
+	gates: Gates;
 	/** Each automation's last run, as its row serves it. */
 	lastRuns: LastRuns;
 	/** Each held fire's place as admitted, and the next place to give. */
@@ -78,9 +80,8 @@ const OrderSchema = z.strictObject({
 	members: z.record(z.string(), z.number().int().nonnegative()),
 });
 
-/** Incarnation separates a revived id. */
-const RunFiredSchema = z.strictObject({ incarnation: z.string(), at: z.number().int() });
-export type RunFired = z.infer<typeof RunFiredSchema>;
+// skew:gate-state.
+const OlderRunFiredSchema = z.strictObject({ incarnation: z.string(), at: z.number().int() });
 
 const DeviceLandedSchema = z.strictObject({
 	member: z.string(),
@@ -106,7 +107,7 @@ const EMPTY: State = {
 	functionVersions: {},
 	unusedFunctions: {},
 	landedSets: {},
-	firedAt: {},
+	gates: {},
 	lastRuns: {},
 	order: { next: 0, members: {} },
 };
@@ -125,6 +126,8 @@ const LooseStateSchema = z.object({
 	functionVersions: z.record(z.string(), z.unknown()).catch({}),
 	unusedFunctions: z.record(z.string(), z.number()).catch({}),
 	landedSets: z.record(z.string(), z.unknown()).catch({}),
+	gates: z.record(z.string(), z.unknown()).catch({}),
+	// skew:gate-state.
 	firedAt: z.record(z.string(), z.unknown()).catch({}),
 	lastRuns: z.record(z.string(), z.unknown()).catch({}),
 	order: OrderSchema.catch({ next: 0, members: {} }),
@@ -167,7 +170,7 @@ const readable = <T>(rows: Record<string, unknown>, schema: z.ZodType<T>): Recor
 		}),
 	);
 
-/** Stale: fires dropped. */
+/** State needs rewriting. */
 export function restore(raw: unknown, now: number): Decoded<State> {
 	const loose = LooseStateSchema.parse(raw ?? EMPTY);
 	const automations: State["automations"] = {};
@@ -181,6 +184,11 @@ export function restore(raw: unknown, now: number): Decoded<State> {
 			return parsed.success ? [parsed.data] : [];
 		});
 	const { fires, dropped, lost } = restoreFires(loose.fires, now);
+	const { gates, converted } = gatesOf(
+		loose.gates,
+		readable(loose.automations, OlderCheckpointSchema),
+		readable(loose.firedAt, OlderRunFiredSchema),
+	);
 	const state: State = {
 		automations,
 		queue: {
@@ -205,10 +213,10 @@ export function restore(raw: unknown, now: number): Decoded<State> {
 		functionVersions: readable(loose.functionVersions, FunctionSchema),
 		unusedFunctions: loose.unusedFunctions,
 		landedSets: readable(loose.landedSets, DeviceLandedSchema),
-		firedAt: readable(loose.firedAt, RunFiredSchema),
+		gates,
 		// A run whose fire did not come back has ended.
 		lastRuns: settledRuns(readable(loose.lastRuns, HeldLastRunSchema), new Set(fires.map((fire) => fire.member))),
 		order: loose.order,
 	};
-	return { value: state, stale: lost > 0 };
+	return { value: state, stale: lost > 0 || converted };
 }

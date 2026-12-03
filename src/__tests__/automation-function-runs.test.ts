@@ -641,6 +641,40 @@ describe("a run through a function", () => {
 		]);
 	});
 
+	it("admits nothing inside an event trigger's quiet period, which every match restarts", async () => {
+		const w = world();
+		w.save(pointing({ kind: "event", source: "github", conditions: [], coolDownSec: 60, quietSec: 30 }), [
+			ifttt("bell"),
+		]);
+		const fire = async (key: string, after: number) => {
+			w.automations.fireEvents([{ automation: "warm", key, names: {} }], w.at() + after);
+			await w.automations.settled();
+		};
+		await fire("one", 0);
+		await fire("two", 50_000);
+		await fire("three", 70_000);
+		await fire("four", 90_000);
+		await fire("five", 125_000);
+
+		expect(w.effects).toEqual(["ifttt:bell", "ifttt:bell"]);
+		expect(w.rows().map(([, , reason]) => reason)).toEqual([
+			undefined,
+			"inside its cool-down",
+			"inside its quiet period",
+			undefined,
+		]);
+	});
+
+	it("judges one poll's matches in order at one time, the first passing, and writes nothing", () => {
+		const w = world();
+		w.save(pointing(event, { coolDownSec: 60 }), [ifttt("bell")]);
+		const passes = w.automations.eventGate(w.at());
+		const poll = [passes("warm"), passes("warm"), passes("warm")];
+
+		expect(poll).toEqual([true, false, false]);
+		expect(w.automations.eventsOf("github").map((held) => held.cooling)).toEqual([false]);
+	});
+
 	it("starts a revived automation's cool-down afresh", async () => {
 		const w = world();
 		w.save(pointing(event, { coolDownSec: 60 }), [ifttt("bell")]);

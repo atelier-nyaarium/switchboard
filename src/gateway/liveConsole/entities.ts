@@ -435,7 +435,7 @@ export function consoleEntities(readers: ConsoleReaders): ConsoleEntity[] {
 				},
 				read: {
 					kind: "method",
-					description: "Where it stands: its revision, field epoch and handled seq.",
+					description: "Where it stands: its revision, field epoch and handled seq, and its gate's times.",
 					params: [automationParam],
 					returns: "Checkpoint",
 					call: ([id]) => automations().checkpoint(automation(id as string).id),

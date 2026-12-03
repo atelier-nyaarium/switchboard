@@ -1,0 +1,54 @@
+{
+	"note": "Times in seconds. Each trigger is judged in order; one that passes also fires.",
+	"sequences": [
+		{
+			"name": "no gate passes everything",
+			"coolDownSec": 0,
+			"quietSec": 0,
+			"triggers": [0, 1, 2],
+			"verdicts": ["pass", "pass", "pass"]
+		},
+		{
+			"name": "a cool-down counts from the last fire",
+			"coolDownSec": 60,
+			"quietSec": 0,
+			"triggers": [0, 30, 59, 60, 90, 120],
+			"verdicts": ["pass", "cooling", "cooling", "pass", "cooling", "pass"]
+		},
+		{
+			"name": "a quiet period also asks for calm since the last trigger",
+			"coolDownSec": 60,
+			"quietSec": 30,
+			"triggers": [0, 50, 70, 90, 125],
+			"verdicts": ["pass", "cooling", "quiet", "quiet", "pass"]
+		},
+		{
+			"name": "a quiet period equal to the cool-down restarts it on every trigger",
+			"coolDownSec": 60,
+			"quietSec": 60,
+			"triggers": [0, 50, 100, 150, 211],
+			"verdicts": ["pass", "cooling", "quiet", "quiet", "pass"]
+		},
+		{
+			"name": "a steady drip fires each cool-down under a short quiet period",
+			"coolDownSec": 60,
+			"quietSec": 5,
+			"triggers": [0, 20, 40, 60, 80, 100, 120],
+			"verdicts": ["pass", "cooling", "cooling", "pass", "cooling", "cooling", "pass"]
+		},
+		{
+			"name": "triggers at one instant: the first passes",
+			"coolDownSec": 60,
+			"quietSec": 0,
+			"triggers": [0, 0, 0],
+			"verdicts": ["pass", "cooling", "cooling"]
+		}
+	],
+	"bounds": [
+		{ "coolDownSec": 60, "quietSec": 0, "fits": true },
+		{ "coolDownSec": 60, "quietSec": 60, "fits": true },
+		{ "coolDownSec": 60, "quietSec": 61, "fits": false },
+		{ "coolDownSec": 0, "quietSec": 0, "fits": true },
+		{ "coolDownSec": 0, "quietSec": 1, "fits": false }
+	]
+}

@@ -121,7 +121,7 @@ export interface AssistantVault {
 
 export type AssistantAutomations = Pick<
 	Automations,
-	"eventsOf" | "write" | "refusalOf" | "noteEvents" | "fireEvents" | "emptyOutbox"
+	"eventsOf" | "eventGate" | "write" | "refusalOf" | "noteEvents" | "fireEvents" | "emptyOutbox"
 >;
 
 const inSentence = (label: string) => (/^[A-Z][a-z]/.test(label) ? label[0]?.toLowerCase() + label.slice(1) : label);
@@ -265,9 +265,9 @@ export function composeAssistant(deps: AssistantStageDeps): AssistantStage {
 	const render = (source: Source, event: SourceEvent) => eventLines({ label: source.label, ...event }).join("\n");
 	let automations: AssistantAutomations | null = null;
 	/** Automations that wake for it. */
-	const wakers = (sourceId: string, event: SourceEvent): string[] => {
+	const wakers = (sourceId: string, event: SourceEvent, at?: number): string[] => {
 		const specs = specsOf(sourceId) ?? [];
-		return (automations?.eventsOf(sourceId) ?? [])
+		return (automations?.eventsOf(sourceId, at) ?? [])
 			.filter(
 				({ trigger, when, cooling }) =>
 					when === "now" && !cooling && conditionsMatch(trigger.conditions, specs, event.fields),
@@ -277,6 +277,19 @@ export function composeAssistant(deps: AssistantStageDeps): AssistantStage {
 	/** Every match fires; one waking match wakes. */
 	const decide = (sourceId: string, event: SourceEvent): RuleAction =>
 		told(event) ?? (wakers(sourceId, event).length > 0 ? "wake" : "inbox");
+	/** Gate every poll match. */
+	const waking = (sourceId: string, events: readonly SourceEvent[], at: number): SourceEvent[] => {
+		const specs = specsOf(sourceId) ?? [];
+		const armed = automations?.eventsOf(sourceId) ?? [];
+		const passes = automations?.eventGate(at) ?? (() => true);
+		return events.filter((event) => {
+			const woke = armed
+				.filter(({ trigger }) => conditionsMatch(trigger.conditions, specs, event.fields))
+				.map(({ id, when }) => passes(id) && when === "now");
+			const own = told(event);
+			return own === null ? woke.includes(true) : own === "wake";
+		});
+	};
 	/** Event names for placeholders. */
 	const eventNames = (sourceId: string, { id, title, url, fields }: SourceEvent) => {
 		const given: Record<EventGivenField, string | undefined> = { id, title, url };
@@ -287,7 +300,7 @@ export function composeAssistant(deps: AssistantStageDeps): AssistantStage {
 		};
 	};
 	/** Each match fires once per member, as the lane counts one. */
-	const arrived = (sourceId: string, events: readonly SourceEvent[]): void => {
+	const arrived = (sourceId: string, events: readonly SourceEvent[], at: number): void => {
 		const specs = specsOf(sourceId) ?? [];
 		const armed = automations?.eventsOf(sourceId) ?? [];
 		const matched = events.flatMap((event) => {
@@ -296,7 +309,7 @@ export function composeAssistant(deps: AssistantStageDeps): AssistantStage {
 				.filter(({ trigger }) => conditionsMatch(trigger.conditions, specs, event.fields))
 				.map((held) => ({ automation: held.id, key: memberKey(sourceId, event), names }));
 		});
-		automations?.fireEvents(matched, ambient.now());
+		automations?.fireEvents(matched, at);
 	};
 	const eventIssue = (trigger: EventTrigger): string | null => {
 		const source = sources.find((candidate) => candidate.id === trigger.source);
@@ -364,17 +377,14 @@ export function composeAssistant(deps: AssistantStageDeps): AssistantStage {
 			state: sourceState,
 			sources,
 			enabled: (sourceId) => enabled.enabled(sourceId),
-			sort: decide,
+			wakes: waking,
 			wake: () => wake,
 			to: ASSISTANT_TEAM,
 			holdLine: () => renderPhoneHold(phoneHold.answer()).line,
 			render,
 			changed: sourcesChanged,
-			woke: (sourceId, events) =>
-				automations?.noteEvents(
-					[...new Set(events.flatMap((event) => wakers(sourceId, event)))],
-					ambient.now(),
-				),
+			woke: (sourceId, events, at) =>
+				automations?.noteEvents([...new Set(events.flatMap((event) => wakers(sourceId, event, at)))], at),
 			arrived,
 		});
 		lanes.start();

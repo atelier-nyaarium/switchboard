@@ -61,7 +61,7 @@ const stateOf = (fire: Fire): State => ({
 	functionVersions: {},
 	unusedFunctions: {},
 	landedSets: {},
-	firedAt: {},
+	gates: {},
 	lastRuns: {},
 	order: { next: 0, members: {} },
 });

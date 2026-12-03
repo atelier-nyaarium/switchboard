@@ -3,7 +3,6 @@
 import { type Ambient, type Linked, linkedSignal, type TimerHandle } from "../../shared/ambient.js";
 import { createKeyedFifo } from "../../shared/keyed-fifo.js";
 import type { EventMember } from "../../shared/pending-delivery-store.js";
-import type { RuleAction } from "../../shared/schemasAssistantRules.js";
 import { fireAndForget } from "../fireAndForget.js";
 import { type PollAnswer, PollAnswerSchema, SOURCE_ID_RE, type Source, type SourceEvent } from "./source.js";
 import { goneListed, isGone, type SourceState, type SourceStateStore, shownChanged } from "./sourceState.js";
@@ -34,8 +33,8 @@ export interface SourceLanesDeps {
 	sources: readonly Source[];
 	/** Disabled polls nothing. */
 	enabled: (sourceId: string) => boolean;
-	/** Read on commit. */
-	sort: (sourceId: string, event: SourceEvent) => RuleAction;
+	/** Waking events, oldest first. */
+	wakes: (sourceId: string, events: readonly SourceEvent[], at: number) => readonly SourceEvent[];
 	/** Null until bound. */
 	wake: () => AssistantWake | null;
 	to: string;
@@ -44,9 +43,9 @@ export interface SourceLanesDeps {
 	/** After a landed settle the phone would draw differently. */
 	changed: (sourceId: string) => void;
 	/** Committed wakes. */
-	woke?: (sourceId: string, events: readonly SourceEvent[]) => void;
-	/** Fresh events, once their poll committed. */
-	arrived?: (sourceId: string, events: readonly SourceEvent[]) => void;
+	woke?: (sourceId: string, events: readonly SourceEvent[], at: number) => void;
+	/** Fresh events, oldest first. */
+	arrived?: (sourceId: string, events: readonly SourceEvent[], at: number) => void;
 }
 
 export type LaneEnd = "past_deadline" | "stopping";
@@ -284,8 +283,8 @@ export function createSourceLanes(deps: SourceLanesDeps): SourceLanes {
 		const read = { unread: shown.length, capped: answer.capped, lastSuccessAt: now };
 		const newest = answer.events.reduce((max, event) => Math.max(max, event.at), held.newest);
 		// First poll primes without waking.
-		const fresh = held.primed ? shown.filter((event) => event.at > held.newest) : [];
-		const wakes = fresh.filter((event) => deps.sort(source.id, event) === "wake").sort(oldestFirst);
+		const fresh = held.primed ? shown.filter((event) => event.at > held.newest).sort(oldestFirst) : [];
+		const wakes = deps.wakes(source.id, fresh, now);
 		const failed = await pushAll(source, wakes, signal);
 		if (!live()) return;
 		if (failed) {
@@ -309,8 +308,8 @@ export function createSourceLanes(deps: SourceLanesDeps): SourceLanes {
 		const advanced = { ...rest, ...read, cursor: answer.cursor, newest, primed: true, nextPollAt: next };
 		if (!settle(source, advanced, next)) return;
 		if (whole) recounts.delete(source.id);
-		if (wakes.length > 0) deps.woke?.(source.id, wakes);
-		if (fresh.length > 0) deps.arrived?.(source.id, fresh);
+		if (wakes.length > 0) deps.woke?.(source.id, wakes, now);
+		if (fresh.length > 0) deps.arrived?.(source.id, fresh, now);
 	};
 
 	const schedule = (source: Source): void => {

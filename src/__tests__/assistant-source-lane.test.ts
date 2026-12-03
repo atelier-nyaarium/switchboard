@@ -151,7 +151,7 @@ function lanes(
 		state,
 		sources: [watcher],
 		enabled,
-		sort: (_watcherId, event) => sort(event),
+		wakes: (_watcherId, events) => events.filter((event) => sort(event) === "wake"),
 		wake: () => wake,
 		to: "host.assistant",
 		holdLine,
@@ -349,7 +349,8 @@ describe("a source's lane", () => {
 		await stopped(lane, ambient);
 
 		expect(pushes.pushed.map((push) => push.ids)).toEqual([["e"]]);
-		expect(arrived).toEqual([["d", "e"]]);
+		// Oldest first.
+		expect(arrived).toEqual([["e", "d"]]);
 		expect(source.cursors).toEqual([null, "c1", "c2", "c3"]);
 		expect(state.get("github").unread).toBe(2);
 	});

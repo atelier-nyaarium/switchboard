@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
@@ -135,17 +136,35 @@ private fun EventForm(
 		}
 	}
 	(draft.trigger as? TriggerDraft.Event)?.let { event ->
-		OutlinedTextField(
-			value = event.coolDownMin,
-			onValueChange = { typed -> edit { it.withEventCoolDown(typed) } },
-			label = { Text("Cool-down") },
-			placeholder = { Text("None") },
-			suffix = { Text("min") },
-			singleLine = true,
-			enabled = enabled,
-			keyboardOptions = NUMBER_KEYS,
-			modifier = Modifier.fillMaxWidth(),
-		)
+		val misfit = quietRefused(event.coolDownMin, event.quietMin)
+		Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+			OutlinedTextField(
+				value = event.coolDownMin,
+				onValueChange = { typed -> edit { it.withEventCoolDown(typed) } },
+				label = { Text("Cool-down") },
+				placeholder = { Text("0") },
+				suffix = { Text("min") },
+				singleLine = true,
+				enabled = enabled,
+				keyboardOptions = NUMBER_KEYS,
+				modifier = Modifier.weight(1f),
+			)
+			if (offer.offersQuiet) {
+				OutlinedTextField(
+					value = event.quietMin,
+					onValueChange = { typed -> edit { it.withEventQuiet(typed) } },
+					label = { Text("Quiet period") },
+					placeholder = { Text("0") },
+					suffix = { Text("min") },
+					singleLine = true,
+					enabled = enabled,
+					isError = misfit,
+					keyboardOptions = NUMBER_KEYS,
+					modifier = Modifier.weight(1f),
+				)
+			}
+		}
+		IssueLine(eventTimesIssue(event))
 	}
 	var open by rememberSaveable(draft.id) { mutableStateOf(false) }
 	MatchesFold(read.answer, read.failed, open) { open = !open }
@@ -320,17 +339,48 @@ private fun CrossingForm(
 			keyboardOptions = NUMBER_KEYS,
 			modifier = Modifier.weight(1f),
 		)
+		if (offer.offersHold) {
+			OutlinedTextField(
+				value = trigger.holdMin,
+				onValueChange = { typed -> edit { it.onCrossing { held -> held.copy(holdMin = minutesInput(typed)) } } },
+				label = { Text("Hold") },
+				placeholder = { Text("0") },
+				suffix = { Text("min") },
+				singleLine = true,
+				enabled = enabled,
+				keyboardOptions = NUMBER_KEYS,
+				modifier = Modifier.weight(1f),
+			)
+		}
 	}
-	OutlinedTextField(
-		value = trigger.coolDownMin,
-		onValueChange = { typed -> edit { it.onCrossing { held -> held.copy(coolDownMin = typed) } } },
-		label = { Text("Cool-down") },
-		suffix = { Text("min") },
-		singleLine = true,
-		enabled = enabled,
-		keyboardOptions = NUMBER_KEYS,
-		modifier = Modifier.fillMaxWidth(),
-	)
+	HorizontalDivider()
+	val misfit = quietRefused(trigger.coolDownMin, trigger.quietMin)
+	Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+		OutlinedTextField(
+			value = trigger.coolDownMin,
+			onValueChange = { typed -> edit { it.onCrossing { held -> held.copy(coolDownMin = minutesInput(typed)) } } },
+			label = { Text("Cool-down") },
+			suffix = { Text("min") },
+			singleLine = true,
+			enabled = enabled,
+			keyboardOptions = NUMBER_KEYS,
+			modifier = Modifier.weight(1f),
+		)
+		if (offer.offersQuiet) {
+			OutlinedTextField(
+				value = trigger.quietMin,
+				onValueChange = { typed -> edit { it.onCrossing { held -> held.copy(quietMin = minutesInput(typed)) } } },
+				label = { Text("Quiet period") },
+				placeholder = { Text("0") },
+				suffix = { Text("min") },
+				singleLine = true,
+				enabled = enabled,
+				isError = misfit,
+				keyboardOptions = NUMBER_KEYS,
+				modifier = Modifier.weight(1f),
+			)
+		}
+	}
 }
 
 @OptIn(ExperimentalLayoutApi::class)

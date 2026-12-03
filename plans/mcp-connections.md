@@ -180,9 +180,9 @@ Hold, cool-down and quiet period as one rule that every trigger reads.
 
 ### Gateway and wire (Fable)
 
-- **The rule:** one pure function beside `fire`. It takes a trigger's settings (`holdSec`, `coolDownSec`, `quietSec`), the automation's gate state and an occurrence, and answers fire, or skipped with why (`cooling`, `quiet`), with the next state. A skipped trigger moves only the last trigger time; the last fire time moves when a run is admitted or the lane tells the event itself. Cases pinned by a vector file both runtimes can replay.
+- **The rule:** one pure function beside `fire`. It takes a trigger's settings (`coolDownSec`, `quietSec`), the automation's gate state and an occurrence, and answers fire, or skipped with why (`cooling`, `quiet`), with the next state. The hold's own rules sit beside it and `drain` applies them, since a hold is about transitions. A skipped trigger moves only the last trigger time; the last fire time moves when a run is admitted or the lane tells the event itself. Cases pinned by a vector file both runtimes can replay.
 - **One state:** per automation and incarnation: when it last fired, when it last triggered, and a hold that is running. It replaces the `firedAt` of `CheckpointSchema` and `State.firedAt`. Restore reads both old shapes once through `restoreHeld`, keeps the later of the two times, and rewrites the state.
-- **One site:** `fire` applies the rule; `drain` stops checking cool-down; `coolingAt`, `eventsOf` and `wakers` read the gate, so an event inside the quiet period neither runs nor wakes, and it still counts as a trigger. A poll's events pass the gate in order at one captured time, and that one decision serves both the wake and the fire. A run by hand skips the gate and moves no time.
+- **One site:** `fire` applies the rule; `drain` stops checking cool-down; `coolingAt`, `eventsOf` and `wakers` read the gate, so an event inside the quiet period neither runs nor wakes, and it still counts as a trigger. A poll's events pass the gate in order at one captured time, the wake and the fire each judged from the stored state in that same order. A run by hand skips the gate and moves no time.
 - **Hold:** a transition to the watched side starts the hold, which keeps that transition's sequence and time with the automation's revision and the field's epoch. Leaving the side, a disable, an edit, a new epoch or a missed transition ends it; an unknown value neither ends nor completes it. The persist tick completes a hold that ran its time, as the one trigger its transition would have been. An Event has no hold.
 - **Wire:** `quietSec` optional on `event` and `crossing`, refused above `coolDownSec`; `holdSec` optional on `crossing`. Value gains neither and reads the gate with its cool-down alone. The log gains a `quiet` reason beside `COOLING`.
 - **Docs:** the gate in `docs/fields.md` and `docs/assistant.md`; `AGENTS.md` map lines.
@@ -191,6 +191,10 @@ Hold, cool-down and quiet period as one rule that every trigger reads.
 
 - `TriggerDraft.Event` and `TriggerDraft.Crossing` gain the new fields; `triggerOf` and `triggerDraftOf` carry them; the bound and the "Can't be higher than cool-down" refusal live in the rules file, replayed against the gate's vectors where they overlap.
 - The forms draw two rows: what triggers it, then how often it fires. An unset time reads 0.
+
+### Bug Classes
+
+- **Mechanism:** the phone's `carryRefusal`, which refuses a home move by naming each thing the destination must serve. **Defect class:** a wire feature an event automation can hold, which an older destination's strict schema rejects, so `readableSealed` drops the whole automation and the source then lets go of it. **Patched so far:** functions, step kinds, unnamed functions, condition operators and value counts, and in this phase a quiet period (`serves.gate`, `CarryRefusal.QuietNotServed`). Each is a hand-written case; the next new field repeats it. **The fix that ends the class:** the destination answers, before anything is let go, which carried entries it cannot read, and the phone refuses on any; no per-feature case.
 
 ## Phase 2 - The Expression trigger
 

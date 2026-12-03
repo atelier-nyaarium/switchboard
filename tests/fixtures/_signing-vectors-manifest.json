@@ -5,6 +5,7 @@
 		"assistant-rules",
 		"automation-carry",
 		"automation-fit",
+		"automation-gate",
 		"automation-walk",
 		"ble-recognition",
 		"board-order",

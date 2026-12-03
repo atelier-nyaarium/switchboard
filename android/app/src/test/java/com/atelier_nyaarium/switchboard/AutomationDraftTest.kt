@@ -29,6 +29,7 @@ import com.atelier_nyaarium.switchboard.assistant.ParamOffer
 import com.atelier_nyaarium.switchboard.assistant.actionHint
 import com.atelier_nyaarium.switchboard.assistant.actionIssue
 import com.atelier_nyaarium.switchboard.assistant.kindOf
+import com.atelier_nyaarium.switchboard.assistant.minutesInput
 import com.atelier_nyaarium.switchboard.assistant.actionOf
 import com.atelier_nyaarium.switchboard.assistant.actionOfferOf
 import com.atelier_nyaarium.switchboard.assistant.actionWarning
@@ -483,6 +484,38 @@ class AutomationPartsTest {
 		val picked = humid.picked(FULL.number(SENSOR, "temperature")!!, FULL, "F")
 		assertEquals("°F", numberSuffix(picked.unit, "F").trim())
 		assertEquals("70" to "2", picked.threshold to picked.deadZone)
+	}
+
+	@Test
+	fun aCrossingHoldsAndWaitsQuietlyAndItsQuietPeriodStaysUnderItsCoolDown() {
+		val held = TriggerDraft.Crossing(SENSOR, "temperature", "below", "35.6", "0.9", "60", "C", "15", "10")
+		val wire = AutomationTrigger.Crossing(SENSOR, "temperature", "below", 2.0, 0.5, coolDownSec = 3_600L, holdSec = 900L, quietSec = 600L)
+		val blank = TriggerDraft.Crossing(SENSOR, "temperature", "below", "35.6", "0.9", "60", "C")
+
+		assertEquals(wire, triggerOf(held, FULL, "F"))
+		assertEquals(TriggerDraft.Crossing(SENSOR, "temperature", "below", "2.0", "0.5", "60", "C", "15", "10"), triggerDraftOf(wire, FULL, null))
+		assertEquals(wire, triggerOf(triggerDraftOf(wire, FULL, "F")!!, FULL, "F"))
+		assertEquals(AutomationTrigger.Crossing(SENSOR, "temperature", "below", 2.0, 0.5, coolDownSec = 3_600L), triggerOf(blank, FULL, "F"))
+		assertEquals("Can't be higher than cool-down", triggerIssue(held.copy(quietMin = "61"), FULL))
+		assertEquals(null, triggerIssue(held.copy(quietMin = "60"), FULL))
+		assertEquals("The hold is 0 to 1440 minutes", triggerIssue(held.copy(holdMin = "1441"), FULL))
+		assertEquals(null, triggerIssue(held.copy(holdMin = "1440"), FULL))
+	}
+
+	@Test
+	fun anEventWithAQuietPeriodEqualToOneCoolDownSaves() {
+		val even = TriggerDraft.Event("github", emptyList(), "30", "30")
+
+		assertEquals(null, triggerIssue(even, FULL))
+		assertEquals(AutomationTrigger.Event("github", emptyList(), 1_800L, 1_800L), triggerOf(even, FULL, "F"))
+		assertEquals(even, triggerDraftOf(AutomationTrigger.Event("github", emptyList(), 1_800L, 1_800L), FULL, "F"))
+		assertEquals("Can't be higher than cool-down", triggerIssue(even.copy(quietMin = "31"), FULL))
+		assertEquals(AutomationTrigger.Event("github", emptyList(), null, null), triggerOf(TriggerDraft.Event("github", emptyList()), FULL, "F"))
+	}
+
+	@Test
+	fun typingAfterAnUnsetTimeReplacesItsZero() {
+		assertEquals(listOf("30", "0", "0.5", ""), listOf("030", "0", "00.5", "").map(::minutesInput))
 	}
 
 	@Test

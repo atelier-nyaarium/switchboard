@@ -185,6 +185,18 @@ export const SKEW_WINDOWS = {
 		in: ["gateway"],
 		ends: "Drop the session store's legacy reads.",
 	},
+	"serves-gate": {
+		closes: "2026-12-17",
+		from: ["gateway"],
+		in: ["phone"],
+		ends: "A listing's `serves.gate` becomes required.",
+	},
+	"gate-state": {
+		closes: "2026-12-17",
+		from: ["gateway"],
+		in: ["gateway"],
+		ends: "Drop the automation state's read of both older cool-down times.",
+	},
 	"stored-thresholds": {
 		closes: "2027-01-15",
 		from: ["gateway"],

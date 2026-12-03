@@ -9,6 +9,7 @@ import com.atelier_nyaarium.switchboard.parseDecimal
 import com.atelier_nyaarium.switchboard.proto.Automation
 import com.atelier_nyaarium.switchboard.proto.AutomationCondition
 import com.atelier_nyaarium.switchboard.proto.AutomationConditionServes
+import com.atelier_nyaarium.switchboard.proto.AutomationGateServes
 import com.atelier_nyaarium.switchboard.proto.AutomationFunctionRow
 import com.atelier_nyaarium.switchboard.proto.AutomationServes
 import com.atelier_nyaarium.switchboard.proto.AutomationTrigger
@@ -27,6 +28,15 @@ internal const val TRIGGER_CROSSING = "crossing"
 internal const val TRIGGER_TIME = "time"
 internal const val TRIGGER_INTERVAL = "interval"
 private const val MAX_COOL_DOWN_MIN = Protocol.Wire.AUTOMATION_COOL_DOWN_MAX_SEC / 60L
+private const val MAX_HOLD_MIN = Protocol.Wire.AUTOMATION_HOLD_MAX_SEC / 60L
+internal const val QUIET_ISSUE = "Can't be higher than cool-down"
+
+/** An unset time reads 0. */
+internal const val UNSET_MIN = "0"
+private val LEADING_ZEROS = Regex("^0+(?=[0-9])")
+
+/** Typing after the unset 0. */
+internal fun minutesInput(typed: String): String = typed.replace(LEADING_ZEROS, "")
 private const val MINUTE_SEC = 60L
 private const val COOL_DOWN_DECIMALS = 2
 private val MAX_INTERVAL_MIN = Protocol.Wire.AUTOMATION_INTERVAL_MAX_MIN.toLong()
@@ -50,7 +60,12 @@ internal data class AutomationOffer(
 	/** Null: this Gateway holds no functions. */
 	val functions: FunctionOffer? = null,
 	val conditions: AutomationConditionServes,
+	/** Null: an older Gateway. */
+	val gate: AutomationGateServes? = null,
 ) {
+	val offersHold: Boolean get() = gate?.hold == true
+	val offersQuiet: Boolean get() = gate?.quiet == true
+
 	fun action(kind: String): ActionOffer? = actions.find { it.kind == kind }
 
 	fun holds(kind: String): Boolean = triggers.any { it.kind == kind }
@@ -77,6 +92,7 @@ internal fun offerOf(serves: AutomationServes, away: Boolean, functions: List<Au
 		away = away,
 		functions = serves.functions?.let { FunctionOffer(it, functions.orEmpty()) },
 		conditions = serves.conditions,
+		gate = serves.gate,
 	)
 
 /** Stored text, minted while its unit was unknown. */
@@ -117,8 +133,10 @@ internal sealed interface TriggerDraft {
 	data class Event(
 		val source: String,
 		val conditions: List<ConditionDraft>,
-		/** Blank for none. */
-		val coolDownMin: String = "",
+		/** Zero or blank: none. */
+		val coolDownMin: String = UNSET_MIN,
+		/** Zero or blank: none. */
+		val quietMin: String = UNSET_MIN,
 	) : TriggerDraft {
 		override val kind get() = TRIGGER_EVENT
 	}
@@ -132,6 +150,10 @@ internal sealed interface TriggerDraft {
 		val coolDownMin: String,
 		/** Stored unit. */
 		val unit: String?,
+		/** Zero or blank: none. */
+		val holdMin: String = UNSET_MIN,
+		/** Zero or blank: none. */
+		val quietMin: String = UNSET_MIN,
 	) : TriggerDraft {
 		override val kind get() = TRIGGER_CROSSING
 	}
@@ -191,17 +213,45 @@ internal fun coolDownTyped(seconds: Long): String =
 	else formatDecimal(seconds.toDouble() / MINUTE_SEC, COOL_DOWN_DECIMALS).trimEnd('0')
 
 /** Null outside 0 to a day. */
-internal fun coolDownSecOf(typed: String): Long? {
-	val minutes = parseDecimal(typed.trim())?.takeIf { it in 0.0..MAX_COOL_DOWN_MIN.toDouble() } ?: return null
+internal fun coolDownSecOf(typed: String): Long? = minuteSecOf(typed, MAX_COOL_DOWN_MIN)
+
+/** Null outside hold bounds. */
+internal fun holdSecOf(typed: String): Long? = minuteSecOf(typed, MAX_HOLD_MIN)
+
+private fun minuteSecOf(typed: String, maxMin: Long): Long? {
+	val minutes = parseDecimal(typed.trim())?.takeIf { it in 0.0..maxMin.toDouble() } ?: return null
 	return Math.round(minutes * MINUTE_SEC)
 }
+
+/** Quiet never outlasts cool-down. */
+fun quietFits(coolDownSec: Long?, quietSec: Long?): Boolean = (quietSec ?: 0) <= (coolDownSec ?: 0)
+
+/** Detects valid quiet mismatches. */
+internal fun quietRefused(coolDownMin: String, quietMin: String): Boolean {
+	if (quietMin.isBlank()) return false
+	val quiet = coolDownSecOf(quietMin) ?: return false
+	val coolDown = if (coolDownMin.isBlank()) 0L else coolDownSecOf(coolDownMin) ?: return false
+	return !quietFits(coolDown, quiet)
+}
+
+/** Minutes text; zero unset. */
+private fun minutesTyped(seconds: Long?): String = seconds?.takeIf { it != 0L }?.let(::coolDownTyped) ?: UNSET_MIN
+
+/** Zero or blank: absent. */
+private fun minutesOf(typed: String): Long? =
+	typed.takeIf { it.isNotBlank() }?.let { coolDownSecOf(it) }?.takeIf { it != 0L }
+
+/** Zero or blank: absent. */
+private fun holdOf(typed: String): Long? =
+	typed.takeIf { it.isNotBlank() }?.let { holdSecOf(it) }?.takeIf { it != 0L }
 
 /** Null for a kind the editor does not draw. */
 internal fun triggerDraftOf(trigger: AutomationTrigger, offer: AutomationOffer, display: String?): TriggerDraft? = when (trigger) {
 	is AutomationTrigger.Event -> TriggerDraft.Event(
 		trigger.source,
 		conditionDraftsOf(trigger.conditions),
-		trigger.coolDownSec?.let(::coolDownTyped).orEmpty(),
+		minutesTyped(trigger.coolDownSec),
+		minutesTyped(trigger.quietSec),
 	)
 	is AutomationTrigger.Crossing -> {
 		val number = offer.number(trigger.device, trigger.measure)
@@ -214,6 +264,8 @@ internal fun triggerDraftOf(trigger: AutomationTrigger, offer: AutomationOffer, 
 			deadZone = if (number == null) rawTyped(trigger.deadZone) else typedWidthOf(trigger.deadZone, number.unit, decimals, display),
 			coolDownMin = coolDownTyped(trigger.coolDownSec),
 			unit = number?.unit,
+			holdMin = minutesTyped(trigger.holdSec),
+			quietMin = minutesTyped(trigger.quietSec),
 		)
 	}
 	is AutomationTrigger.Time -> TriggerDraft.Time(trigger.time, trigger.weekdays.map { it.toInt() }.toSet(), trigger.zone)
@@ -225,22 +277,37 @@ internal fun triggerDraftOf(trigger: AutomationTrigger, offer: AutomationOffer, 
 }
 
 internal fun unkeyed(trigger: TriggerDraft): TriggerDraft = when (trigger) {
-	is TriggerDraft.Event -> trigger.copy(conditions = trigger.conditions.map { it.copy(key = "") })
-	is TriggerDraft.Crossing, is TriggerDraft.Time, is TriggerDraft.Interval -> trigger
+	is TriggerDraft.Event -> trigger.copy(
+		conditions = trigger.conditions.map { it.copy(key = "") },
+		coolDownMin = trigger.coolDownMin.ifBlank { UNSET_MIN },
+		quietMin = trigger.quietMin.ifBlank { UNSET_MIN },
+	)
+	is TriggerDraft.Crossing -> trigger.copy(holdMin = trigger.holdMin.ifBlank { UNSET_MIN }, quietMin = trigger.quietMin.ifBlank { UNSET_MIN })
+	is TriggerDraft.Time, is TriggerDraft.Interval -> trigger
+}
+
+/** An event's time fields alone. */
+internal fun eventTimesIssue(event: TriggerDraft.Event): String? = when {
+	event.coolDownMin.isNotBlank() && coolDownSecOf(event.coolDownMin) == null -> "The cool-down is 0 to $MAX_COOL_DOWN_MIN minutes"
+	event.quietMin.isNotBlank() && coolDownSecOf(event.quietMin) == null -> "The quiet period is 0 to $MAX_COOL_DOWN_MIN minutes"
+	!quietFits(minutesOf(event.coolDownMin), minutesOf(event.quietMin)) -> QUIET_ISSUE
+	else -> null
 }
 
 internal fun triggerIssue(trigger: TriggerDraft, offer: AutomationOffer): String? = when (trigger) {
 	is TriggerDraft.Event -> when {
 		trigger.source.isBlank() -> "Pick a source"
 		trigger.conditions.size > MAX_CONDITIONS -> "Too many conditions"
-		trigger.coolDownMin.isNotBlank() && coolDownSecOf(trigger.coolDownMin) == null -> "The cool-down is 0 to $MAX_COOL_DOWN_MIN minutes"
-		else -> null
+		else -> eventTimesIssue(trigger)
 	}
 	is TriggerDraft.Crossing -> when {
 		offer.number(trigger.device, trigger.measure) == null -> "Pick a reading"
 		parseDecimal(trigger.threshold.trim()) == null -> "The threshold is not a number"
 		(parseDecimal(trigger.deadZone.trim()) ?: -1.0) < 0 -> "The dead zone is zero or more"
 		coolDownSecOf(trigger.coolDownMin) == null -> "The cool-down is 0 to $MAX_COOL_DOWN_MIN minutes"
+		trigger.holdMin.isNotBlank() && holdSecOf(trigger.holdMin) == null -> "The hold is 0 to $MAX_HOLD_MIN minutes"
+		trigger.quietMin.isNotBlank() && coolDownSecOf(trigger.quietMin) == null -> "The quiet period is 0 to $MAX_COOL_DOWN_MIN minutes"
+		!quietFits(coolDownSecOf(trigger.coolDownMin), minutesOf(trigger.quietMin)) -> QUIET_ISSUE
 		else -> null
 	}
 	is TriggerDraft.Time -> when {
@@ -269,7 +336,8 @@ internal fun triggerOf(trigger: TriggerDraft, offer: AutomationOffer, display: S
 		is TriggerDraft.Event -> AutomationTrigger.Event(
 			source = trigger.source,
 			conditions = trigger.conditions.map { (_, held) -> conditionOf(held.field, held.operator, valuesOf(held)) },
-			coolDownSec = trigger.coolDownMin.takeIf { it.isNotBlank() }?.let { coolDownSecOf(it) ?: return null },
+			coolDownSec = trigger.coolDownMin.takeIf { it.isNotBlank() }?.let { coolDownSecOf(it) ?: return null }?.takeIf { it != 0L },
+			quietSec = minutesOf(trigger.quietMin),
 		)
 		is TriggerDraft.Crossing -> {
 			val typed = parseDecimal(trigger.threshold.trim()) ?: return null
@@ -281,7 +349,9 @@ internal fun triggerOf(trigger: TriggerDraft, offer: AutomationOffer, display: S
 				direction = trigger.direction,
 				threshold = if (unit != null && display != null) fromDisplay(typed, unit, display) else typed,
 				deadZone = roundTo(width / scaleOf(unit, display), FieldTypes.CONVERTED_DECIMALS),
+				holdSec = holdOf(trigger.holdMin),
 				coolDownSec = coolDownSecOf(trigger.coolDownMin) ?: return null,
+				quietSec = minutesOf(trigger.quietMin),
 			)
 		}
 		is TriggerDraft.Time -> AutomationTrigger.Time(trigger.time, trigger.weekdays.sorted().map { it.toLong() }, trigger.zone)

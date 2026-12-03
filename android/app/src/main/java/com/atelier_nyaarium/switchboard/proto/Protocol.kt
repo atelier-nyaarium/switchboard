@@ -161,6 +161,7 @@ object Protocol {
 		const val AUTOMATION_ACTIONS_MAX: Int = 256
 		const val AUTOMATION_INTERVAL_MAX_MIN: Int = 10080
 		const val AUTOMATION_COOL_DOWN_MAX_SEC: Int = 86400
+		const val AUTOMATION_HOLD_MAX_SEC: Int = 86400
 		const val AUTOMATION_LABEL_MAX: Int = 80
 		const val RETRY_FOR_MIN_DEFAULT: Int = 10
 		const val RETRY_FOR_MIN_MIN: Int = 1
@@ -2650,6 +2651,8 @@ sealed class AutomationTrigger {
 		val conditions: List<AutomationCondition>,
 		@EncodeDefault(EncodeDefault.Mode.NEVER)
 		val coolDownSec: Long? = null,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val quietSec: Long? = null,
 	) : AutomationTrigger()
 
 	@Serializable
@@ -2669,6 +2672,10 @@ sealed class AutomationTrigger {
 		val threshold: Double,
 		val deadZone: Double,
 		val coolDownSec: Long,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val holdSec: Long? = null,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val quietSec: Long? = null,
 	) : AutomationTrigger()
 
 	@Serializable
@@ -5678,6 +5685,8 @@ data class AutomationServes(
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val functions: AutomationFunctionServes? = null,
 	val conditions: AutomationConditionServes,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val gate: AutomationGateServes? = null,
 )
 
 @Serializable
@@ -5758,6 +5767,12 @@ data class AutomationStatementOffer(
 data class AutomationConditionServes(
 	val operators: List<String>,
 	val values: Long,
+)
+
+@Serializable
+data class AutomationGateServes(
+	val hold: Boolean,
+	val quiet: Boolean,
 )
 
 @Serializable

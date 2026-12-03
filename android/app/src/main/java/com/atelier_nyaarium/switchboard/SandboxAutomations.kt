@@ -51,6 +51,7 @@ import com.atelier_nyaarium.switchboard.proto.AutomationActionParam
 import com.atelier_nyaarium.switchboard.assistant.conditionOf
 import com.atelier_nyaarium.switchboard.assistant.valuesOf
 import com.atelier_nyaarium.switchboard.proto.AutomationConditionServes
+import com.atelier_nyaarium.switchboard.proto.AutomationGateServes
 import com.atelier_nyaarium.switchboard.proto.FieldTypes
 import com.atelier_nyaarium.switchboard.proto.AutomationPlaceholderSpan
 import com.atelier_nyaarium.switchboard.proto.AutomationIssue
@@ -174,6 +175,7 @@ internal val SANDBOX_SERVES = AutomationServes(
 		script = true,
 	),
 	conditions = AutomationConditionServes(FieldTypes.OPERATOR_LABELS.keys.toList(), Protocol.Wire.CONDITION_VALUES_MAX.toLong()),
+	gate = AutomationGateServes(hold = true, quiet = true),
 	numbers = listOf(
 		AutomationNumberOffer(SANDBOX_SENSOR, "temperature", "Outside thermometer temperature", "C", 1L),
 		AutomationNumberOffer(SANDBOX_SENSOR, "humidity", "Outside thermometer humidity", "%", 0L),
@@ -267,7 +269,7 @@ internal class SandboxAutomationGateway(
 	private fun crossing(id: String, direction: String, threshold: Double, enabled: Boolean, ranAgoMs: Long?, sentence: String): AutomationRow {
 		val automation = Automation(
 			enabled = enabled,
-			trigger = AutomationTrigger.Crossing(SANDBOX_SENSOR, "temperature", direction, threshold, 0.5, 600L),
+			trigger = AutomationTrigger.Crossing(SANDBOX_SENSOR, "temperature", direction, threshold, 0.5, coolDownSec = 600L),
 			actions = listOf(AutomationAction.TellAssistant("quietly")),
 		)
 		return AutomationRow(id, 4L, automation, sentence, lastRanAt = ranAgoMs?.let { now() - it })
@@ -427,7 +429,7 @@ internal class SandboxAutomationGateway(
 				evening(),
 				pointing(
 					"warm-room",
-					AutomationTrigger.Crossing(SANDBOX_SENSOR, "temperature", "above", 26.0, 0.5, 1_800L),
+					AutomationTrigger.Crossing(SANDBOX_SENSOR, "temperature", "above", 26.0, 0.5, coolDownSec = 1_800L),
 					"too-warm",
 					"Outside thermometer temperature goes above 78.8 °F",
 				).copy(
@@ -444,7 +446,7 @@ internal class SandboxAutomationGateway(
 				),
 				pointing(
 					"warm-hall",
-					AutomationTrigger.Crossing(SANDBOX_SENSOR, "temperature", "above", 28.0, 0.5, 1_800L),
+					AutomationTrigger.Crossing(SANDBOX_SENSOR, "temperature", "above", 28.0, 0.5, coolDownSec = 1_800L),
 					"too-warm",
 					"Outside thermometer temperature goes above 82.4 °F",
 				).copy(
@@ -499,7 +501,7 @@ internal class SandboxAutomationGateway(
 				),
 				pointing(
 					"humid",
-					AutomationTrigger.Crossing(SANDBOX_SENSOR, "humidity", "above", 60.0, 2.0, 600L),
+					AutomationTrigger.Crossing(SANDBOX_SENSOR, "humidity", "above", 60.0, 2.0, coolDownSec = 600L),
 					"fn-humid",
 					"Outside thermometer humidity goes above 60 %",
 				).copy(

@@ -9,7 +9,7 @@ import type { AutomationPlaceholders } from "../gateway/computed/automations.js"
 import { placeholdersOver } from "../gateway/liveConsole/placeholders.js";
 import { createConsoleRegistry } from "../gateway/liveConsole/registry.js";
 import { createRestoreRepairs } from "../shared/durable-store.js";
-import { known, refKey, type Value } from "../shared/expressions.js";
+import { known, refKey, unknown, type Value } from "../shared/expressions.js";
 import {
 	AUTOMATION_SERVES,
 	AUTOMATION_TRIGGER_NAMES,
@@ -33,11 +33,11 @@ const noEvent = async () => {
 	throw new Error("no source here");
 };
 
-function world() {
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "thresholds-"));
-	roots.push(dir);
-	const readings = new Map<string, Value>([[TEMP, known(-18)]]);
-	let clock = 1_000;
+function world(over: { dir?: string; at?: number; reading?: number } = {}) {
+	const dir = over.dir ?? fs.mkdtempSync(path.join(os.tmpdir(), "thresholds-"));
+	if (!over.dir) roots.push(dir);
+	const readings = new Map<string, Value>([[TEMP, known(over.reading ?? -18)]]);
+	let clock = over.at ?? 1_000;
 	let n = 0;
 	const { fields, automations: opened } = openAutomationPair({
 		repairs: createRestoreRepairs(),
@@ -73,13 +73,25 @@ function world() {
 		readings.set(TEMP, known(value));
 		fields.inputsChanged([TEMP]);
 	};
+	const wait = (ms: number) => {
+		clock += ms;
+		opened.tick();
+	};
+	const silent = () => {
+		readings.set(TEMP, unknown("stale"));
+		fields.inputsChanged([TEMP]);
+	};
 	const polled = async () => {
 		const poll = await createOutboxSource(opened.outbox).poll(null, new AbortController().signal);
 		return poll.kind === "events" ? poll.events : [];
 	};
 	const told = async () => (await polled()).map((event) => [event.title, event.fields.value]);
 	const messages = async () => (await polled()).map((event) => [event.fields.message, event.tell]);
-	return { automations: opened, fields, read, told, messages };
+	/** No tick. */
+	const skip = (ms: number) => {
+		clock += ms;
+	};
+	return { automations: opened, fields, read, wait, skip, silent, told, messages, dir, at: () => clock };
 }
 
 const above = (over: Partial<AutomationInput> = {}, threshold = -10): AutomationInput => ({
@@ -357,6 +369,141 @@ describe("a crossing", () => {
 			["damp", "string"],
 			["threshold-ce1c-temperature-high", "undefined"],
 		]);
+	});
+});
+
+describe("a crossing's gate", () => {
+	const gated = (times: { holdSec?: number; coolDownSec?: number; quietSec?: number }): AutomationInput => {
+		const plain = above();
+		return { ...plain, trigger: { ...plain.trigger, ...times } as AutomationInput["trigger"] };
+	};
+	const WARM = ["Freezer temperature goes above -10 C", "-5 C"];
+
+	it("fires only once the number has stayed past the threshold for its hold, and a dip back starts it over", async () => {
+		const { automations, read, wait, told } = world();
+		automations.ownerPut("warm", gated({ holdSec: 60 }), 0);
+
+		read(-5);
+		wait(30_000);
+		const early = await told();
+		read(-12);
+		wait(60_000);
+		const dipped = await told();
+		read(-5);
+		wait(59_000);
+		const running = await told();
+		wait(2_000);
+
+		expect([early, dipped, running]).toEqual([[], [], []]);
+		expect(await told()).toEqual([WARM]);
+	});
+
+	it("neither ends nor completes a hold while the number is unknown", async () => {
+		const { automations, read, wait, silent, told } = world();
+		automations.ownerPut("warm", gated({ holdSec: 60 }), 0);
+
+		read(-5);
+		silent();
+		wait(120_000);
+		const unread = await told();
+		read(-5);
+		wait(1_000);
+
+		expect(unread).toEqual([]);
+		expect(await told()).toEqual([WARM]);
+	});
+
+	it("ends a hold unfired when the number comes back past the threshold after a silence", async () => {
+		const { automations, read, wait, skip, silent, told } = world();
+		automations.ownerPut("warm", gated({ holdSec: 60 }), 0);
+
+		read(-5);
+		silent();
+		skip(61_000);
+		read(-12);
+		wait(0);
+
+		expect(await told()).toEqual([]);
+	});
+
+	it("keeps a running hold's start across a restart", async () => {
+		const first = world();
+		first.automations.ownerPut("warm", gated({ holdSec: 60 }), 0);
+		first.read(-5);
+		await first.automations.stop();
+
+		const second = world({ dir: first.dir, at: first.at() + 61_000, reading: -5 });
+		second.wait(0);
+
+		expect(await second.told()).toEqual([WARM]);
+	});
+
+	it("keeps cooling across an update from a state that stored the fire's time on its checkpoint", async () => {
+		const first = world();
+		first.automations.ownerPut("warm", gated({ coolDownSec: 600 }), 0);
+		first.read(-5);
+		await first.automations.stop();
+		const file = path.join(first.dir, "automation-state.json");
+		const stored = JSON.parse(fs.readFileSync(file, "utf8"));
+		const { gates, ...older } = stored;
+		older.automations.warm.firedAt = gates.warm.firedAt;
+		fs.writeFileSync(file, JSON.stringify(older));
+
+		const second = world({ dir: first.dir, at: first.at(), reading: -5 });
+		second.read(-12);
+		second.read(-5);
+		const cooling = (await second.told()).length;
+		second.skip(600_000);
+		second.read(-12);
+		second.read(-5);
+
+		expect([cooling, (await second.told()).length]).toEqual([1, 2]);
+	});
+
+	it("ends a running hold when the automation is edited or switched off", async () => {
+		const { automations, read, wait, told } = world();
+		automations.ownerPut("warm", gated({ holdSec: 60 }), 0);
+		automations.ownerPut("cold", gated({ holdSec: 60 }), 0);
+
+		read(-5);
+		automations.ownerPut("warm", { ...gated({ holdSec: 60 }), label: "Warm" }, 1);
+		automations.ownerPut("cold", { ...gated({ holdSec: 60 }), enabled: false }, 1);
+		wait(61_000);
+		automations.ownerPut("cold", gated({ holdSec: 60 }), 2);
+		wait(61_000);
+
+		expect(await told()).toEqual([]);
+	});
+
+	it("stays silent through chatter inside its quiet period, and fires again after a calm stretch", async () => {
+		const { automations, read, wait, told } = world();
+		automations.ownerPut("warm", gated({ coolDownSec: 60, quietSec: 30 }), 0);
+		const flap = () => {
+			read(-12);
+			read(-5);
+		};
+
+		read(-5);
+		for (let at = 0; at < 6; at++) {
+			wait(18_000);
+			flap();
+		}
+		const chattering = await told();
+		wait(31_000);
+		flap();
+
+		expect(chattering).toEqual([WARM]);
+		expect(await told()).toEqual([WARM, WARM]);
+		expect(automations.log().flatMap((row) => (row.kind === "lost" ? [row.reason] : []))).toEqual([
+			"inside its cool-down",
+			"inside its quiet period",
+		]);
+	});
+
+	it("refuses a quiet period above its cool-down", () => {
+		const { automations } = world();
+
+		expect(automations.ownerPut("warm", gated({ coolDownSec: 30, quietSec: 31 }), 0).stored).toBe(false);
 	});
 });
 

@@ -8,6 +8,7 @@ import com.atelier_nyaarium.switchboard.assistant.conditionOf
 import com.atelier_nyaarium.switchboard.assistant.sealedRefusal
 import com.atelier_nyaarium.switchboard.proto.AutomationCondition
 import com.atelier_nyaarium.switchboard.proto.AutomationConditionServes
+import com.atelier_nyaarium.switchboard.proto.AutomationGateServes
 import com.atelier_nyaarium.switchboard.proto.ContentEnvelope
 import com.atelier_nyaarium.switchboard.proto.Protocol
 import java.util.Base64
@@ -113,6 +114,27 @@ class FunctionCarryTest {
 			CarryRefusal.ConditionsNotServed,
 			carryRefusal(unlike, FunctionsServed.Serves(functions, served.copy(operators = listOf("is", "is_not")))),
 		)
+	}
+
+	@Test
+	fun aDestinationMustHoldAQuietPeriod() {
+		val functions = AutomationFunctionServes(32L, listOf("tell_assistant"), listOf("text"), listOf(AutomationStatementOffer("action", "Action")), unnamed = true, script = true)
+		val served = AutomationConditionServes(listOf("is", "is_not"), 16L)
+		val quiet = AssistantHomeCarried(
+			approveEverySend = false,
+			watchers = emptyList(),
+			automations = listOf(
+				CarriedAutomation(
+					"wake",
+					Automation(enabled = true, trigger = AutomationTrigger.Event("github", emptyList(), 600L, 300L), actions = listOf(AutomationAction.TellAssistant("now"))),
+				),
+			),
+		)
+
+		assertEquals(CarryRefusal.QuietNotServed, carryRefusal(quiet, FunctionsServed.None))
+		assertEquals(CarryRefusal.QuietNotServed, carryRefusal(quiet, FunctionsServed.Serves(functions, served)))
+		assertEquals(CarryRefusal.Reading, carryRefusal(quiet, FunctionsServed.Reading))
+		assertNull(carryRefusal(quiet, FunctionsServed.Serves(functions, served, AutomationGateServes(hold = true, quiet = true))))
 	}
 
 	@Test

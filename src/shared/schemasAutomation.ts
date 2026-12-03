@@ -31,6 +31,11 @@ export const ACTION_WORD_RE = /^[A-Za-z0-9_-]+$/;
 /** A week. */
 export const AUTOMATION_INTERVAL_MAX_MIN = 10_080;
 export const AUTOMATION_COOL_DOWN_MAX_SEC = 86_400;
+export const AUTOMATION_HOLD_MAX_SEC = 86_400;
+export const QUIET_OVER_COOL_DOWN = "the quiet period can't be higher than the cool-down";
+const gateSec = (max: number) => z.number().int().min(0).max(max).optional();
+const quietFits = (trigger: { coolDownSec?: number | undefined; quietSec?: number | undefined }): boolean =>
+	(trigger.quietSec ?? 0) <= (trigger.coolDownSec ?? 0);
 /** Per-step window, minutes. */
 export const RETRY_FOR_MIN_DEFAULT = 10;
 export const RETRY_FOR_MIN_MIN = 1;
@@ -59,13 +64,17 @@ export const AutomationConditionSchema = z
 export const AutomationTriggerSchema = z
 	.discriminatedUnion("kind", [
 		/** Every condition holds; none takes every event. */
-		z.strictObject({
-			kind: z.literal("event"),
-			source: z.string().regex(SOURCE_ID_RE),
-			conditions: z.array(AutomationConditionSchema).max(ASSISTANT_RULE_CONDITIONS_MAX),
-			/** From a run's admission; absent is none. */
-			coolDownSec: z.number().int().min(0).max(AUTOMATION_COOL_DOWN_MAX_SEC).optional(),
-		}),
+		z
+			.strictObject({
+				kind: z.literal("event"),
+				source: z.string().regex(SOURCE_ID_RE),
+				conditions: z.array(AutomationConditionSchema).max(ASSISTANT_RULE_CONDITIONS_MAX),
+				/** From a run's admission; absent is none. */
+				coolDownSec: z.number().int().min(0).max(AUTOMATION_COOL_DOWN_MAX_SEC).optional(),
+				/** Time since last trigger. */
+				quietSec: gateSec(AUTOMATION_COOL_DOWN_MAX_SEC),
+			})
+			.refine(quietFits, { message: QUIET_OVER_COOL_DOWN, path: ["quietSec"] }),
 		/** A choice or boolean field becomes a value. */
 		z.strictObject({
 			kind: z.literal("value"),
@@ -74,16 +83,21 @@ export const AutomationTriggerSchema = z
 			coolDownSec: z.number().int().min(0).max(AUTOMATION_COOL_DOWN_MAX_SEC),
 		}),
 		/** A device's number crosses a threshold. */
-		z.strictObject({
-			kind: z.literal("crossing"),
-			device: z.string().min(1).max(64),
-			measure: z.string().min(1).max(64),
-			direction: z.enum(CROSSING_DIRECTIONS),
-			threshold: z.number(),
-			/** Clears this far back. */
-			deadZone: z.number().nonnegative(),
-			coolDownSec: z.number().int().min(0).max(AUTOMATION_COOL_DOWN_MAX_SEC),
-		}),
+		z
+			.strictObject({
+				kind: z.literal("crossing"),
+				device: z.string().min(1).max(64),
+				measure: z.string().min(1).max(64),
+				direction: z.enum(CROSSING_DIRECTIONS),
+				threshold: z.number(),
+				/** Clears this far back. */
+				deadZone: z.number().nonnegative(),
+				coolDownSec: z.number().int().min(0).max(AUTOMATION_COOL_DOWN_MAX_SEC),
+				/** Hold time past threshold. */
+				holdSec: gateSec(AUTOMATION_HOLD_MAX_SEC),
+				quietSec: gateSec(AUTOMATION_COOL_DOWN_MAX_SEC),
+			})
+			.refine(quietFits, { message: QUIET_OVER_COOL_DOWN, path: ["quietSec"] }),
 		/** A local time on its weekdays. */
 		z.strictObject({
 			kind: z.literal("time"),
@@ -456,6 +470,7 @@ export const AUTOMATION_SERVES = {
 		script: true,
 	},
 	conditions: { operators: [...RULE_OPERATORS], values: CONDITION_VALUES_MAX },
+	gate: { hold: true, quiet: true },
 	triggers: Object.entries(AUTOMATION_TRIGGERS).map(([kind, row]) => ({
 		kind,
 		names: row.names.map((held) => ({ ...held })),
@@ -581,6 +596,12 @@ export const ConsoleAutomationListResultSchema = z
 						values: z.number().int().positive(),
 					})
 					.meta({ id: "AutomationConditionServes" }),
+				// skew:serves-gate.
+				/** The trigger times it holds. */
+				gate: z
+					.object({ hold: z.boolean(), quiet: z.boolean() })
+					.meta({ id: "AutomationGateServes" })
+					.optional(),
 			})
 			.meta({ id: "AutomationServes" }),
 		/** Absent from older builds. */

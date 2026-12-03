@@ -10,6 +10,7 @@ export const CROWDED = "dropped for room";
 export const TOO_MANY = "too many runs are waiting";
 export const BEHIND = "too many of its runs are waiting";
 export const COOLING = "inside its cool-down";
+export const QUIET = "inside its quiet period";
 
 export const ROW_OUTCOMES = RUN_OUTCOMES;
 type Outcome = (typeof ROW_OUTCOMES)[number];
@@ -21,8 +22,15 @@ const LOST: Readonly<Record<string, Outcome>> = {
 	[TOO_MANY]: "failed",
 	[BEHIND]: "skipped",
 	[COOLING]: "skipped",
+	[QUIET]: "skipped",
 };
-export type LostReason = typeof REPLACED | typeof CROWDED | typeof TOO_MANY | typeof BEHIND | typeof COOLING;
+export type LostReason =
+	| typeof REPLACED
+	| typeof CROWDED
+	| typeof TOO_MANY
+	| typeof BEHIND
+	| typeof COOLING
+	| typeof QUIET;
 
 export const LOG_KINDS = ["step", "tell", "lost", "trigger"] as const;
 

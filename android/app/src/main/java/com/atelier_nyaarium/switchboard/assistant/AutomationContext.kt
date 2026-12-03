@@ -12,6 +12,7 @@ import com.atelier_nyaarium.switchboard.Lookup
 import com.atelier_nyaarium.switchboard.editStanding
 import com.atelier_nyaarium.switchboard.proto.AssistantSource
 import com.atelier_nyaarium.switchboard.proto.AutomationConditionServes
+import com.atelier_nyaarium.switchboard.proto.AutomationGateServes
 import com.atelier_nyaarium.switchboard.proto.AutomationFunctionServes
 import com.atelier_nyaarium.switchboard.proto.AutomationRow
 import com.atelier_nyaarium.switchboard.proto.AutomationTrigger
@@ -129,7 +130,11 @@ internal fun newAutomationGateways(registry: GatewayRegistry, reachable: List<St
 
 /** Unread differs from absent. */
 internal sealed interface FunctionsServed {
-	data class Serves(val served: AutomationFunctionServes, val conditions: AutomationConditionServes) : FunctionsServed
+	data class Serves(
+		val served: AutomationFunctionServes,
+		val conditions: AutomationConditionServes,
+		val gate: AutomationGateServes? = null,
+	) : FunctionsServed
 
 	data object None : FunctionsServed
 
@@ -140,7 +145,7 @@ internal sealed interface FunctionsServed {
 
 internal fun functionsServed(registry: GatewayRegistry, home: AssistantHome, gatewayId: String): FunctionsServed =
 	when (val served = automationContext(registry, home, gatewayId).served) {
-		is Served.Known -> served.offer.functions?.served?.let { FunctionsServed.Serves(it, served.offer.conditions) } ?: FunctionsServed.None
+		is Served.Known -> served.offer.functions?.served?.let { FunctionsServed.Serves(it, served.offer.conditions, served.offer.gate) } ?: FunctionsServed.None
 		is Served.Unknown -> when (served.why) {
 			ListEmpty.NoRoster, ListEmpty.Reading, ListEmpty.None -> FunctionsServed.Reading
 			ListEmpty.Unreachable, ListEmpty.NoGateway -> FunctionsServed.Unreachable
@@ -159,7 +164,7 @@ internal fun actionLabelOn(registry: GatewayRegistry, home: AssistantHome, gatew
 /** A fresh listing's word. */
 internal fun functionsServedBy(listing: AutomationListing?): FunctionsServed = when (listing?.rows) {
 	is ListAnswer.Listed -> listing.serves?.let { serves ->
-		serves.functions?.let { FunctionsServed.Serves(it, serves.conditions) } ?: FunctionsServed.None
+		serves.functions?.let { FunctionsServed.Serves(it, serves.conditions, serves.gate) } ?: FunctionsServed.None
 	} ?: FunctionsServed.None
 	ListAnswer.NotServed -> FunctionsServed.None
 	ListAnswer.Unreachable, null -> FunctionsServed.Unreachable

@@ -267,7 +267,7 @@ describe("an assistant action", () => {
 					poll: async () => ({ kind: "unchanged", nextPollMs: 60_000 }),
 				},
 			],
-			sort: () => "wake",
+			wakes: (_sourceId, events) => events,
 			wake: () => null,
 			to: "host.assistant",
 			holdLine: () => "",

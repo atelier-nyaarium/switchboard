@@ -84,7 +84,7 @@ Router's record names. That Gateway feeds it events. The session decides what to
       group (`opensIn`).
     - **The editor:** When shows "Event", "Crossing" and "Schedule", each selectable
       where the Gateway offers it (`offersChoice`).
-      - **An event** takes a Source, the conditions, an optional Cool-down, and "Would have matched
+      - **An event** takes a Source, the conditions, an optional Cool-down and Quiet period, and "Would have matched
         N of the last M" from `automation_preview`, a fold that opens to the matches. A condition is
         a Field, an Operator and its values as chips: a choice field adds from a menu that omits the
         values it holds, a text field adds typed chips and refuses one already listed, case aside
@@ -92,7 +92,10 @@ Router's record names. That Gateway feeds it events. The session decides what to
         ("is any of"). A second chip and "does not contain" are offered only where the Gateway
         answers `serves.conditions` (`operatorsFor`, `valuesMax`).
       - **A crossing** takes a Reading from the numbers the Gateway's sensors read, "Goes below" or
-        "Goes above", a Threshold and a Dead zone in the owner's unit, and a Cool-down in minutes.
+        "Goes above", then two rows: a Threshold and a Dead zone in the owner's unit with a Hold in
+        minutes, which say what triggers it, and a Cool-down and a Quiet period in minutes, which say
+        how often it fires. A Quiet period above the Cool-down reads "Can't be higher than cool-down"
+        (`quietFits`) and blocks Save. `docs/fields.md` (The gate) holds what each means.
       - **A Schedule** is "At a time" (a time picked on a clock, in the phone's zone, and the weekdays)
         or "Every" (a count of minutes, hours or days). Every automation also takes a "Retry for"
         in minutes, blank for the Gateway's ten.

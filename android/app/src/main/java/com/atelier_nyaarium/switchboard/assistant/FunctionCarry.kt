@@ -40,6 +40,8 @@ internal sealed interface CarryRefusal {
 	/** Missing values or operators. */
 	data object ConditionsNotServed : CarryRefusal
 
+	data object QuietNotServed : CarryRefusal
+
 	/** Its list has not arrived. */
 	data object Reading : CarryRefusal
 
@@ -67,9 +69,12 @@ internal fun carriesFunctions(carried: AssistantHomeCarried?): Boolean =
 private fun carriedConditions(carried: AssistantHomeCarried?): List<AutomationCondition> =
 	carried?.automations.orEmpty().flatMap { (it.automation.trigger as? AutomationTrigger.Event)?.conditions.orEmpty() }
 
+private fun carriesQuiet(carried: AssistantHomeCarried?): Boolean =
+	carried?.automations.orEmpty().any { ((it.automation.trigger as? AutomationTrigger.Event)?.quietSec ?: 0L) > 0L }
+
 /** Its destination must be read. */
 internal fun carryChecked(carried: AssistantHomeCarried?): Boolean =
-	carriesFunctions(carried) || carriedConditions(carried).isNotEmpty()
+	carriesFunctions(carried) || carriedConditions(carried).isNotEmpty() || carriesQuiet(carried)
 
 internal fun carryRefusal(
 	carried: AssistantHomeCarried?,
@@ -82,11 +87,16 @@ internal fun carryRefusal(
 	val conditions = carriedConditions(carried)
 	val serves = when (served) {
 		is FunctionsServed.Serves -> served
-		FunctionsServed.None -> return if (functions) CarryRefusal.NoFunctions else null
+		FunctionsServed.None -> return when {
+			functions -> CarryRefusal.NoFunctions
+			carriesQuiet(carried) -> CarryRefusal.QuietNotServed
+			else -> null
+		}
 		FunctionsServed.Reading -> return CarryRefusal.Reading
 		FunctionsServed.Unreachable -> return CarryRefusal.Unreachable
 	}
 	if (!conditionsServed(conditions, serves.conditions)) return CarryRefusal.ConditionsNotServed
+	if (carriesQuiet(carried) && serves.gate?.quiet != true) return CarryRefusal.QuietNotServed
 	return if (functions) stepRefusal(carried, serves.served, labelOf) else null
 }
 

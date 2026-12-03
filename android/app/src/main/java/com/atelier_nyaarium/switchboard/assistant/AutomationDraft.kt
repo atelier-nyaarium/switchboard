@@ -135,7 +135,9 @@ internal data class AutomationDraft(
 
 	fun withSource(source: String): AutomationDraft = onEvent { it.copy(source = source, conditions = emptyList()) }
 
-	fun withEventCoolDown(typed: String): AutomationDraft = onEvent { it.copy(coolDownMin = typed) }
+	fun withEventCoolDown(typed: String): AutomationDraft = onEvent { it.copy(coolDownMin = minutesInput(typed)) }
+
+	fun withEventQuiet(typed: String): AutomationDraft = onEvent { it.copy(quietMin = minutesInput(typed)) }
 
 	/** A kind swapped away comes back as it was left. */
 	fun swapped(kinds: Set<String>, fresh: () -> TriggerDraft?): AutomationDraft {

@@ -327,7 +327,7 @@ class FunctionDraftTest {
 		fun served(list: GatewayList<AutomationRow>, serves: AutomationServes? = SANDBOX_SERVES) =
 			functionsServed(registry(list, serves), home, "mikan")
 
-		assertEquals(FunctionsServed.Serves(SANDBOX_SERVES.functions!!, SANDBOX_SERVES.conditions), served(listed))
+		assertEquals(FunctionsServed.Serves(SANDBOX_SERVES.functions!!, SANDBOX_SERVES.conditions, SANDBOX_SERVES.gate), served(listed))
 		assertEquals(FunctionsServed.None, served(listed, SANDBOX_SERVES.copy(functions = null)))
 		assertEquals(FunctionsServed.None, served(GatewayList.NotServed))
 		assertEquals(FunctionsServed.Reading, served(GatewayList.Unread))
