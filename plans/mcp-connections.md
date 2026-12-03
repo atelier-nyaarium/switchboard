@@ -178,7 +178,7 @@ Defaults taken without a question, open to the owner:
 
 Hold, cool-down and quiet period as one rule that every trigger reads.
 
-### Gateway and wire (Fable)
+### Gateway and wire (Fable) ✅
 
 - **The rule:** one pure function beside `fire`. It takes a trigger's settings (`coolDownSec`, `quietSec`), the automation's gate state and an occurrence, and answers fire, or skipped with why (`cooling`, `quiet`), with the next state. The hold's own rules sit beside it and `drain` applies them, since a hold is about transitions. A skipped trigger moves only the last trigger time; the last fire time moves when a run is admitted or the lane tells the event itself, a run refused for room included. Cases pinned by a vector file both runtimes can replay.
 - **One state:** per automation and incarnation: when it last fired, when it last triggered, and a hold that is running. It replaces the `firedAt` of `CheckpointSchema` and `State.firedAt`. Restore reads both old shapes once through `restoreHeld`, keeps the later of the two times, and rewrites the state.
@@ -187,7 +187,7 @@ Hold, cool-down and quiet period as one rule that every trigger reads.
 - **Wire:** `quietSec` optional on `event` and `crossing`, refused above `coolDownSec`; `holdSec` optional on `crossing`. Value gains neither and reads the gate with its cool-down alone. The log gains a `quiet` reason beside `COOLING`. `serves.gate` says a Gateway holds a hold and a quiet period.
 - **Docs:** the gate in `docs/fields.md` and `docs/assistant.md`; `AGENTS.md` map lines.
 
-### Phone (Opus, forms by OpenCode)
+### Phone (Opus, forms by OpenCode) ✅
 
 - `TriggerDraft.Event` and `TriggerDraft.Crossing` gain the new fields; `triggerOf` and `triggerDraftOf` carry them; the bound and the "Can't be higher than cool-down" refusal live in the rules file, replayed against the gate's vectors where they overlap.
 - The forms draw two rows: what triggers it, then how often it fires. An unset time reads 0, and typing after it replaces the 0. The new fields are drawn only where the Gateway serves them.
