@@ -26,6 +26,10 @@ import com.atelier_nyaarium.switchboard.assistant.functionSaveOf
 import com.atelier_nyaarium.switchboard.assistant.droppedEdits
 import com.atelier_nyaarium.switchboard.assistant.RunsDraft
 import com.atelier_nyaarium.switchboard.assistant.mirrorKey
+import com.atelier_nyaarium.switchboard.assistant.freshened
+import com.atelier_nyaarium.switchboard.assistant.openedTarget
+import com.atelier_nyaarium.switchboard.assistant.reloadedTarget
+import com.atelier_nyaarium.switchboard.assistant.withNewTarget
 import com.atelier_nyaarium.switchboard.assistant.pointedTo
 import com.atelier_nyaarium.switchboard.assistant.offerOf
 import com.atelier_nyaarium.switchboard.assistant.outcomeOf
@@ -356,7 +360,7 @@ class RunFunctionCardsTest {
 
 	@Test
 	fun aRefusalByPathNamesItsFunctionAndARunFunctionCardsFieldIsNotSaidTwice() {
-		val refusal = AutomationSaveRefusal(code = "invalid", record = "function", id = "chime", path = "steps.0.device")
+		val refusal = AutomationSaveRefusal(code = "invalid", record = "function", id = "chime", step = "0", param = "device")
 		val draft = opened()
 		val said = AutomationSaid.Field(SaidAt.Card(callKey(draft), "count"), "invalid", "")
 

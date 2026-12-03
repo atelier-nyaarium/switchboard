@@ -73,26 +73,62 @@ internal fun RunsDraft.Pointing.argsByName(): Map<String, String> = params.mapNo
 	args[row.key]?.let { row.param.name to it }
 }.toMap()
 
+/** A pointer, less its cards. */
+internal data class PointingHead(
+	val functionId: String,
+	/** The row's revision; 0 when new. */
+	val base: Long,
+	val name: String,
+	val params: List<FunctionParamDraft>,
+	/** As typed, by parameter key. */
+	val args: Map<String, String>,
+	/** Carries what this build does not draw. */
+	val held: AutomationAction.RunFunction,
+	val mode: PointMode,
+	/** The body as read; null when new. */
+	val original: AutomationFunction?,
+)
+
 /** What an automation runs, less its cards. */
 internal sealed interface RunsHead {
 	/** Flat or unnamed. */
 	data object Unnamed : RunsHead
 
-	/** `pointing.steps` is unused; the cards are the steps. */
-	data class Points(val pointing: RunsDraft.Pointing) : RunsHead
+	data class Points(val pointing: PointingHead) : RunsHead
 
 	data class Unlisted(val action: AutomationAction) : RunsHead
 }
 
 internal fun runsOf(head: RunsHead, cards: List<StepDraft>): RunsDraft = when (head) {
 	RunsHead.Unnamed -> RunsDraft.Flat(cards)
-	is RunsHead.Points -> head.pointing.copy(steps = cards)
+	is RunsHead.Points -> RunsDraft.Pointing(
+		functionId = head.pointing.functionId,
+		base = head.pointing.base,
+		name = head.pointing.name,
+		params = head.pointing.params,
+		steps = cards,
+		args = head.pointing.args,
+		held = head.pointing.held,
+		mode = head.pointing.mode,
+		original = head.pointing.original,
+	)
 	is RunsHead.Unlisted -> RunsDraft.Unlisted(head.action)
 }
 
 internal fun headOf(runs: RunsDraft): Pair<RunsHead, List<StepDraft>> = when (runs) {
 	is RunsDraft.Flat -> RunsHead.Unnamed to runs.steps
-	is RunsDraft.Pointing -> RunsHead.Points(runs.copy(steps = emptyList())) to runs.steps
+	is RunsDraft.Pointing -> RunsHead.Points(
+		PointingHead(
+			functionId = runs.functionId,
+			base = runs.base,
+			name = runs.name,
+			params = runs.params,
+			args = runs.args,
+			held = runs.held,
+			mode = runs.mode,
+			original = runs.original,
+		),
+	) to runs.steps
 	is RunsDraft.Unlisted -> RunsHead.Unlisted(runs.action) to emptyList()
 }
 
@@ -313,10 +349,11 @@ internal fun AutomationDraft.withFunctionName(name: String, functions: FunctionO
 		}
 	}
 	is RunsHead.Points -> {
-		val pointing = head.pointing.copy(steps = steps)
+		val pointing = head.pointing
 		if (name.isNotBlank()) return copy(runs = RunsHead.Points(pointing.copy(name = name)))
 		// Others hold the name; this one copies.
-		val copies = sharedName(pointing, othersOf(pointing, id, functions)) && functions?.served?.unnamed == true
+		val full = runsDraft() as RunsDraft.Pointing
+		val copies = sharedName(full, othersOf(full, id, functions)) && functions?.served?.unnamed == true
 		copy(runs = RunsHead.Points(pointing.copy(name = "", mode = if (copies) PointMode.UNIQUE else pointing.mode)))
 	}
 	is RunsHead.Unlisted -> this

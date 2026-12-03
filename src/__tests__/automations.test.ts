@@ -779,7 +779,7 @@ describe("automations", () => {
 		const held = JSON.parse(fs.readFileSync(path.join(dir, "automation-state.json"), "utf8"));
 
 		expect(ran).toEqual([["failed"], true]);
-		expect([automations.log(), held.log, held.lastRuns, held.queue.events]).toEqual([[], [], {}, []]);
+		expect([automations.log(), held.log.rows, held.lastRuns, held.queue.events]).toEqual([[], [], {}, []]);
 	});
 
 	it("neither lists nor keeps a queued entry past its retention", () => {
@@ -1758,31 +1758,17 @@ describe("automations", () => {
 	});
 
 	describe("a stored state", () => {
-		it("carries on the fires an 8.14.84 build stored, its claimed step judged as a restart judges it", async () => {
+		/** One automation, `heat`, stored. */
+		const storedHeat = () => {
 			const dir = fresh();
-			fs.cpSync(path.join(import.meta.dirname, "fixtures", "automation-state-8.14.84"), dir, { recursive: true });
-			const w = world(dir);
-			w.advance(10_000);
-			w.answerIfttt({ word: "done" });
-			const { automations } = w.open();
-			await automations.settled();
-			for (let at = 0; at < 4; at++) {
-				automations.tick();
-				await automations.settled();
-			}
-
-			expect(w.effects).toEqual(["plug:off", "ifttt:freezer", "plug:on", "plug:off", "ifttt:freezer"]);
-			expect(
-				automations
-					.log()
-					.filter((run) => run.seq === 1)
-					.map((run) => `${run.action} ${run.outcome}`),
-			).toEqual(["tell_assistant done", "device_set done", "device_set done", "ifttt_trigger done"]);
-		});
+			const first = world(dir).open();
+			first.fields.put("band", hotBand, 0);
+			first.automations.ownerPut("heat", iceBucket(), 0);
+			return dir;
+		};
 
 		it("lists today's automations beside a stored function, which counts against no automation, and keeps it as written", () => {
-			const dir = fresh();
-			fs.cpSync(path.join(import.meta.dirname, "fixtures", "automation-state-8.14.84"), dir, { recursive: true });
+			const dir = storedHeat();
 			const file = path.join(dir, "automations.json");
 			const fn = {
 				id: "warm-up",
@@ -1849,38 +1835,6 @@ describe("automations", () => {
 			).toEqual([false, false, true]);
 		});
 
-		const storedWith = (fires: (held: Record<string, unknown>[]) => unknown[]) => {
-			const dir = fresh();
-			fs.cpSync(path.join(import.meta.dirname, "fixtures", "automation-state-8.14.84"), dir, { recursive: true });
-			const file = path.join(dir, "automation-state.json");
-			const stored = JSON.parse(fs.readFileSync(file, "utf8"));
-			stored.fires = fires(stored.fires);
-			fs.writeFileSync(file, JSON.stringify(stored));
-			return dir;
-		};
-		it("retires the fires of a state with no versions whose automation was edited since, sending nothing", async () => {
-			const dir = storedWith((fires) => fires);
-			const records = path.join(dir, "automations.json");
-			const [held] = JSON.parse(fs.readFileSync(records, "utf8"));
-			fs.writeFileSync(records, JSON.stringify([{ ...held, revision: 2 }]));
-			const w = world(dir);
-			w.advance(10_000);
-			const { automations } = w.open();
-			await automations.settled();
-
-			expect(w.effects).toEqual([]);
-			expect(
-				automations
-					.log()
-					.filter((run) => run.outcome !== "done")
-					.map((run) => [run.seq, run.outcome]),
-			).toEqual([
-				[1, "unsure"],
-				[1, "skipped"],
-				[3, "skipped"],
-			]);
-		});
-
 		const uncertain = (automations: ReturnType<typeof createAutomations>) =>
 			automations
 				.log()
@@ -1888,10 +1842,12 @@ describe("automations", () => {
 				.map((run) => run.seq);
 
 		it("drops a stored fire of a shape it cannot read, logging it uncertain once across two opens, and one with no automation not at all", async () => {
-			const dir = storedWith(([first]) => [
-				{ ...first, effects: { "0": "later" } },
+			const dir = storedHeat();
+			const unreadable = [
+				{ automation: "heat", seq: 1, at: 0, member: "automation:heat:1", effects: { "0": "later" } },
 				{ seq: 9, effects: {} },
-			]);
+			];
+			fs.writeFileSync(path.join(dir, "automation-state.json"), JSON.stringify({ fires: unreadable }));
 			const w = world(dir);
 			const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -1901,42 +1857,6 @@ describe("automations", () => {
 			warned.mockRestore();
 
 			expect([once, again, drops]).toEqual([[1], [1], 1]);
-		});
-
-		it("never resends an IFTTT post an 8.14.84 build left claimed, and runs the next fire", async () => {
-			const dir = storedWith(([first, second]) => [
-				{ ...first, effects: { "0": "done", "1": "done", "2": "claimed" } },
-				second,
-			]);
-			const w = world(dir);
-			w.advance(10_000);
-			w.answerIfttt({ word: "done" });
-			const { automations } = w.open();
-			for (let at = 0; at < 4; at++) {
-				automations.tick();
-				await automations.settled();
-			}
-
-			expect(w.effects).toEqual(["plug:on", "plug:off", "ifttt:freezer"]);
-			expect(uncertain(automations)).toEqual([1]);
-		});
-
-		it("keeps a stored run whose first effect ran started, so a newer crossing waits behind it", async () => {
-			const dir = storedWith(([first]) => [{ ...first, effects: { "0": "done", "1": "done", "2": "pending" } }]);
-			const w = world(dir);
-			w.advance(10_000);
-			w.answerIfttt({ word: "done" });
-			w.setIftttReady(false);
-			const { fields, automations } = w.open();
-			w.read(fields, -5);
-			await automations.settled();
-			w.setIftttReady(true);
-			for (let at = 0; at < 4; at++) {
-				automations.tick();
-				await automations.settled();
-			}
-
-			expect(w.effects).toEqual(["ifttt:freezer", "plug:on", "plug:off", "ifttt:freezer"]);
 		});
 	});
 

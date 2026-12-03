@@ -66,6 +66,7 @@ import {
 } from "./automationSteps.js";
 import { awaited, nextEnded, tasksIn } from "./automationTasks.js";
 import { isTell } from "./automationText.js";
+import { TOO_WIDE } from "./automationValidity.js";
 
 export interface Answer {
 	ref: StepRef;
@@ -136,14 +137,10 @@ export const NEWER_SET = "a newer setting of this device landed first";
 const UNKNOWN_KIND = "unknown";
 export const FRAME_UNREAD = "the function it ran could not be read";
 export const FUNCTION_FAILED = "a step in it failed";
-export const TOO_MANY_IN_FLIGHT = `more than ${RUN_BRANCHES_MAX} steps would run at once`;
 export const TOO_MANY_VARIABLES = `more than ${FRAME_VARIABLES_MAX} variables`;
 export const SCRIPT_ERRORS = "its script has errors";
 /** Fixed text protects values. */
 export const STEP_ERRORS = "this step has errors";
-const MESSAGE_UNREAD = "its message was not read before the restart";
-// skew:fire-tell: goes with the fire's `tell`.
-export const untold = ({ tell: _tell, waiting: _waiting, ...rest }: Fire): Fire => rest;
 
 /** `unowned` takes the rest. */
 export const droppedRows = (log: Log, dropped: Dropped, now: number, unowned: Fire | null): Log => {
@@ -626,7 +623,7 @@ export function createPass(ports: PassPorts): {
 					fire = withStep(fire, path, steered(step));
 					queue.unshift(path);
 				} else if (queue.length + waiting.length + branches.length > RUN_BRANCHES_MAX) {
-					end(path, refusedUnsent(step), TOO_MANY_IN_FLIGHT);
+					end(path, refusedUnsent(step), TOO_WIDE);
 				} else {
 					const fresh = Object.fromEntries(branches.map((to) => [to, fire.steps[to] ?? FRESH_STEP]));
 					const frame = fire.frames?.[site] as Frame;
@@ -644,7 +641,7 @@ export function createPass(ports: PassPorts): {
 				const entry = taskOf(tree, address);
 				const as = (stepAt(tree, address) as { as?: string } | null)?.as;
 				if (entry && queue.length + waiting.length + 2 > RUN_BRANCHES_MAX) {
-					end(path, refusedUnsent(step), TOO_MANY_IN_FLIGHT);
+					end(path, refusedUnsent(step), TOO_WIDE);
 					return;
 				}
 				if (!setVariable(site, as, storedOf(path))) {
@@ -783,8 +780,7 @@ export function createPass(ports: PassPorts): {
 		const { fires: settledFires, landedSets } = settledPass;
 		let { lastRuns } = settledPass;
 		({ log, ran } = settledPass);
-		for (const stored of settledFires) {
-			let fire: Fire = stored;
+		for (const fire of settledFires) {
 			const retired = ports.retireOf(fire);
 			if (retired) {
 				// Retired once its effect lands.
@@ -795,34 +791,6 @@ export function createPass(ports: PassPorts): {
 					retiring.add(fire.member);
 				} else if (!finished(fire)) log = logged(log, retired);
 				continue;
-			}
-			const body = ports.bodyOf(fire) as Automation;
-			// skew:fire-tell: the one tell 8.14.87 stored for a whole fire, told as it stands.
-			if (fire.tell && !input.home) {
-				log = logged(log, tellRow(fire, "failed", NOT_HOME));
-				fire = untold(fire);
-			} else if (fire.tell) {
-				const { when, fields, fill } = fire.tell;
-				if (fill) {
-					log = logged(log, tellRow(fire, "unsure", MESSAGE_UNREAD));
-					fire = { ...fire, tell: { when, fields } };
-				}
-				const entry = { member: fire.member, when, fields };
-				const room = told(queue, entry, ports.sentenceOf(body), input.now);
-				if (!room) {
-					if (!fire.waiting) log = logged(log, tellRow(fire, "failed", QUEUE_FULL));
-					fire = { ...fire, waiting: true };
-				} else {
-					queue = room.queue;
-					for (const [owner, count] of room.dropped) {
-						dropped.set(owner, (dropped.get(owner) ?? 0) + count);
-						if (owner === null) droppedBy = fire;
-					}
-					log = logged(log, tellRow(fire, "done", undefined));
-					ran = { ...ran, [fire.automation]: fire.at };
-					queued = true;
-					fire = untold(fire);
-				}
 			}
 			fires.push(fire);
 		}

@@ -22,6 +22,8 @@ import com.atelier_nyaarium.switchboard.assistant.pointerOf
 import com.atelier_nyaarium.switchboard.assistant.RunsDraft
 import com.atelier_nyaarium.switchboard.assistant.reloadable
 import com.atelier_nyaarium.switchboard.assistant.reloadedFunction
+import com.atelier_nyaarium.switchboard.assistant.reloadedTarget
+import com.atelier_nyaarium.switchboard.assistant.freshened
 import com.atelier_nyaarium.switchboard.assistant.saveAnswerOf
 import com.atelier_nyaarium.switchboard.assistant.automationContext
 import com.atelier_nyaarium.switchboard.assistant.over
@@ -169,12 +171,8 @@ internal fun automationSavedOf(
 			automationSaveLine(Protocol.Wire.AutomationSaveRefusalCode.CONFIRM, answer.refusal),
 			confirm = read.labels,
 		)
-		is SaveAnswer.Placeholder -> AutomationSaved.Refused(
-			automationSaveLine(Protocol.Wire.AutomationSaveRefusalCode.PLACEHOLDER, answer.refusal),
-			placeholder = refusedPlaceholderOf(read),
-		)
 		is SaveAnswer.Refused -> AutomationSaved.Refused(
-			automationSaveLine(read.code, read.refusal, id),
+			automationSaveLine(read.code, read.refusal),
 			heldRow = heldRow.takeIf { changedAutomation(read) },
 			at = refusedAtOf(read.refusal),
 			functionChanged = ChangedFunction(read.refusal.id).takeIf {

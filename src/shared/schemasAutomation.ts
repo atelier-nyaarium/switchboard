@@ -1,7 +1,7 @@
 // One automation: a trigger and what it does.
 
 import { z } from "zod";
-import { RUN_FRAMES_MAX, STEP_PATH_RE, walked } from "./automation-walk.js";
+import { FUNCTION_STATEMENT_KINDS, RUN_FRAMES_MAX, STEP_KINDS, STEP_PATH_RE, walked } from "./automation-walk.js";
 import {
 	AssistantRuleConditionSchema,
 	canonicalConditions,
@@ -11,7 +11,6 @@ import {
 import { DeviceVerbSchema } from "./schemasDevices.js";
 import {
 	FUNCTION_PARAM_TYPES,
-	FUNCTION_STATEMENT_KINDS,
 	FUNCTION_STEPS_TOTAL_MAX,
 	FUNCTIONS_MAX,
 	type FunctionParamType,
@@ -170,7 +169,8 @@ export interface AutomationActionRow {
 	params: readonly AutomationActionParam[];
 	/** Result type under `as`. */
 	gives?: FunctionParamType;
-	call: { entity: string; method: string };
+	/** The doing method a script names. */
+	doing: { entity: string; method: string };
 }
 
 const optionsOf = (values: readonly string[]) =>
@@ -191,7 +191,7 @@ export const AUTOMATION_ACTIONS = {
 		runs: "assistant",
 		confirm: false,
 		home: true,
-		call: { entity: "assistant", method: "tell" },
+		doing: { entity: "assistant", method: "tell" },
 		params: [
 			{ name: "when", label: "When", kind: "choice", options: optionsOf(TELL_WHEN) },
 			{
@@ -209,7 +209,7 @@ export const AUTOMATION_ACTIONS = {
 		runs: "gateway",
 		confirm: false,
 		home: false,
-		call: { entity: "devices", method: "set" },
+		doing: { entity: "devices", method: "set" },
 		params: [
 			{ name: "device", label: "Device", kind: "device" },
 			{ name: "verb", label: "Set", kind: "choice", options: optionsOf(DeviceVerbSchema.options) },
@@ -220,7 +220,7 @@ export const AUTOMATION_ACTIONS = {
 		runs: "gateway",
 		confirm: true,
 		home: true,
-		call: { entity: "ifttt", method: "trigger" },
+		doing: { entity: "ifttt", method: "trigger" },
 		params: [
 			{ name: "event", label: "Event name", kind: "word", max: IFTTT_EVENT_MAX },
 			iftttValue(1),
@@ -234,7 +234,7 @@ export const AUTOMATION_ACTIONS = {
 		// Its steps carry their own.
 		confirm: false,
 		home: false,
-		call: { entity: "functions", method: "run" },
+		doing: { entity: "functions", method: "run" },
 		params: [
 			{ name: "function", label: "Function", kind: "function" },
 			{ name: "args", label: "Arguments", kind: "args", optional: true },
@@ -428,9 +428,8 @@ export const AutomationFunctionRowSchema = z
 		function: FunctionSchema,
 		/** The automations that point at it, in list order. */
 		users: z.array(z.string()).max(AUTOMATIONS_MAX),
-		// skew:function-row-callers.
 		/** The functions whose steps run it. */
-		runBy: z.array(z.string()).max(FUNCTIONS_MAX).optional(),
+		runBy: z.array(z.string()).max(FUNCTIONS_MAX),
 		/** An automation that reaches it moves with the home. */
 		moves: z.boolean(),
 		reads: FunctionReadsSchema,
@@ -452,7 +451,7 @@ export const AUTOMATION_SERVES = {
 		max: FUNCTIONS_MAX,
 		steps: [...FUNCTION_STEP_KINDS],
 		paramTypes: [...FUNCTION_PARAM_TYPES],
-		statements: [...FUNCTION_STATEMENT_KINDS],
+		statements: FUNCTION_STATEMENT_KINDS.map((kind) => ({ kind, label: STEP_KINDS[kind].label })),
 		unnamed: true,
 		script: true,
 	},
@@ -560,23 +559,28 @@ export const ConsoleAutomationListResultSchema = z
 						/** Actions an `action` step may name. */
 						steps: z.array(z.string().max(32)).max(16),
 						paramTypes: z.array(z.string().max(16)).max(8),
-						/** Absent: `action` only. skew:function-serves. */
-						statements: z.array(z.string().max(16)).max(32).optional(),
-						/** It holds an unnamed function. skew:function-serves. */
-						unnamed: z.boolean().optional(),
-						/** It prints and parses a function as script. skew:function-serves. */
-						script: z.boolean().optional(),
+						/** Step kinds it runs, labelled. */
+						statements: z
+							.array(
+								z
+									.object({ kind: z.string().max(16), label: z.string().max(32) })
+									.meta({ id: "AutomationStatementOffer" }),
+							)
+							.max(32),
+						/** It holds an unnamed function. */
+						unnamed: z.boolean(),
+						/** It prints and parses a function as script. */
+						script: z.boolean(),
 					})
 					.meta({ id: "AutomationFunctionServes" })
 					.optional(),
-				/** Operators and cap. skew:condition-lists. */
+				/** Operators and cap. */
 				conditions: z
 					.object({
 						operators: z.array(z.string().max(16)).max(16),
 						values: z.number().int().positive(),
 					})
-					.meta({ id: "AutomationConditionServes" })
-					.optional(),
+					.meta({ id: "AutomationConditionServes" }),
 			})
 			.meta({ id: "AutomationServes" }),
 		/** Absent from older builds. */

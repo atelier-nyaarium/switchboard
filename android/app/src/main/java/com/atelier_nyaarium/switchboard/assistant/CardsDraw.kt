@@ -8,6 +8,7 @@ import com.atelier_nyaarium.switchboard.proto.AutomationLastRun
 import com.atelier_nyaarium.switchboard.proto.AutomationLastStep
 import com.atelier_nyaarium.switchboard.proto.AutomationPreviewName
 import com.atelier_nyaarium.switchboard.proto.AutomationRow
+import com.atelier_nyaarium.switchboard.proto.AutomationStatementOffer
 import com.atelier_nyaarium.switchboard.proto.AutomationTrigger
 import com.atelier_nyaarium.switchboard.proto.ConsoleOp
 import com.atelier_nyaarium.switchboard.proto.FunctionParam
@@ -28,9 +29,8 @@ internal fun drawsAsError(level: AutomationIssueLevel?): Boolean = when (level) 
 	AutomationIssueLevel.WARNING, null -> false
 }
 
-// skew:step-refusals
-/** Absent or unknown: error. */
-internal fun issueLevelOf(word: String?): AutomationIssueLevel =
+/** Unknown: error. */
+internal fun issueLevelOf(word: String): AutomationIssueLevel =
 	AutomationIssueLevel.entries.find { it.wire == word } ?: AutomationIssueLevel.ERROR
 
 internal data class IssueCount(val errors: Int, val warnings: Int) {
@@ -289,38 +289,39 @@ internal fun addBranchText(kind: BranchKind): String = when (kind) {
 
 internal fun addSlotText(slot: CardRow.AddSlot): String = if (slot.branch) "+ Branch" else "+ Add step"
 
-internal data class StatementOffer(val kind: String, val label: String)
-
 private const val FRESH_WAIT_MIN = "5"
 
 /** Catch error name. */
 private const val ERROR_NAME = "e"
 
 /** Statements this Gateway supports. */
-internal fun statementsOffered(draft: AutomationDraft, offer: AutomationOffer): List<StatementOffer> {
+internal fun statementsOffered(draft: AutomationDraft, offer: AutomationOffer): List<AutomationStatementOffer> {
 	val served = offer.functions?.served?.statements.orEmpty()
 	if (!unnamedServed(offer) && draft.runs !is RunsHead.Points) return emptyList()
-	return STATEMENT_LABELS.filter { (kind, _) -> kind in served }.map { (kind, label) -> StatementOffer(kind, label) }
+	return served.filter { freshStatement(it.kind) != null }
 }
 
-internal fun freshStatement(kind: String): StepDraft? = when (kind) {
-	"if" -> StepDraft.If(freshKey(), "", emptyList(), emptyList())
-	"switch" -> StepDraft.Switch(freshKey(), "", emptyList(), emptyList())
-	"try" -> StepDraft.Try(freshKey(), emptyList(), emptyList())
-	"wait" -> StepDraft.Wait(freshKey(), FRESH_WAIT_MIN)
-	"return" -> StepDraft.Return(freshKey())
-	"comment" -> StepDraft.Comment(freshKey(), "")
-	"run_function" -> StepDraft.RunFunction(freshKey(), "", emptyMap())
-	"variable" -> StepDraft.Variable(freshKey(), "", "")
-	"parallel" -> StepDraft.Parallel(freshKey(), emptyList())
-	"start" -> StepDraft.Start(freshKey(), "", emptyList())
-	"await" -> StepDraft.Await(freshKey(), "", "")
-	"throw" -> StepDraft.Throw(freshKey(), "")
-	else -> null
+private fun servedKind(kind: String): Protocol.Wire.StepKind? =
+	Protocol.Wire.StepKind.entries.firstOrNull { it.wire == kind }
+
+internal fun freshStatement(kind: String): StepDraft? = when (servedKind(kind)) {
+	Protocol.Wire.StepKind.IF -> StepDraft.If(freshKey(), "", emptyList(), emptyList())
+	Protocol.Wire.StepKind.SWITCH -> StepDraft.Switch(freshKey(), "", emptyList(), emptyList())
+	Protocol.Wire.StepKind.TRY -> StepDraft.Try(freshKey(), emptyList(), emptyList())
+	Protocol.Wire.StepKind.WAIT -> StepDraft.Wait(freshKey(), FRESH_WAIT_MIN)
+	Protocol.Wire.StepKind.RETURN -> StepDraft.Return(freshKey())
+	Protocol.Wire.StepKind.COMMENT -> StepDraft.Comment(freshKey(), "")
+	Protocol.Wire.StepKind.RUN_FUNCTION -> StepDraft.RunFunction(freshKey(), "", emptyMap())
+	Protocol.Wire.StepKind.VARIABLE -> StepDraft.Variable(freshKey(), "", "")
+	Protocol.Wire.StepKind.PARALLEL -> StepDraft.Parallel(freshKey(), emptyList())
+	Protocol.Wire.StepKind.START -> StepDraft.Start(freshKey(), "", emptyList())
+	Protocol.Wire.StepKind.AWAIT -> StepDraft.Await(freshKey(), "", "")
+	Protocol.Wire.StepKind.THROW -> StepDraft.Throw(freshKey(), "")
+	Protocol.Wire.StepKind.ACTION, Protocol.Wire.StepKind.UNPARSED, null -> null
 }
 
 /** Flat cap limits actions. */
-internal data class SlotOffers(val actions: List<ActionOffer>, val statements: List<StatementOffer>) {
+internal data class SlotOffers(val actions: List<ActionOffer>, val statements: List<AutomationStatementOffer>) {
 	val empty: Boolean get() = actions.isEmpty() && statements.isEmpty()
 }
 
@@ -341,23 +342,23 @@ internal fun variablesOf(steps: List<StepDraft>): List<String> {
 /** Unserved statements disable editing. */
 internal fun holdsUnserved(steps: List<StepDraft>, offer: AutomationOffer): Boolean {
 	val functions = offer.functions ?: return false
-	val served = functions.served.statements.orEmpty()
-	return everyStep(steps).any { step -> statementKind(step)?.let { it !in served } == true }
+	val served = functions.served.statements.map { it.kind }
+	return everyStep(steps).any { step -> statementKind(step)?.let { it.wire !in served } == true }
 }
 
-private fun statementKind(step: StepDraft): String? = when (step) {
-	is StepDraft.If -> "if"
-	is StepDraft.Switch -> "switch"
-	is StepDraft.Try -> "try"
-	is StepDraft.Wait -> "wait"
-	is StepDraft.Return -> "return"
-	is StepDraft.Comment -> "comment"
-	is StepDraft.RunFunction -> "run_function"
-	is StepDraft.Variable -> "variable"
-	is StepDraft.Parallel -> "parallel"
-	is StepDraft.Start -> "start"
-	is StepDraft.Await -> "await"
-	is StepDraft.Throw -> "throw"
+private fun statementKind(step: StepDraft): Protocol.Wire.StepKind? = when (step) {
+	is StepDraft.If -> Protocol.Wire.StepKind.IF
+	is StepDraft.Switch -> Protocol.Wire.StepKind.SWITCH
+	is StepDraft.Try -> Protocol.Wire.StepKind.TRY
+	is StepDraft.Wait -> Protocol.Wire.StepKind.WAIT
+	is StepDraft.Return -> Protocol.Wire.StepKind.RETURN
+	is StepDraft.Comment -> Protocol.Wire.StepKind.COMMENT
+	is StepDraft.RunFunction -> Protocol.Wire.StepKind.RUN_FUNCTION
+	is StepDraft.Variable -> Protocol.Wire.StepKind.VARIABLE
+	is StepDraft.Parallel -> Protocol.Wire.StepKind.PARALLEL
+	is StepDraft.Start -> Protocol.Wire.StepKind.START
+	is StepDraft.Await -> Protocol.Wire.StepKind.AWAIT
+	is StepDraft.Throw -> Protocol.Wire.StepKind.THROW
 	is StepDraft.Action, is StepDraft.ScriptOnly -> null
 }
 

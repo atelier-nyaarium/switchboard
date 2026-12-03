@@ -225,13 +225,28 @@ object Protocol {
 			NUMBER("number"),
 		}
 
+		enum class StepKind(val wire: String) {
+			ACTION("action"),
+			IF("if"),
+			SWITCH("switch"),
+			VARIABLE("variable"),
+			RUN_FUNCTION("run_function"),
+			WAIT("wait"),
+			TRY("try"),
+			THROW("throw"),
+			PARALLEL("parallel"),
+			START("start"),
+			AWAIT("await"),
+			RETURN("return"),
+			COMMENT("comment"),
+			UNPARSED("unparsed"),
+		}
+
 		enum class AutomationSaveRefusalCode(val wire: String) {
 			CHANGED("changed"),
 			GONE("gone"),
 			FULL("full"),
 			INVALID("invalid"),
-			PLACEHOLDER("placeholder"),
-			UNFIT("unfit"),
 			UNKNOWN_FUNCTION("unknown_function"),
 			MIXED("mixed"),
 			NEWER_APP("newer_app"),
@@ -3045,8 +3060,7 @@ data class AutomationFunctionRow(
 	val revision: Long,
 	val function: AutomationFunction,
 	val users: List<String>,
-	@EncodeDefault(EncodeDefault.Mode.NEVER)
-	val runBy: List<String>? = null,
+	val runBy: List<String>,
 	val moves: Boolean,
 	val reads: FunctionReads,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
@@ -3142,12 +3156,6 @@ data class AutomationSaveRefusal(
 	val step: String? = null,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val param: String? = null,
-	@EncodeDefault(EncodeDefault.Mode.NEVER)
-	val start: Long? = null,
-	@EncodeDefault(EncodeDefault.Mode.NEVER)
-	val end: Long? = null,
-	@EncodeDefault(EncodeDefault.Mode.NEVER)
-	val automations: List<String>? = null,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val labels: List<String>? = null,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
@@ -5669,8 +5677,7 @@ data class AutomationServes(
 	val devices: List<AutomationDeviceOffer>,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val functions: AutomationFunctionServes? = null,
-	@EncodeDefault(EncodeDefault.Mode.NEVER)
-	val conditions: AutomationConditionServes? = null,
+	val conditions: AutomationConditionServes,
 )
 
 @Serializable
@@ -5736,12 +5743,15 @@ data class AutomationFunctionServes(
 	val max: Long,
 	val steps: List<String>,
 	val paramTypes: List<String>,
-	@EncodeDefault(EncodeDefault.Mode.NEVER)
-	val statements: List<String>? = null,
-	@EncodeDefault(EncodeDefault.Mode.NEVER)
-	val unnamed: Boolean? = null,
-	@EncodeDefault(EncodeDefault.Mode.NEVER)
-	val script: Boolean? = null,
+	val statements: List<AutomationStatementOffer>,
+	val unnamed: Boolean,
+	val script: Boolean,
+)
+
+@Serializable
+data class AutomationStatementOffer(
+	val kind: String,
+	val label: String,
 )
 
 @Serializable
@@ -5846,8 +5856,7 @@ data class ScriptIssue(
 	val start: Long,
 	val end: Long,
 	val message: String,
-	@EncodeDefault(EncodeDefault.Mode.NEVER)
-	val level: String? = null,
+	val level: String,
 )
 
 @Serializable

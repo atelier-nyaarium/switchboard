@@ -40,20 +40,20 @@ const paramOf = (param: AutomationActionParam): ConsoleParam => ({
 
 export function doingAction(entity: string, method: string): AutomationActionKind | null {
 	const rows = Object.entries(AUTOMATION_ACTIONS) as [AutomationActionKind, AutomationActionRow][];
-	return rows.find(([, row]) => row.call.entity === entity && row.call.method === method)?.[0] ?? null;
+	return rows.find(([, row]) => row.doing.entity === entity && row.doing.method === method)?.[0] ?? null;
 }
 
 function doingMembers(): Map<string, Record<string, ConsoleMember>> {
 	const byEntity = new Map<string, Record<string, ConsoleMember>>();
 	for (const [kind, row] of Object.entries(AUTOMATION_ACTIONS) as [AutomationActionKind, AutomationActionRow][]) {
-		const members = byEntity.get(row.call.entity) ?? {};
-		members[row.call.method] = {
+		const members = byEntity.get(row.doing.entity) ?? {};
+		members[row.doing.method] = {
 			kind: "doing",
 			description: `${row.label}.`,
 			params: row.params.map(paramOf),
 			action: kind,
 		};
-		byEntity.set(row.call.entity, members);
+		byEntity.set(row.doing.entity, members);
 	}
 	return byEntity;
 }

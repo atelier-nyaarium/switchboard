@@ -34,30 +34,17 @@ const SourceStateSchema = z.strictObject({
 
 export type SourceState = z.infer<typeof SourceStateSchema>;
 
-// skew:source-unexpected
-const StoredStateSchema = SourceStateSchema.extend({ unexpected: z.unknown().optional() });
-
 /** The stored key keeps its word, so the build before sources reads it. */
 const SnapshotSchema = z.strictObject({
 	v: z.literal(1),
-	watchers: z.record(z.string(), StoredStateSchema),
+	watchers: z.record(z.string(), SourceStateSchema),
 });
 
-interface Snapshot {
-	v: 1;
-	watchers: Record<string, SourceState>;
-}
+type Snapshot = z.infer<typeof SnapshotSchema>;
 
 function decodeSnapshot(raw: unknown): Decoded<Snapshot> {
 	if (raw === null) return { value: { v: 1, watchers: {} }, stale: false };
-	let stale = false;
-	const watchers = Object.fromEntries(
-		Object.entries(SnapshotSchema.parse(raw).watchers).map(([sourceId, { unexpected, ...state }]) => {
-			if (unexpected !== undefined) stale = true;
-			return [sourceId, state];
-		}),
-	);
-	return { value: { v: 1, watchers }, stale };
+	return { value: SnapshotSchema.parse(raw), stale: false };
 }
 
 export const FRESH_STATE: SourceState = { cursor: null, newest: 0, primed: false, unread: 0, capped: false };

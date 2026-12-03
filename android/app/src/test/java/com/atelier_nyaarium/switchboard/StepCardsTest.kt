@@ -15,6 +15,7 @@ import com.atelier_nyaarium.switchboard.assistant.over
 import com.atelier_nyaarium.switchboard.assistant.switchOptions
 import com.atelier_nyaarium.switchboard.proto.AssistantFieldSpec
 import com.atelier_nyaarium.switchboard.proto.AssistantSource
+import com.atelier_nyaarium.switchboard.proto.AutomationStatementOffer
 import com.atelier_nyaarium.switchboard.assistant.CaseAdd
 import com.atelier_nyaarium.switchboard.assistant.CaseDraft
 import com.atelier_nyaarium.switchboard.assistant.SWITCH_CASES
@@ -99,7 +100,7 @@ import org.junit.Test
 class StepCardsTest {
 	private val none = SourceFields(emptyList())
 	private val plain = Automation(enabled = true, trigger = CROSSING, actions = listOf(AutomationAction.DeviceSet(SANDBOX_DEVICE, "on")))
-	private val older = FN_OFFER.copy(functions = FN_OFFER.functions!!.copy(served = FN_OFFER.functions!!.served.copy(unnamed = null)))
+	private val older = FN_OFFER.copy(functions = FN_OFFER.functions!!.copy(served = FN_OFFER.functions!!.served.copy(unnamed = false)))
 
 	private fun opened(offer: com.atelier_nyaarium.switchboard.assistant.AutomationOffer = FN_OFFER, automation: Automation = plain) =
 		automationDraftOf(AutomationRow("mine", 2L, automation, "Thermometer above 26 °C"), EditContext(offer, emptyList()))!!
@@ -171,7 +172,7 @@ class StepCardsTest {
 		fun cleared(offer: com.atelier_nyaarium.switchboard.assistant.AutomationOffer) = opened(offer, pointer).withFunctionName("", offer.functions)
 		val withRunBy = offerOf(SANDBOX_SERVES, away = false, functions = listOf(runBy, functionRow("other", "Other", emptyList())))
 		val own = offerOf(SANDBOX_SERVES, away = false, functions = listOf(alone))
-		val olderOwn = own.copy(functions = own.functions!!.copy(served = own.functions!!.served.copy(unnamed = null)))
+		val olderOwn = own.copy(functions = own.functions!!.copy(served = own.functions!!.served.copy(unnamed = false)))
 
 		assertEquals(PointMode.UNIQUE, (cleared(withRunBy).runsDraft() as RunsDraft.Pointing).mode)
 		val withoutName = cleared(own)
@@ -542,7 +543,7 @@ class StepCardsTest {
 	@Test
 	fun aBodyHoldingAStatementItsGatewayDoesNotRunOpensReadOnly() {
 		val withIf = opened().plusStep(Slot(null, null, 1), StepDraft.If("if", "true", emptyList(), emptyList()))
-		val doOnly = FN_OFFER.copy(functions = FN_OFFER.functions!!.copy(served = FN_OFFER.functions!!.served.copy(statements = null)))
+		val doOnly = FN_OFFER.copy(functions = FN_OFFER.functions!!.copy(served = FN_OFFER.functions!!.served.copy(statements = listOf(AutomationStatementOffer("action", "Action")))))
 		fun can(offer: com.atelier_nyaarium.switchboard.assistant.AutomationOffer) =
 			automationEditing(com.atelier_nyaarium.switchboard.assistant.AutomationSlot.Held("mine"), withIf, none, true, false, false, offer)
 

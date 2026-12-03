@@ -16,6 +16,7 @@ import com.atelier_nyaarium.switchboard.proto.Automation
 import com.atelier_nyaarium.switchboard.proto.AutomationAction
 import com.atelier_nyaarium.switchboard.proto.AutomationFunction
 import com.atelier_nyaarium.switchboard.proto.AutomationFunctionServes
+import com.atelier_nyaarium.switchboard.proto.AutomationStatementOffer
 import com.atelier_nyaarium.switchboard.proto.AutomationTrigger
 import com.atelier_nyaarium.switchboard.proto.CarriedAutomation
 import com.atelier_nyaarium.switchboard.proto.CarriedFunction
@@ -54,7 +55,16 @@ class FunctionCarryTest {
 		val tell = FunctionStep.Action(action = "tell_assistant", args = JsonObject(emptyMap()))
 		val chime = CarriedFunction("chime", AutomationFunction("Chime", emptyList(), listOf(tell)))
 		val later = CarriedFunction("later", AutomationFunction("Later", emptyList(), listOf(FunctionStep.Unknown("wait", JsonObject(emptyMap())))))
-		val serves = AutomationFunctionServes(max = 32L, steps = listOf("tell_assistant", "device_set"), paramTypes = listOf("device", "text", "number"))
+		val conditions = AutomationConditionServes(listOf("is", "is_not", "contains", "contains_not"), 16L)
+		val statements = listOf(AutomationStatementOffer("action", "Action"))
+		val serves = AutomationFunctionServes(
+			max = 32L,
+			steps = listOf("tell_assistant", "device_set"),
+			paramTypes = listOf("device", "text", "number"),
+			statements = statements,
+			unnamed = true,
+			script = true,
+		)
 
 		fun carrying(functions: List<CarriedFunction>, automations: List<CarriedAutomation>? = null) =
 			AssistantHomeCarried(approveEverySend = false, watchers = emptyList(), automations = automations, functions = functions)
@@ -65,17 +75,24 @@ class FunctionCarryTest {
 		// Unread is never none.
 		assertEquals(CarryRefusal.Reading, carryRefusal(carrying(listOf(chime)), FunctionsServed.Reading))
 		assertEquals(CarryRefusal.Unreachable, carryRefusal(carrying(listOf(chime)), FunctionsServed.Unreachable))
-		assertNull(carryRefusal(carrying(listOf(chime)), FunctionsServed.Serves(serves)))
-		assertEquals(CarryRefusal.StepNotServed("wait"), carryRefusal(carrying(listOf(chime, later)), FunctionsServed.Serves(serves)))
+		assertNull(carryRefusal(carrying(listOf(chime)), FunctionsServed.Serves(serves, conditions)))
+		assertEquals(CarryRefusal.StepNotServed("wait"), carryRefusal(carrying(listOf(chime, later)), FunctionsServed.Serves(serves, conditions)))
 		// Its function left behind.
 		val pointing = CarriedAutomation("wake", Automation(enabled = true, trigger = AutomationTrigger.Event("github", emptyList()), actions = listOf(AutomationAction.RunFunction(function = "unread"))))
 		assertEquals(CarryRefusal.NoFunctions, carryRefusal(carrying(emptyList(), listOf(pointing)), FunctionsServed.None))
-		assertNull(carryRefusal(carrying(emptyList(), listOf(pointing)), FunctionsServed.Serves(serves)))
+		assertNull(carryRefusal(carrying(emptyList(), listOf(pointing)), FunctionsServed.Serves(serves, conditions)))
 	}
 
 	@Test
 	fun aDestinationMustHoldAConditionsValuesAndTest() {
-		val functions = AutomationFunctionServes(max = 32L, steps = listOf("tell_assistant"), paramTypes = listOf("text"))
+		val functions = AutomationFunctionServes(
+			max = 32L,
+			steps = listOf("tell_assistant"),
+			paramTypes = listOf("text"),
+			statements = listOf(AutomationStatementOffer("action", "Action")),
+			unnamed = true,
+			script = true,
+		)
 		val served = AutomationConditionServes(listOf("is", "is_not", "contains", "contains_not"), 16L)
 		fun wake(vararg conditions: AutomationCondition) = AssistantHomeCarried(
 			approveEverySend = false,
@@ -87,11 +104,15 @@ class FunctionCarryTest {
 		val unlike = wake(conditionOf("repository", "contains_not", listOf("fork")))
 
 		assertNull(carryRefusal(plain, FunctionsServed.None))
-		assertEquals(listOf(CarryRefusal.ConditionsNotServed, CarryRefusal.ConditionsNotServed), listOf(listed, unlike).map { carryRefusal(it, FunctionsServed.None) })
-		assertEquals(CarryRefusal.ConditionsNotServed, carryRefusal(listed, FunctionsServed.Serves(functions)))
+		assertNull(carryRefusal(listed, FunctionsServed.None))
+		assertNull(carryRefusal(listed, FunctionsServed.Serves(functions, served)))
 		assertEquals(CarryRefusal.Reading, carryRefusal(unlike, FunctionsServed.Reading))
-		assertEquals(listOf(null, null), listOf(listed, unlike).map { carryRefusal(it, FunctionsServed.Serves(functions, served)) })
+		assertNull(carryRefusal(unlike, FunctionsServed.Serves(functions, served)))
 		assertEquals(CarryRefusal.ConditionsNotServed, carryRefusal(listed, FunctionsServed.Serves(functions, served.copy(values = 1L))))
+		assertEquals(
+			CarryRefusal.ConditionsNotServed,
+			carryRefusal(unlike, FunctionsServed.Serves(functions, served.copy(operators = listOf("is", "is_not")))),
+		)
 	}
 
 	@Test
@@ -104,16 +125,17 @@ class FunctionCarryTest {
 			max = 32L,
 			steps = listOf("tell_assistant", "device_set"),
 			paramTypes = listOf("device", "text", "number"),
-			statements = listOf("do", "if"),
+			statements = listOf(AutomationStatementOffer("action", "Action"), AutomationStatementOffer("if", "If")),
 			unnamed = true,
+			script = true,
 		)
 		fun refusal(function: CarriedFunction, held: AutomationFunctionServes = serves) =
-			carryRefusal(AssistantHomeCarried(approveEverySend = false, watchers = emptyList(), functions = listOf(function)), FunctionsServed.Serves(held))
+			carryRefusal(AssistantHomeCarried(approveEverySend = false, watchers = emptyList(), functions = listOf(function)), FunctionsServed.Serves(held, AutomationConditionServes(listOf("is"), 16L)))
 
 		assertNull(refusal(tree("Warm", tell)))
 		assertEquals(CarryRefusal.StepNotServed("ifttt_trigger"), refusal(tree("Warm", ifttt)))
-		assertEquals(CarryRefusal.StepNotServed("if"), refusal(tree("Warm", tell), serves.copy(statements = null)))
-		assertEquals(CarryRefusal.UnnamedNotServed, refusal(tree("", tell), serves.copy(unnamed = null)))
+		assertEquals(CarryRefusal.StepNotServed("if"), refusal(tree("Warm", tell), serves.copy(statements = listOf(AutomationStatementOffer("action", "Action")))))
+		assertEquals(CarryRefusal.UnnamedNotServed, refusal(tree("", tell), serves.copy(unnamed = false)))
 		assertNull(refusal(tree("", tell)))
 	}
 

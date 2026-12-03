@@ -98,7 +98,7 @@ export type ScriptParse = ScriptRead &
 const ISSUES_MAX = 8;
 /** Case value index. */
 const casePlace = (number: number, chip: number): string => `case:${number}:${chip}`;
-const RUN_FUNCTION = AUTOMATION_ACTIONS.run_function.call;
+const RUN_FUNCTION = AUTOMATION_ACTIONS.run_function.doing;
 export const SCRIPT_UNWRITABLE = "it holds a step a script cannot write";
 export const SCRIPT_UNREADABLE = "its text would not read back as the same steps";
 export const SCRIPT_TOO_LONG = `it is longer than ${SCRIPT_SOURCE_MAX} characters as text`;
@@ -251,7 +251,7 @@ export function printScript(steps: readonly FunctionStep[], tables: ScriptTables
 			const arg = step.args[param.name];
 			return arg ? value(arg, positionOf(param, tables), true) : "null";
 		});
-		return `${row.call.entity}.${row.call.method}(${written.join(", ")})`;
+		return `${row.doing.entity}.${row.doing.method}(${written.join(", ")})`;
 	};
 
 	const runFunctionLine = (step: Extract<FunctionStep, { kind: "run_function" }>): string => {
@@ -511,7 +511,7 @@ export function parseScript(source: string, tables: ScriptTables): ScriptParse {
 		return { kind: "literal", value: id as string };
 	};
 
-	const called = (node: ConsoleNode): AutomationActionKind | null => {
+	const doingOf = (node: ConsoleNode): AutomationActionKind | null => {
 		if (node.kind !== "call" || node.grouped || !node.closed) return null;
 		const { target } = node;
 		if (target.kind !== "member" || target.target.kind !== "ident") return null;
@@ -560,14 +560,14 @@ export function parseScript(source: string, tables: ScriptTables): ScriptParse {
 	};
 
 	const actionStep = (node: ScriptNode & { kind: "expression" }, path: string): FunctionStep => {
-		const action = called(node.node);
+		const action = doingOf(node.node);
 		if (!action || node.node.kind !== "call") {
 			return fail(node.start, node.end, "it does nothing: name its result, or run an action");
 		}
 		const row = AUTOMATION_ACTIONS[action];
 		const { args } = node.node;
 		if (args.length > row.params.length) {
-			const name = `${row.call.entity}.${row.call.method}`;
+			const name = `${row.doing.entity}.${row.doing.method}`;
 			fail(node.start, node.end, `${name} takes at most ${row.params.length} values`);
 		}
 		if (action === "run_function") return runFunctionStep(args, node, path);
@@ -643,7 +643,7 @@ export function parseScript(source: string, tables: ScriptTables): ScriptParse {
 				if (!PARAM_NAME_RE.test(name.text)) {
 					fail(name.start, name.end, "a name is lowercase letters, digits and _");
 				}
-				if (called(node.value)) fail(node.start, node.end, GIVES_NOTHING);
+				if (doingOf(node.value)) fail(node.start, node.end, GIVES_NOTHING);
 				places.push({ step: path, param: "name", start: name.start, end: name.end });
 				const value = lift(node.value, { step: path, param: "value" }, VALUE);
 				variables.push({ name: name.text, start: node.end, end: source.length, value });

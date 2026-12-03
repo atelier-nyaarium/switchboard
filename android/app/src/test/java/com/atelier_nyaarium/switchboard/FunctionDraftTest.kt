@@ -310,7 +310,7 @@ class FunctionDraftTest {
 		val own = functionSaveOf(opened.withFunctionName("", live.functions), none, live, confirmed = false)!!
 		assertEquals(listOf(null, 3L), listOf(own.function, own.functionBase))
 		assertTrue(written(own.automation).none { it is AutomationAction.RunFunction })
-		val older = live.copy(functions = live.functions!!.copy(served = live.functions!!.served.copy(unnamed = null)))
+		val older = live.copy(functions = live.functions!!.copy(served = live.functions!!.served.copy(unnamed = false)))
 		val cleared = opened.withFunctionName("", older.functions)
 		assertNull(functionSaveOf(cleared, none, older, confirmed = false))
 		assertTrue(runsView(cleared, none, older, listOf(shared, hall))!!.issue is RunsIssue.SharedName)
@@ -405,7 +405,7 @@ class FunctionDraftTest {
 			.let { it.withFunctionArg(paramKey(it, "lamp"), SANDBOX_DEVICE) }
 			.let { it.withFunctionArg(paramKey(it, "times"), "3") }
 		fun said(refusal: AutomationSaveRefusal): AutomationSaid {
-			val saved = AutomationSaved.Refused(automationSaveLine(AutomationSaveRefusalCode.INVALID, refusal, picked.id), at = refusedAtOf(refusal))
+			val saved = AutomationSaved.Refused(automationSaveLine(AutomationSaveRefusalCode.INVALID, refusal), at = refusedAtOf(refusal))
 			return (outcomeOf(saved, picked, deleting = false, serving) as AutomationOutcome.Said).said
 		}
 		val plug = said(AutomationSaveRefusal(code = "invalid", record = "automation", path = "args.lamp", line = "no such device on this Gateway"))
@@ -417,10 +417,10 @@ class FunctionDraftTest {
 		assertEquals(listOf(null, null), runsView(retyped, none, serving.offer, emptyList(), plug)!!.values.map { it.refused })
 
 		// A step's field.
-		val step = said(AutomationSaveRefusal(code = "invalid", record = "function", path = "steps.0.device", line = "its values do not fit what it does"))
+		val step = said(AutomationSaveRefusal(code = "invalid", record = "function", step = "0", param = "device", line = "its values do not fit what it does"))
 		assertEquals("Its values do not fit what it does", refusedField(step, SaidAt.Card(picked.steps[0].key, "device"), SANDBOX_DEVICE))
 		assertNull(generalLine(step, picked, serving.offer))
-		val whole = said(AutomationSaveRefusal(code = "invalid", record = "function", path = "steps.0"))
+		val whole = said(AutomationSaveRefusal(code = "invalid", record = "function", step = "0", line = "its step cannot run here"))
 		assertEquals(whole.line, generalLine(whole, picked, serving.offer))
 	}
 }

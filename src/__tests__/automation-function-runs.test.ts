@@ -7,7 +7,7 @@ import { composeAutomations } from "../gateway/compose/composeAutomations.js";
 import type { Fire } from "../gateway/computed/automationFires.js";
 import { type LastRuns, recorded } from "../gateway/computed/automationLastRun.js";
 import { QUEUE_FULL, QUEUE_MAX_EVENTS } from "../gateway/computed/automationOutbox.js";
-import { FUNCTION_FAILED, SCRIPT_ERRORS, STEP_ERRORS, TOO_MANY_IN_FLIGHT } from "../gateway/computed/automationPass.js";
+import { FUNCTION_FAILED, SCRIPT_ERRORS, STEP_ERRORS } from "../gateway/computed/automationPass.js";
 import type { Attempt } from "../gateway/computed/automationRunner.js";
 import {
 	type AutomationPlaceholders,
@@ -28,6 +28,7 @@ import {
 	FUNCTION_UNREAD,
 	NAME_TAKEN,
 	RETURN_IN_BRANCH,
+	TOO_WIDE,
 	UNPARSED_ALONE,
 } from "../gateway/computed/automationValidity.js";
 import { placeholdersOver } from "../gateway/liveConsole/placeholders.js";
@@ -782,17 +783,16 @@ describe("a run and an edit of its function", () => {
 });
 
 describe("the stored log", () => {
-	it("keeps its rows in the shape the build before reads, and what stands beside them", async () => {
+	it("stores each row with its kind, and what stands within the log", async () => {
 		const w = world();
 		w.answer(() => ({ word: "refused" }));
 		w.save(pointing(hourly), [turn("on")]);
 		await w.later(HOUR);
-		const stored = w.state();
-		const before = ["automation", "seq", "at", "outcome", "reason", "action", "step", "function"];
+		const { log } = w.state();
 
-		expect(stored.log.length).toBeGreaterThan(0);
-		expect(stored.log.every((row: object) => Object.keys(row).every((key) => before.includes(key)))).toBe(true);
-		expect(stored.standing.warm).toBeDefined();
+		expect(log.rows.length).toBeGreaterThan(0);
+		expect(log.rows.every((row: { kind?: string }) => row.kind !== undefined)).toBe(true);
+		expect(log.standing.warm).toBeDefined();
 	});
 });
 
@@ -2230,9 +2230,7 @@ describe("a restart", () => {
 			await w.later(60_000);
 
 			expect([saved.stored, wider.stored]).toEqual([true, true]);
-			expect(w.rows().filter(([, , reason]) => reason === TOO_MANY_IN_FLIGHT)).toEqual([
-				["parallel", "failed", TOO_MANY_IN_FLIGHT],
-			]);
+			expect(w.rows().filter(([, , reason]) => reason === TOO_WIDE)).toEqual([["parallel", "failed", TOO_WIDE]]);
 			expect(w.effects).toEqual(["ifttt:after"]);
 		});
 

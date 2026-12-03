@@ -72,22 +72,41 @@ export type WalkHandlers<E extends WalkEntry, R> = {
 		: (at: Extract<E, { reach: A }>) => R;
 };
 
-/** Kinds that steer or hold steps and act on nothing themselves. A new kind joins by hand. */
-export const STEERING = [
-	"if",
-	"switch",
-	"try",
-	"parallel",
-	"start",
-	"await",
-	"return",
-	"throw",
-	"variable",
-	"wait",
-	"comment",
-	"unparsed",
-] as const satisfies readonly StepKind[];
-type Steering = (typeof STEERING)[number];
+/** Concurrent `parallel` and `start`. */
+export const SIDES = ["then", "else", "try", "catch", "parallel", "start"] as const;
+type Fixed = (typeof SIDES)[number];
+
+interface StepKindRow {
+	label: string;
+	/** A switch's sides are its cases. */
+	sides: readonly Fixed[] | "cases";
+	/** Acts on nothing itself. */
+	steering: boolean;
+}
+
+/** Every step kind, in menu order. */
+export const STEP_KINDS = {
+	action: { label: "Action", sides: [], steering: false },
+	if: { label: "If", sides: ["then", "else"], steering: true },
+	switch: { label: "Switch", sides: "cases", steering: true },
+	variable: { label: "Variable", sides: [], steering: true },
+	run_function: { label: "Run function", sides: [], steering: false },
+	wait: { label: "Wait", sides: [], steering: true },
+	try: { label: "Try", sides: ["try", "catch"], steering: true },
+	throw: { label: "Throw", sides: [], steering: true },
+	parallel: { label: "Parallel", sides: ["parallel"], steering: true },
+	start: { label: "Start task", sides: ["start"], steering: true },
+	await: { label: "Await task", sides: [], steering: true },
+	return: { label: "Return", sides: [], steering: true },
+	comment: { label: "Comment", sides: [], steering: true },
+	unparsed: { label: "Script with errors", sides: [], steering: true },
+} as const satisfies { readonly [K in StepKind]: StepKindRow };
+
+/** Every kind a step may be. */
+export const FUNCTION_STATEMENT_KINDS = Object.keys(STEP_KINDS) as StepKind[];
+
+type Steering = { [K in StepKind]: (typeof STEP_KINDS)[K]["steering"] extends true ? K : never }[StepKind];
+const STEERING = FUNCTION_STATEMENT_KINDS.filter((kind): kind is Steering => STEP_KINDS[kind].steering);
 
 /** One answer for every steering kind. */
 export const steering = <R>(answer: (at: WalkStep<Steering>) => R): { [K in Steering]: (at: WalkStep<K>) => R } =>
@@ -111,9 +130,6 @@ export type FunctionOf = (id: string) => AutomationFunction | null;
 
 type Walked = { actions: Sealed<AutomationAction> };
 
-/** Concurrent `parallel` and `start`. */
-export const SIDES = ["then", "else", "try", "catch", "parallel", "start"] as const;
-type Fixed = (typeof SIDES)[number];
 /** Default follows case indexes. */
 export type CaseSide = `case:${number}`;
 export type Side = Fixed | CaseSide;
@@ -148,24 +164,6 @@ export interface HeldSide<T> {
 	steps: readonly T[];
 }
 
-/** Switch map includes default. */
-const SIDES_BY_KIND: { readonly [K in StepKind]: readonly Fixed[] | "cases" } = {
-	if: ["then", "else"],
-	switch: "cases",
-	try: ["try", "catch"],
-	parallel: ["parallel"],
-	start: ["start"],
-	action: [],
-	await: [],
-	return: [],
-	throw: [],
-	variable: [],
-	wait: [],
-	comment: [],
-	unparsed: [],
-	run_function: [],
-};
-
 const fieldOf = (side: Fixed): "steps" | "else" | "catch" => {
 	switch (side) {
 		case "then":
@@ -181,7 +179,10 @@ const fieldOf = (side: Fixed): "steps" | "else" | "catch" => {
 };
 
 const sidesNamed = <T>(step: Branching<T>): readonly Side[] => {
-	const named = Object.hasOwn(SIDES_BY_KIND, step.kind) ? SIDES_BY_KIND[step.kind as StepKind] : [];
+	// Switch sides include default.
+	const named: StepKindRow["sides"] = Object.hasOwn(STEP_KINDS, step.kind)
+		? STEP_KINDS[step.kind as StepKind].sides
+		: [];
 	if (named !== "cases") return named;
 	return Array.from({ length: (step.cases?.length ?? 0) + 1 }, (_, at) => caseSide(at));
 };

@@ -515,17 +515,6 @@ internal sealed interface SaveAnswer {
 	/** Ask once, then send with `confirmed`. */
 	data class Confirm(val labels: List<String>) : SaveAnswer
 
-	/** Lands on its field. */
-	data class Placeholder(
-		val record: AutomationSaveRecord?,
-		val path: String?,
-		val param: String?,
-		val start: Long?,
-		val end: Long?,
-		/** Run function ID. */
-		val id: String? = null,
-	) : SaveAnswer
-
 	/** `code` null for one this build does not know. */
 	data class Refused(val code: AutomationSaveRefusalCode?, val refusal: AutomationSaveRefusal) : SaveAnswer
 }
@@ -544,23 +533,10 @@ internal sealed interface RefusedAt {
 /** Placeholder path and function. */
 internal data class RefusedPlaceholder(val path: String, val param: String, val start: Int, val end: Int, val function: String? = null)
 
-// skew:step-refusals
-internal fun refusedPlaceholderOf(placeholder: SaveAnswer.Placeholder): RefusedPlaceholder? {
-	val path = placeholder.path?.takeIf { it.isNotEmpty() } ?: return null
-	return RefusedPlaceholder(
-		path,
-		placeholder.param ?: return null,
-		placeholder.start?.toInt() ?: return null,
-		placeholder.end?.toInt() ?: return null,
-		placeholder.id,
-	)
-}
-
 /** A put names its action by index. */
 internal fun refusedPlaceholderOf(span: AutomationPlaceholderSpan): RefusedPlaceholder =
 	RefusedPlaceholder("${span.action}", span.param, span.start.toInt(), span.end.toInt())
 
-// skew:step-refusals
 /** A row or field it names. */
 internal fun refusedAtOf(refusal: AutomationSaveRefusal): RefusedAt? {
 	if (refusal.code != AutomationSaveRefusalCode.INVALID.wire) return null
@@ -571,14 +547,11 @@ internal fun refusedAtOf(refusal: AutomationSaveRefusal): RefusedAt? {
 	val parts = refusal.path?.split(".") ?: return null
 	return when {
 		parts.size == 2 && parts[0] == ARGS -> RefusedAt.Value(parts[1])
-		parts.size == 3 && parts[0] == STEPS -> parts[1].takeIf { it.toIntOrNull() != null }?.let { RefusedAt.Step(it, parts[2], function) }
 		else -> null
 	}
 }
 
 private const val ARGS = "args"
-
-private const val STEPS = "steps"
 
 /** Only the automation's own change offers its row. */
 internal fun changedAutomation(refused: SaveAnswer.Refused): Boolean =
@@ -590,20 +563,10 @@ internal fun saveAnswerOf(result: ConsoleAutomationSaveResult): SaveAnswer {
 	val code = AutomationSaveRefusalCode.entries.find { it.wire == refusal.code } ?: return SaveAnswer.Refused(null, refusal)
 	return when (code) {
 		AutomationSaveRefusalCode.CONFIRM -> SaveAnswer.Confirm(refusal.labels.orEmpty())
-		// skew:step-refusals
-		AutomationSaveRefusalCode.PLACEHOLDER -> SaveAnswer.Placeholder(
-			refusal.record?.let { word -> AutomationSaveRecord.entries.find { it.wire == word } },
-			refusal.path,
-			refusal.param,
-			refusal.start,
-			refusal.end,
-			refusal.id.takeIf { refusal.record == AutomationSaveRecord.FUNCTION.wire },
-		)
 		AutomationSaveRefusalCode.CHANGED,
 		AutomationSaveRefusalCode.GONE,
 		AutomationSaveRefusalCode.FULL,
 		AutomationSaveRefusalCode.INVALID,
-		AutomationSaveRefusalCode.UNFIT,
 		AutomationSaveRefusalCode.UNKNOWN_FUNCTION,
 		AutomationSaveRefusalCode.MIXED,
 		AutomationSaveRefusalCode.NEWER_APP,

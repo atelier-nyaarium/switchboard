@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import type { PollAnswer, Source, SourceEvent } from "../gateway/assistant/source.js";
 import {
 	type AssistantWake,
@@ -378,35 +378,6 @@ describe("a source's lane", () => {
 		expect(primed).toBe(1);
 		expect(pushes.pushed.map((push) => push.ids)).toEqual([["b"], ["x"]]);
 		expect(state.get("github")).toMatchObject({ unread: 2, gone: [{ id: "x", at: 500 }] });
-	});
-
-	it("drops a stored `unexpected` key from an idle source, a failed rewrite landing on a later persist pass", () => {
-		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-		const dir = stateDir();
-		const file = path.join(dir, "assistant-watchers.json");
-		const kept = { ...FRESH_STATE, cursor: "c9", primed: true, unread: 3 };
-		const unexpected = { values: [{ field: "reason", value: "ci_new" }], capped: false };
-		fs.writeFileSync(file, JSON.stringify({ v: 1, watchers: { github: { ...kept, unexpected } } }));
-		const disk = new DurableStore(dir, "assistant-watchers");
-		let failing = true;
-		const store = {
-			load: () => disk.load(),
-			saveChecked: (state: unknown) => {
-				if (failing) throw new Error("disk full");
-				disk.saveChecked(state);
-			},
-		};
-		const repairs = createRestoreRepairs();
-
-		const restored = createSourceStateStore(store, repairs);
-		expect(restored.get("github")).toEqual(kept);
-		expect(repairs.pending()).toEqual(["assistant source state"]);
-
-		failing = false;
-		repairs.retry();
-		expect(JSON.parse(fs.readFileSync(file, "utf8")).watchers.github).toEqual(kept);
-		expect(repairs.pending()).toEqual([]);
-		warn.mockRestore();
 	});
 
 	it("commits only once every push is queued, polling a failed one again from the checkpoint with doubling backoff", async () => {

@@ -4,7 +4,6 @@ import { z } from "zod";
 import { STEP_PATH_RE } from "./automation-walk.js";
 import { RULE_ID_RE } from "./schemasAssistantRules.js";
 import {
-	AUTOMATIONS_MAX,
 	AutomationFunctionRowSchema,
 	AutomationRowSchema,
 	AutomationSchema,
@@ -21,10 +20,6 @@ export const AUTOMATION_SAVE_REFUSALS = [
 	"full",
 	/** `record`, `path`. */
 	"invalid",
-	/** `record`, `path`, `param`, `start`, `end`. */
-	"placeholder", // skew:step-refusals
-	/** `automations` that stop fitting. */
-	"unfit", // skew:step-refusals
 	/** `id`. */
 	"unknown_function",
 	"mixed",
@@ -63,9 +58,6 @@ export const AutomationSaveRefusalSchema = z
 		/** The step it names, by the walk's numbers under `record`. */
 		step: z.string().regex(STEP_PATH_RE).max(64).optional(),
 		param: z.string().max(32).optional(),
-		start: z.number().int().nonnegative().optional(),
-		end: z.number().int().nonnegative().optional(),
-		automations: z.array(z.string()).max(AUTOMATIONS_MAX).optional(),
 		labels: z.array(z.string().max(80)).max(32).optional(),
 		id: z.string().optional(),
 		/** Shown as written, as a row's `invalid`; never decided from. */

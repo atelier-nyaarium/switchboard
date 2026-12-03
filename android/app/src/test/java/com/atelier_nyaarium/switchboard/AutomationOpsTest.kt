@@ -42,6 +42,7 @@ import com.atelier_nyaarium.switchboard.assistant.pointedTo
 import com.atelier_nyaarium.switchboard.assistant.Slot
 import com.atelier_nyaarium.switchboard.assistant.StepDraft
 import com.atelier_nyaarium.switchboard.assistant.stepOfDraft
+import com.atelier_nyaarium.switchboard.assistant.openedTarget
 import com.atelier_nyaarium.switchboard.assistant.refusedPlaceholderOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -75,6 +76,7 @@ private val SERVES = AutomationServes(
 	actions = SANDBOX_SERVES.actions.filter { it.kind == "tell_assistant" },
 	numbers = emptyList(),
 	devices = emptyList(),
+	conditions = SANDBOX_SERVES.conditions,
 )
 
 
@@ -474,7 +476,7 @@ class AutomationOpsTest {
 	@Test
 	fun aTextPlaceholderPreviewReceivesTheFunctionArgs() = runBlocking {
 		val function = functionRow("notice", "Notice", listOf("review"), params = listOf(FunctionParam("room", "text")))
-		val functions = AutomationFunctionServes(32L, listOf("tell_assistant"), listOf("device", "text", "number"))
+		val functions = AutomationFunctionServes(32L, listOf("tell_assistant"), listOf("device", "text", "number"), SANDBOX_SERVES.functions!!.statements, unnamed = true, script = true)
 		val offer = offerOf(SERVES.copy(functions = functions), away = false, functions = listOf(function))
 		val pointer = Automation(enabled = true, trigger = automation().trigger, actions = listOf(AutomationAction.RunFunction(
 			"notice",
@@ -742,7 +744,7 @@ class AutomationOpsTest {
 		val fake = FakeGateway().apply { shelves["sakura"] = listOf(automationRow()) }
 		val ops = AutomationOps(admitting("sakura"), Host(fake))
 		val serving = EditContext(
-			offerOf(SERVES.copy(functions = AutomationFunctionServes(32L, listOf("tell_assistant"), listOf("device", "text", "number"))), away = false, functions = emptyList()),
+			offerOf(SERVES.copy(functions = AutomationFunctionServes(32L, listOf("tell_assistant"), listOf("device", "text", "number"), SANDBOX_SERVES.functions!!.statements, unnamed = true, script = true)), away = false, functions = emptyList()),
 			emptyList(),
 		)
 		fun commit(context: EditContext): EditOutcome<AutomationDraft, AutomationSaid>? {

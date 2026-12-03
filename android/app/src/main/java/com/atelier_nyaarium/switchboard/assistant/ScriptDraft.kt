@@ -43,7 +43,7 @@ internal data class ScriptPage(val tree: String?, val at: Int? = null, val jumps
 
 internal fun scriptServed(offer: AutomationOffer): Boolean = offer.functions?.served?.script == true
 
-internal fun unparsedServed(offer: AutomationOffer): Boolean = offer.functions?.served?.statements.orEmpty().contains(UNPARSED)
+internal fun unparsedServed(offer: AutomationOffer): Boolean = offer.functions?.served?.statements?.any { it.kind == UNPARSED } == true
 
 private const val UNPARSED = "unparsed"
 
@@ -77,7 +77,7 @@ internal fun AutomationDraft.scriptTrees(): List<String?> =
 internal fun scriptFunctionsOf(draft: AutomationDraft): List<ScriptFunction> {
 	val own = (draft.runs as? RunsHead.Points)?.pointing
 		?.takeIf { it.name.isNotBlank() }
-		?.let { ScriptFunction(it.functionId, it.name.trim(), it.wireParams()) }
+		?.let { ScriptFunction(it.functionId, it.name.trim(), it.params.map { value -> value.param }) }
 	val targets = draft.targets.values
 		.filter { it.name.isNotBlank() }
 		.map { ScriptFunction(it.id, it.name.trim(), it.params.map { value -> value.param }) }

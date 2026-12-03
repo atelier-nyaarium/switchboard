@@ -90,7 +90,7 @@ Router's record names. That Gateway feeds it events. The session decides what to
         values it holds, a text field adds typed chips and refuses one already listed, case aside
         (`valueAddOf`, `valueRefusal`). With more than one value the operator reads as its list label
         ("is any of"). A second chip and "does not contain" are offered only where the Gateway
-        answers `serves.conditions` (`servedOperators`, `valuesMax`).
+        answers `serves.conditions` (`operatorsFor`, `valuesMax`).
       - **A crossing** takes a Reading from the numbers the Gateway's sensors read, "Goes below" or
         "Goes above", a Threshold and a Dead zone in the owner's unit, and a Cool-down in minutes.
       - **A Schedule** is "At a time" (a time picked on a clock, in the phone's zone, and the weekdays)
@@ -187,10 +187,11 @@ Router's record names. That Gateway feeds it events. The session decides what to
       (`AssistantOps.carriedWrite`) and are refused, unsent, once the home has left its Gateway; any
       other automation stays on its Gateway and is written straight to it. The leave dialogue
       belongs to the opening Back was pressed on, and a Back during a save leaves at once while the
-      answer still lands. `AutomationDraft.kt` holds the draft, its `outcomeOf`, `fittingAutomation`
-      and the lines each row shows; `AutomationParts.kt` holds a trigger as the editor holds it, the
-      offer and a text's preview; `AutomationActions.kt` holds an action, drawn from its Gateway's
-      row.
+      answer still lands. `AutomationDraft.kt` holds the draft and `fittingAutomation`,
+      `AutomationOutcomes.kt` its `outcomeOf` and the lines each row shows, `AutomationConditions.kt`
+      its condition rules and `AutomationTargets.kt` its targets; `AutomationParts.kt` holds a
+      trigger as the editor holds it, the offer and a text's preview; `AutomationActions.kt` holds
+      an action, drawn from its Gateway's row.
   - **Writes** (`AssistantOps`): Set up and Move are one sealed put. A placed, reachable home carries
     its fresh `assistant_state`, its event automations and the functions they run (`carriedOf`,
     `carriedFunctionsOf`); a list it cannot read, or one the Gateway refuses, refuses the move. Each

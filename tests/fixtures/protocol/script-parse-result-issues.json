@@ -3,7 +3,8 @@
 		{
 			"start": 13,
 			"end": 38,
-			"message": "missing )"
+			"message": "missing )",
+			"level": "error"
 		}
 	],
 	"names": [

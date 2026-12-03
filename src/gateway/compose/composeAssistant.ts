@@ -77,6 +77,7 @@ import { createSourceStateStore, FRESH_STATE, goneAdded } from "../assistant/sou
 import { createStatusMemo } from "../assistant/statusMemo.js";
 import { createTemperatureUnitStore } from "../assistant/temperatureUnit.js";
 import { ASSISTANT_WAITS } from "../assistant/waits.js";
+import { NOT_HOME } from "../computed/automationJudge.js";
 import type { Automations } from "../computed/automations.js";
 import type { AssistantConsoleHandlers } from "../console/consoleTypes.js";
 import { createHoldFollow } from "../phone/holdFollow.js";
@@ -87,7 +88,6 @@ import type { GatewayRoutes } from "./composeRoutes.js";
 import type { SessionsStage } from "./composeSessions.js";
 
 const NEEDS_SECRET = "needs a secret";
-const NOT_HERE = "the assistant does not live on this Gateway";
 const STOP_WAIT_MS = 5_000;
 const MOVING_HERE = "the assistant is still moving here; try again shortly";
 export function renderPhoneHold(answer: HoldAnswer): { baseline: BaselineHold; line: string } {
@@ -391,7 +391,7 @@ export function composeAssistant(deps: AssistantStageDeps): AssistantStage {
 		deadlineMs: number,
 		settle: (page: ListPage) => T,
 	): Promise<T> => {
-		if (!lanes) throw new Error(NOT_HERE);
+		if (!lanes) throw new Error(NOT_HOME);
 		const answer = await lanes.read(
 			sourceId,
 			deadlineMs,
@@ -437,7 +437,7 @@ export function composeAssistant(deps: AssistantStageDeps): AssistantStage {
 							inbox.acted(sourceId);
 						}
 					})
-				: Promise.reject(new Error(NOT_HERE)),
+				: Promise.reject(new Error(NOT_HOME)),
 		recount: (sourceId) => lanes?.recount(sourceId),
 		record: postRecord,
 		hideNotFound: (sourceId, ids) => {
@@ -919,7 +919,7 @@ export function composeAssistant(deps: AssistantStageDeps): AssistantStage {
 					const integration = INTEGRATION_IDS.find((id) => id === sourceId);
 					if (!source && !integration) throw new Error(`no source "${sourceId}"`);
 					if (entryIds.length > 1) throw new Error("a source takes one secret");
-					if (!held()) throw new Error(NOT_HERE);
+					if (!held()) throw new Error(NOT_HOME);
 					deps.vault.setServiceGrants(sourceId, entryIds);
 					if (!grantsLanded(sourceId, entryIds)) throw new Error("the grant could not be saved");
 					if (source) {
@@ -943,7 +943,7 @@ export function composeAssistant(deps: AssistantStageDeps): AssistantStage {
 			setSourceEnabled: (sourceId, on) =>
 				settled(() => {
 					sourceNamed(sourceId);
-					if (!held()) throw new Error(NOT_HERE);
+					if (!held()) throw new Error(NOT_HOME);
 					if (enabled.enabled(sourceId) === on) return state();
 					// Backlog wakes nothing.
 					const unprimed = { ...sourceState.get(sourceId), primed: false };
@@ -956,7 +956,7 @@ export function composeAssistant(deps: AssistantStageDeps): AssistantStage {
 			checkSource: async (sourceId, from, opId) => {
 				const source = await settled(() => {
 					const found = sourceNamed(sourceId);
-					if (!held() || !home.allowsLanes()) throw new Error(NOT_HERE);
+					if (!held() || !home.allowsLanes()) throw new Error(NOT_HOME);
 					if (!enabled.enabled(sourceId)) throw new Error(`${found.label} is disabled`);
 					return found;
 				});

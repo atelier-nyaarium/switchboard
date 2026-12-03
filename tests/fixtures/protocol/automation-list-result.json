@@ -53,6 +53,10 @@
 		"triggers": [],
 		"actions": [],
 		"numbers": [],
-		"devices": []
+		"devices": [],
+		"conditions": {
+			"operators": ["is", "is_not", "contains", "contains_not"],
+			"values": 256
+		}
 	}
 }

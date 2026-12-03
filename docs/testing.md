@@ -187,11 +187,10 @@ refused by the TS schema and decodes to `Unknown` on the phone (`docs/fields.md`
 
 ## What an automation's state and walk are pinned by
 
-`tests/fixtures/automation-state/` holds two stored states, `flat-8.14.87` in the shape a flat-only
-build wrote and `functions` in the shape this build writes (frames, `functionVersions`,
-`unusedFunctions`), and `automation-restore.test.ts` restores each with nothing dropped and asserts
-that the second holds every key a flat-only reader needs, unchanged. The older build's own read of it
-is not run in this repository. The walk, the fit rule and the carry's choice
+`tests/fixtures/automation-state/` holds two stored states in the shape this build writes, a
+function's run (`functions`: frames, `functionVersions`, `unusedFunctions`, the typed log) and a
+block's (`block`), and `automation-restore.test.ts` restores each with nothing dropped and resumes
+its run. The walk, the fit rule and the carry's choice
 of functions each have a vector file both runtimes replay: `automation-walk/vectors.json`
 (`AutomationWalkVectorsTest`), `automation-fit/vectors.json` (`FunctionFitVectorsTest`) and
 `automation-carry/vectors.json` (`FunctionCarryTest`), and `automation-walk-residue.test.ts` refuses a

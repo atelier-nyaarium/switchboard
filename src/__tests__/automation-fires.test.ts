@@ -7,7 +7,6 @@ import {
 	mayRun,
 	nextEffects,
 	outdatedSets,
-	readFire,
 } from "../gateway/computed/automationFires.js";
 import {
 	EMPTY_LOG,
@@ -290,32 +289,6 @@ describe("a fire whose step's turn began", () => {
 	});
 });
 
-describe("a fire an 8.14.84 build stored", () => {
-	const legacy = (at: number, effects: Record<string, string>) => ({
-		member: `bell:${at}`,
-		automation: "bell",
-		incarnation: "i",
-		revision: 1,
-		seq: 0,
-		at,
-		effects,
-	});
-
-	it("reads unstarted while every effect was pending, so it is replaced and counted waiting, and started once one ran", () => {
-		const waiting = readFire(legacy(0, { "0": "pending", "1": "pending" })) as Fire;
-		const ran = readFire(legacy(1, { "0": "done", "1": "pending" })) as Fire;
-
-		const over = { supersede: true, earlier: () => true, tells: () => null };
-		const replaced = admit([waiting], fire("bell", 9), over);
-		const capped = admit([waiting], fire("bell", 9), { ...rule, waitingMax: 1 });
-		const kept = admit([ran], fire("bell", 9), over);
-
-		expect(members(replaced.fires)).toEqual(["bell:9"]);
-		expect(capped.admitted).toBe(false);
-		expect(members(kept.fires)).toEqual(["bell:1", "bell:9"]);
-	});
-});
-
 describe("room in the outbox", () => {
 	const quiet = (owner: string, at: number) => ({
 		member: `automation:${owner}:${at}`,
@@ -391,22 +364,17 @@ describe("the log", () => {
 		expect(held.at(-1)).toEqual(busy.at(-1));
 	});
 
-	it("reads the rows it stores with no kind, each alone, and what stood among them when nothing was stored beside them", () => {
-		const bare = [
-			{ automation: "heat", seq: 1, at: 1, outcome: "failed", reason: "full", action: "device_set", step: "0" },
-			{ automation: "heat", seq: 2, at: 2, outcome: "skipped", reason: REPLACED },
-			{ automation: "heat", seq: 3, at: 3, outcome: "done", action: "tell_assistant" },
-			{ automation: "heat", seq: 4, at: 4, outcome: "failed", reason: "not home" },
-			{ automation: "heat", seq: "bad", outcome: "done" },
-		];
+	it("reads back the log it stores, each row alone, and starts empty from any other shape", () => {
+		const refusal = triggerRow(fire, "failed", "not home");
+		const log = [step("0", "failed", "full"), lostRow(fire, REPLACED), refusal].reduce(logged, EMPTY_LOG);
+		const stored = JSON.parse(JSON.stringify(log));
 
-		const read = readLog(bare, undefined);
-		const stored = readLog(bare, { heat: { trigger: "elsewhere", bad: 5 } });
+		const read = readLog({ ...stored, rows: [...stored.rows, { automation: "heat", seq: "bad" }] });
+		const unstanding = readLog({ rows: stored.rows });
 
-		expect(read.rows.map((row) => row.kind)).toEqual(["step", "lost", "tell", "trigger"]);
-		expect(logged(read, { ...(read.rows[0] as LogRow), seq: 5 }).rows).toHaveLength(4);
-		expect(logged(read, { ...(read.rows[3] as LogRow), seq: 6 }).rows).toHaveLength(4);
-		expect(logged(stored, { ...(read.rows[3] as LogRow), seq: 6 }).rows).toHaveLength(5);
-		expect(stored.standing).toEqual({ heat: { trigger: "elsewhere" } });
+		expect(read).toEqual(log);
+		expect(logged(read, { ...refusal, seq: 6 })).toEqual(read);
+		expect(unstanding.standing).toEqual(log.standing);
+		expect(readLog(stored.rows)).toEqual(EMPTY_LOG);
 	});
 });

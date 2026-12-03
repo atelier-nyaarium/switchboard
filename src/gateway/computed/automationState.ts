@@ -6,7 +6,7 @@ import { type Automation, AutomationSchema } from "../../shared/schemasAutomatio
 import { type AutomationFunction, FunctionSchema } from "../../shared/schemasFunction.js";
 import { FIRES_MAX, type Fire, readFire } from "./automationFires.js";
 import { HeldLastRunSchema, type LastRuns, settledRuns } from "./automationLastRun.js";
-import { type Log, type LogRow, logged, readLog, storedRows, triggerRow } from "./automationLog.js";
+import { type Log, type LogRow, logged, readLog, triggerRow } from "./automationLog.js";
 import { QUEUE_MAX_EVENTS, QueueEntrySchema, type QueueState, retained } from "./automationOutbox.js";
 import { clamped, NATURES } from "./automationSteps.js";
 import { NO_SILENCES, type Silences, SilencesSchema } from "./sensorSilence.js";
@@ -115,9 +115,7 @@ const EMPTY: State = {
 const LooseStateSchema = z.object({
 	automations: z.record(z.string(), z.unknown()).catch({}),
 	queue: z.object({ lastAt: z.number().int(), events: z.array(z.unknown()) }).catch(EMPTY.queue),
-	log: z.unknown().catch([]),
-	/** Beside `log`, so 8.14.87 reads its rows. */
-	standing: z.unknown().catch(undefined),
+	log: z.unknown().catch(undefined),
 	ran: z.record(z.string(), z.number()).catch({}),
 	fires: z.array(z.unknown()).catch([]),
 	fired: z.array(z.string()).catch([]),
@@ -182,11 +180,6 @@ export function restore(raw: unknown, now: number): Decoded<State> {
 			const parsed = schema.safeParse(row);
 			return parsed.success ? [parsed.data] : [];
 		});
-	// skew:checkpoint-run-time: a run time kept on its checkpoint alone.
-	const ran = { ...loose.ran };
-	for (const [id, row] of Object.entries(automations)) {
-		if (row.firedAt !== undefined) ran[id] = Math.max(ran[id] ?? 0, row.firedAt);
-	}
 	const { fires, dropped, lost } = restoreFires(loose.fires, now);
 	const state: State = {
 		automations,
@@ -196,8 +189,8 @@ export function restore(raw: unknown, now: number): Decoded<State> {
 				.filter((event) => retained(event, now))
 				.slice(-QUEUE_MAX_EVENTS),
 		},
-		log: dropped.reduce(logged, readLog(loose.log, loose.standing)),
-		ran,
+		log: dropped.reduce(logged, readLog(loose.log)),
+		ran: loose.ran,
 		fires,
 		fired: loose.fired.slice(-FIRED_MAX),
 		slots: Object.fromEntries(
@@ -219,9 +212,3 @@ export function restore(raw: unknown, now: number): Decoded<State> {
 	};
 	return { value: state, stale: lost > 0 };
 }
-
-/** As written: the log's rows bare, what stands beside them. */
-export const storedOf = (state: State): object => {
-	const { log, ...rest } = state;
-	return { ...rest, log: storedRows(log), standing: log.standing };
-};

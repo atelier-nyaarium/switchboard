@@ -351,25 +351,11 @@ private fun invalidLine(refusal: AutomationSaveRefusal?): String {
 	val parts = path.split(".")
 	val step = parts.getOrNull(1)?.toIntOrNull()?.plus(1)
 	return when {
-		// skew:step-refusals
-		parts.size == 2 && parts[0] == "args" -> "No such device on this Gateway."
 		parts.size == 3 && parts[0] == "steps" && step != null -> refusal?.line ?: "Step $step holds a value it cannot use."
 		parts.size == 2 && parts[0] == "steps" && step != null -> "Step $step cannot run here."
 		parts.size > 1 && (parts[0] == "steps" || parts[0] == "actions") && step != null -> "Step $step cannot be saved."
 		path == "name" && refusal?.record == Protocol.Wire.AutomationSaveRecord.FUNCTION.wire -> "That function name cannot be saved."
 		else -> SAVE_REFUSED
-	}
-}
-
-// skew:step-refusals
-/** Only itself: its trigger. */
-private fun unfitLine(refusal: AutomationSaveRefusal?, selfId: String?): String {
-	val named = refusal?.automations.orEmpty()
-	val others = named.filter { it != selfId }
-	return when {
-		others.isEmpty() && named.isNotEmpty() -> "This trigger cannot run it."
-		others.size <= 1 -> "Another automation would stop fitting it."
-		else -> "${others.size} automations would stop fitting it."
 	}
 }
 
@@ -383,8 +369,6 @@ internal const val CANNOT_SAVE = "Cannot be saved"
 internal fun automationSaveLine(
 	code: Protocol.Wire.AutomationSaveRefusalCode?,
 	refusal: AutomationSaveRefusal?,
-	/** The automation being saved. */
-	selfId: String? = null,
 ): String {
 	val function = refusal?.record == Protocol.Wire.AutomationSaveRecord.FUNCTION.wire
 	return when (code) {
@@ -403,9 +387,6 @@ internal fun automationSaveLine(
 			}
 		}
 		Protocol.Wire.AutomationSaveRefusalCode.INVALID -> invalidLine(refusal)
-		// skew:step-refusals
-		Protocol.Wire.AutomationSaveRefusalCode.PLACEHOLDER -> "That template cannot be filled here."
-		Protocol.Wire.AutomationSaveRefusalCode.UNFIT -> unfitLine(refusal, selfId)
 		Protocol.Wire.AutomationSaveRefusalCode.UNKNOWN_FUNCTION -> "That function no longer exists."
 		Protocol.Wire.AutomationSaveRefusalCode.MIXED -> "A function runs alone."
 		Protocol.Wire.AutomationSaveRefusalCode.NEWER_APP -> "Edit this in the newer app."

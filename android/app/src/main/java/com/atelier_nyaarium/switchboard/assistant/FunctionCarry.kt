@@ -67,9 +67,6 @@ internal fun carriesFunctions(carried: AssistantHomeCarried?): Boolean =
 private fun carriedConditions(carried: AssistantHomeCarried?): List<AutomationCondition> =
 	carried?.automations.orEmpty().flatMap { (it.automation.trigger as? AutomationTrigger.Event)?.conditions.orEmpty() }
 
-/** Beyond legacy condition limits. */
-internal fun carriesListedConditions(carried: AssistantHomeCarried?): Boolean = !conditionsServed(carriedConditions(carried), null)
-
 internal fun carryRefusal(
 	carried: AssistantHomeCarried?,
 	served: FunctionsServed,
@@ -77,22 +74,22 @@ internal fun carryRefusal(
 	labelOf: (String) -> String? = { null },
 ): CarryRefusal? {
 	val functions = carriesFunctions(carried)
-	val listed = carriesListedConditions(carried)
-	if (!functions && !listed) return null
+	val conditions = carriedConditions(carried)
+	if (!functions && conditions.isEmpty()) return null
 	val serves = when (served) {
 		is FunctionsServed.Serves -> served
-		FunctionsServed.None -> return if (functions) CarryRefusal.NoFunctions else CarryRefusal.ConditionsNotServed
+		FunctionsServed.None -> return if (functions) CarryRefusal.NoFunctions else null
 		FunctionsServed.Reading -> return CarryRefusal.Reading
 		FunctionsServed.Unreachable -> return CarryRefusal.Unreachable
 	}
-	if (listed && !conditionsServed(carriedConditions(carried), serves.conditions)) return CarryRefusal.ConditionsNotServed
+	if (!conditionsServed(conditions, serves.conditions)) return CarryRefusal.ConditionsNotServed
 	return if (functions) stepRefusal(carried, serves.served, labelOf) else null
 }
 
 private fun stepRefusal(carried: AssistantHomeCarried?, held: AutomationFunctionServes, labelOf: (String) -> String?): CarryRefusal? {
 	val functions = carried?.functions.orEmpty()
-	if (held.unnamed != true && functions.any { it.function.name.isBlank() }) return CarryRefusal.UnnamedNotServed
-	val statements = held.statements.orEmpty()
+	if (!held.unnamed && functions.any { it.function.name.isBlank() }) return CarryRefusal.UnnamedNotServed
+	val statements = held.statements.map { it.kind }
 	val missing = functions.flatMap { stepsOf(it.function) }.firstNotNullOfOrNull { step ->
 		if (step is FunctionStep.Action) step.action.takeIf { it !in held.steps } else stepKindOf(step).takeIf { it !in statements }
 	}

@@ -70,8 +70,7 @@ export const ScriptIssueSchema = z
 	.object({
 		...SPAN,
 		message: z.string().max(SCRIPT_ISSUE_MAX),
-		// skew:step-refusals
-		level: z.enum(AUTOMATION_ISSUE_LEVELS).optional(),
+		level: z.enum(AUTOMATION_ISSUE_LEVELS),
 	})
 	.meta({ id: "ScriptIssue" });
 

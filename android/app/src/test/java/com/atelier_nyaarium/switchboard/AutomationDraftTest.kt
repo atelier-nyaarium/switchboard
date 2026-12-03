@@ -137,6 +137,7 @@ private val FULL = AutomationOffer(
 	),
 	devices = listOf(DeviceOffer(PLUG, "Desk lamp")),
 	away = false,
+	conditions = SANDBOX_SERVES.conditions,
 )
 
 private val TELL_ONLY = tellOnlyOffer()
@@ -243,16 +244,15 @@ class AutomationDraftTest {
 		val text = conditionOf("repository", "contains", listOf("atelier"))
 		val choice = reason("mention")
 
-		assertEquals(listOf("is", "is_not", "contains"), fields.operatorsFor(text, null))
 		assertEquals(listOf("is", "is_not", "contains", "contains_not"), fields.operatorsFor(text, served))
 		assertEquals(listOf("is", "is_not"), fields.operatorsFor(choice, served))
-		assertEquals(listOf(ValueAdd.Full, ValueAdd.Type), listOf(null, served).map { valueAddOf(text, fields, it) })
+		assertEquals(ValueAdd.Type, valueAddOf(text, fields, served))
 		assertEquals(ValueAdd.Pick(listOf("review_requested")), valueAddOf(choice, fields, served))
 		assertEquals(ValueAdd.Full, valueAddOf(reason("mention", "review_requested"), fields, served))
 		assertEquals(listOf("Already listed", null), listOf("ATELIER", "nyaa").map { valueRefusal(text, it, served) })
-		assertEquals(true, conditionsServed(listOf(text, choice), null))
-		assertEquals(listOf(true, false), listOf(served, null).map { conditionsServed(listOf(reason("mention", "review_requested")), it) })
-		assertEquals(false, conditionsServed(listOf(conditionOf("repository", "contains_not", listOf("fork"))), null))
+		assertEquals(true, conditionsServed(listOf(text, choice), served))
+		assertEquals(true, conditionsServed(listOf(reason("mention", "review_requested")), served))
+		assertEquals(true, conditionsServed(listOf(conditionOf("repository", "contains_not", listOf("fork"))), served))
 		assertEquals(listOf("contains any of", "contains"), listOf(2, 1).map { operatorLabel("contains", it) })
 	}
 

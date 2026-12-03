@@ -156,7 +156,7 @@ private fun ConditionRow(
 	index: Int,
 	held: ConditionDraft,
 	fields: SourceFields,
-	served: AutomationConditionServes?,
+	served: AutomationConditionServes,
 	enabled: Boolean,
 	edit: ((AutomationDraft) -> AutomationDraft) -> Unit,
 ) {
@@ -246,7 +246,7 @@ internal fun AddChip(enabled: Boolean, onClick: () -> Unit) {
 @Composable
 private fun ValueEntry(
 	condition: AutomationCondition,
-	served: AutomationConditionServes?,
+	served: AutomationConditionServes,
 	enabled: Boolean,
 	onAdd: (String) -> Unit,
 ) {

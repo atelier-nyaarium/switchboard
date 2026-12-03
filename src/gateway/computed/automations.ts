@@ -106,7 +106,7 @@ import {
 import { type HeldLastRun, type RunStamp, settledRuns } from "./automationLastRun.js";
 import { COOLING, type Log, type LogRow, logged, loggedFor, lostRow, triggerRow } from "./automationLog.js";
 import { clip, type Dropped, memberOf, outboxOf, ownerOf, told } from "./automationOutbox.js";
-import { createPass, droppedRows, FRAME_UNREAD, NEWER_SET, STEP_ERRORS, untold } from "./automationPass.js";
+import { createPass, droppedRows, FRAME_UNREAD, NEWER_SET, STEP_ERRORS } from "./automationPass.js";
 import {
 	type Attempt,
 	type AutomationActionPorts,
@@ -116,7 +116,7 @@ import {
 } from "./automationRunner.js";
 import { placeholderScope } from "./automationScope.js";
 import type { StepIssueAt } from "./automationScriptOps.js";
-import { type Checkpoint, FIRED_MAX, own, restore, type State, storedOf, versionKey } from "./automationState.js";
+import { type Checkpoint, FIRED_MAX, own, restore, type State, versionKey } from "./automationState.js";
 import { FRESH_STEP, failedAs, isEnded, refusedUnsent, type Step, steered, type Waited } from "./automationSteps.js";
 import {
 	NO_TASK,
@@ -143,6 +143,7 @@ import {
 	FUNCTION_LOOPS,
 	FUNCTION_UNNAMED,
 	FUNCTION_UNREAD,
+	NO_ACTION,
 	STEP_UNFIT,
 } from "./automationValidity.js";
 import { createAutomationWords, fieldsOf, type WatchedReading } from "./automationWords.js";
@@ -180,7 +181,6 @@ export type AutomationSaved =
 
 /** A filled effect parameter. */
 const EFFECT_TEXT_MAX = 500;
-const NO_RUNNER = "this Gateway runs no such action";
 export const TOO_MANY_FUNCTIONS = `it ran more than ${RUN_FRAMES_MAX} functions`;
 
 /** One function at one version. */
@@ -471,7 +471,6 @@ export function createAutomations(deps: AutomationsDeps) {
 		store: deps.state,
 		label: "automation state",
 		repairs: deps.repairs,
-		encode: storedOf,
 		decode: (raw) => {
 			const { value, stale } = restore(raw, deps.now());
 			const versions = pinned(value);
@@ -623,8 +622,6 @@ export function createAutomations(deps: AutomationsDeps) {
 
 	/** Its own tells alone, a light run; null when it holds none. */
 	const tellsOnly = (fire: Fire, body: Automation | null): Fire | null => {
-		// skew:fire-tell: goes with the fire's `tell`.
-		if (fire.tell) return { ...fire, steps: {}, active: [] };
 		const own = body ? ownTellPaths(body) : new Set<string>();
 		const tells = Object.entries(fire.steps).filter(([path]) => own.has(path));
 		if (tells.length === 0) return null;
@@ -771,7 +768,7 @@ export function createAutomations(deps: AutomationsDeps) {
 					continue;
 				}
 				if (at.firedAt !== undefined && row.at - at.firedAt < trigger.coolDownSec * 1000) {
-					work.log = logged(work.log, triggerRow(seen, "skipped", "cooling down"));
+					work.log = logged(work.log, lostRow(seen, COOLING));
 					at = handled;
 					continue;
 				}
@@ -1152,13 +1149,10 @@ export function createAutomations(deps: AutomationsDeps) {
 
 	/** Step scope; variables and `e` win. */
 	const scopeOf = (fire: Fire, at: Pick<WalkStep, "path">): FireNames => {
-		const body = bodyOf(fire);
 		const site = siteIn(fire, at.path);
 		const frame = site === null ? undefined : fire.frames?.[site];
 		const fn = frame ? frameFunction(frame) : null;
-		// skew:frame-values: Missing arguments use automation values.
-		const pointed = body && site !== null && frame?.args === undefined ? pointerAt(body, site)?.args : undefined;
-		const scope = placeholderScope(fire.names, fn?.params ?? [], frame?.args ?? pointed, deps.actions?.deviceName);
+		const scope = placeholderScope(fire.names, fn?.params ?? [], frame?.args, deps.actions?.deviceName);
 		if (!frame || !fn || site === null) return scope;
 		const variables = Object.fromEntries(
 			Object.entries(frame.variables ?? {}).map(([name, value]) => [name, taskName(value, fire.steps)]),
@@ -1440,7 +1434,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		const rows: LogRow[] = [];
 		const effect = stepAt(fire, ref.path);
 		if (!effect) {
-			spent.set(stepKey(ref), { ref, rows, attempt: { word: "refused" }, reason: NO_RUNNER });
+			spent.set(stepKey(ref), { ref, rows, attempt: { word: "refused" }, reason: NO_ACTION });
 			return true;
 		}
 		const spec = AUTOMATION_ACTIONS[effect.kind];
@@ -1458,7 +1452,7 @@ export function createAutomations(deps: AutomationsDeps) {
 			texts[param] = (await filled(text)).slice(0, max);
 		}
 		if (!deps.actions) {
-			spent.set(stepKey(ref), { ref, rows, attempt: { word: "refused" }, reason: NO_RUNNER });
+			spent.set(stepKey(ref), { ref, rows, attempt: { word: "refused" }, reason: NO_ACTION });
 			return true;
 		}
 		const attempt = await runEffect({ ...effect, ...texts }, deps.actions);
@@ -1563,7 +1557,6 @@ export function createAutomations(deps: AutomationsDeps) {
 			// Revived ids start unrun.
 			ran: Object.fromEntries(Object.entries(held.ran).filter(([id]) => !revived.includes(id))),
 			queue: { ...held.queue, events: held.queue.events.filter((event) => !owned(event.member)) },
-			fires: held.fires.map((fire) => (gone.has(fire.automation) ? untold(fire) : fire)),
 		};
 		const next: State = { ...base, ...pruned(base) };
 		if (canonicalJson(next) !== canonicalJson(held) && !commit(next)) {

@@ -3,10 +3,28 @@
 		"freezer-cold": { "revision": 1, "incarnation": "inc-freezer", "fieldEpoch": "a1", "handledSeq": 0 }
 	},
 	"queue": { "lastAt": 0, "events": [] },
-	"log": [
-		{ "automation": "lamp-off", "seq": 0, "at": 5600000, "outcome": "unsure", "reason": "missed 1 slot" },
-		{ "automation": "lamp-off", "seq": 0, "at": 5600000, "outcome": "done", "action": "device_set" }
-	],
+	"log": {
+		"rows": [
+			{
+				"kind": "trigger",
+				"automation": "lamp-off",
+				"seq": 0,
+				"at": 5600000,
+				"outcome": "unsure",
+				"reason": "missed 1 slot"
+			},
+			{
+				"kind": "step",
+				"automation": "lamp-off",
+				"seq": 0,
+				"at": 5600000,
+				"outcome": "done",
+				"action": "device_set",
+				"step": "0"
+			}
+		],
+		"standing": {}
+	},
 	"ran": { "lamp-off": 5600000 },
 	"fires": [
 		{

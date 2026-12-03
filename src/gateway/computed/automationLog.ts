@@ -28,7 +28,7 @@ export const LOG_KINDS = ["step", "tell", "lost", "trigger"] as const;
 
 export const LogRowSchema = z
 	.strictObject({
-		/** `step`: a step ended. `tell`: told for a whole run, or dropped for room. `lost`: never ran. `trigger`: the run or its trigger. */
+		/** `step`: a step ended. `tell`: events dropped for room. `lost`: never ran. `trigger`: the run or its trigger. */
 		kind: z.enum(LOG_KINDS),
 		automation: z.string(),
 		seq: z.number().int(),
@@ -155,51 +155,19 @@ export const loggedFor = (log: Log, live: ReadonlySet<string>): Log => {
 		: { rows, standing };
 };
 
-/** A row as stored: its kind is read back from its fields, so 8.14.87 reads it too. */
-const StoredRowSchema = z.strictObject({
-	automation: z.string(),
-	seq: z.number().int(),
-	at: z.number().int(),
-	outcome: z.enum(ROW_OUTCOMES),
-	reason: z.string().optional(),
-	action: z.string().optional(),
-	step: z.string().regex(STEP_PATH_RE).optional(),
-	function: z.string().optional(),
-});
-type StoredRow = z.infer<typeof StoredRowSchema>;
+const StoredLogSchema = z.object({ rows: z.array(z.unknown()), standing: z.unknown().optional() });
+const StandingSchema = z.record(z.string(), z.record(z.string(), z.string()));
 
-/** The kind its builder gave it. */
-const kindOf = (row: StoredRow): LogRow["kind"] =>
-	row.step !== undefined && row.action !== undefined
-		? "step"
-		: row.reason !== undefined && Object.hasOwn(LOST, row.reason)
-			? "lost"
-			: row.action === TELL
-				? "tell"
-				: "trigger";
-
-export const storedRows = (log: Log): StoredRow[] => log.rows.map(({ kind: _kind, ...row }) => row);
-
-/** Each row and each standing reason read alone; standing absent is read back from the rows. */
-export function readLog(rows: unknown, standing: unknown): Log {
-	const read = (Array.isArray(rows) ? rows : []).flatMap((row): LogRow[] => {
-		const parsed = StoredRowSchema.safeParse(row);
-		return parsed.success ? [{ kind: kindOf(parsed.data), ...parsed.data }] : [];
-	});
-	const within = capped(read);
-	if (typeof standing !== "object" || standing === null || Array.isArray(standing))
-		return { rows: within, standing: within.reduce(standingAfter, {}) };
-	// Each reason alone; an automation with none read back from its rows.
-	const fromRows: Log["standing"] = within.reduce(standingAfter, {});
-	const held = Object.fromEntries(
-		Object.entries(standing).flatMap(([id, keys]) => {
-			if (typeof keys !== "object" || keys === null) return [];
-			const reasons = Object.entries(keys).filter(
-				(entry): entry is [string, string] => typeof entry[1] === "string",
-			);
-			const each = reasons.length > 0 ? Object.fromEntries(reasons) : fromRows[id];
-			return each ? [[id, each]] : [];
+/** Each row alone; another shape starts empty. */
+export function readLog(raw: unknown): Log {
+	const stored = StoredLogSchema.safeParse(raw);
+	if (!stored.success) return EMPTY_LOG;
+	const rows = capped(
+		stored.data.rows.flatMap((row): LogRow[] => {
+			const parsed = LogRowSchema.safeParse(row);
+			return parsed.success ? [parsed.data] : [];
 		}),
 	);
-	return { rows: within, standing: held };
+	const standing = StandingSchema.safeParse(stored.data.standing);
+	return { rows, standing: standing.success ? standing.data : rows.reduce(standingAfter, {}) };
 }

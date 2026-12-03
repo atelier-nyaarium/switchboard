@@ -467,54 +467,38 @@ internal fun mapActions(steps: List<StepDraft>, change: (ActionDraft) -> ActionD
 
 internal fun stepKindOf(step: FunctionStep): String = when (step) {
 	is FunctionStep.Action -> step.action
-	is FunctionStep.If -> "if"
-	is FunctionStep.Switch -> "switch"
-	is FunctionStep.Try -> "try"
-	is FunctionStep.Parallel -> "parallel"
-	is FunctionStep.Start -> "start"
-	is FunctionStep.Await -> "await"
-	is FunctionStep.Return -> "return"
-	is FunctionStep.Throw -> "throw"
-	is FunctionStep.Variable -> "variable"
-	is FunctionStep.Wait -> "wait"
-	is FunctionStep.Comment -> "comment"
-	is FunctionStep.Unparsed -> "unparsed"
-	is FunctionStep.RunFunction -> "run_function"
+	is FunctionStep.If -> Protocol.Wire.StepKind.IF.wire
+	is FunctionStep.Switch -> Protocol.Wire.StepKind.SWITCH.wire
+	is FunctionStep.Try -> Protocol.Wire.StepKind.TRY.wire
+	is FunctionStep.Parallel -> Protocol.Wire.StepKind.PARALLEL.wire
+	is FunctionStep.Start -> Protocol.Wire.StepKind.START.wire
+	is FunctionStep.Await -> Protocol.Wire.StepKind.AWAIT.wire
+	is FunctionStep.Return -> Protocol.Wire.StepKind.RETURN.wire
+	is FunctionStep.Throw -> Protocol.Wire.StepKind.THROW.wire
+	is FunctionStep.Variable -> Protocol.Wire.StepKind.VARIABLE.wire
+	is FunctionStep.Wait -> Protocol.Wire.StepKind.WAIT.wire
+	is FunctionStep.Comment -> Protocol.Wire.StepKind.COMMENT.wire
+	is FunctionStep.Unparsed -> Protocol.Wire.StepKind.UNPARSED.wire
+	is FunctionStep.RunFunction -> Protocol.Wire.StepKind.RUN_FUNCTION.wire
 	is FunctionStep.Unknown -> step.kind
 }
 
-internal val STATEMENT_LABELS = linkedMapOf(
-	"if" to "If",
-	"switch" to "Switch",
-	"variable" to "Variable",
-	"run_function" to "Run function",
-	"wait" to "Wait",
-	"try" to "Try",
-	"throw" to "Throw",
-	"parallel" to "Parallel",
-	"start" to "Start task",
-	"await" to "Await task",
-	"return" to "Return",
-	"comment" to "Comment",
-)
-
-internal fun kindLabel(kind: String, offer: AutomationOffer): String =
-	STATEMENT_LABELS[kind] ?: if (kind == "unparsed") "Script with errors" else offer.labelOf(kind)
+internal fun kindLabel(kind: String, offer: AutomationOffer): String = offer.statementLabel(kind)
 
 /** A card's title. */
 internal fun cardLabel(step: StepDraft, offer: AutomationOffer): String = when (step) {
 	is StepDraft.Action -> offer.labelOf(step.action.kind)
-	is StepDraft.If -> kindLabel("if", offer)
-	is StepDraft.Try -> kindLabel("try", offer)
-	is StepDraft.Switch -> kindLabel("switch", offer)
-	is StepDraft.Wait -> kindLabel("wait", offer)
-	is StepDraft.Return -> kindLabel("return", offer)
-	is StepDraft.Comment -> kindLabel("comment", offer)
-	is StepDraft.RunFunction -> kindLabel("run_function", offer)
-	is StepDraft.Variable -> kindLabel("variable", offer)
-	is StepDraft.Parallel -> kindLabel("parallel", offer)
-	is StepDraft.Start -> kindLabel("start", offer)
-	is StepDraft.Await -> kindLabel("await", offer)
-	is StepDraft.Throw -> kindLabel("throw", offer)
+	is StepDraft.If -> kindLabel(Protocol.Wire.StepKind.IF.wire, offer)
+	is StepDraft.Try -> kindLabel(Protocol.Wire.StepKind.TRY.wire, offer)
+	is StepDraft.Switch -> kindLabel(Protocol.Wire.StepKind.SWITCH.wire, offer)
+	is StepDraft.Wait -> kindLabel(Protocol.Wire.StepKind.WAIT.wire, offer)
+	is StepDraft.Return -> kindLabel(Protocol.Wire.StepKind.RETURN.wire, offer)
+	is StepDraft.Comment -> kindLabel(Protocol.Wire.StepKind.COMMENT.wire, offer)
+	is StepDraft.RunFunction -> kindLabel(Protocol.Wire.StepKind.RUN_FUNCTION.wire, offer)
+	is StepDraft.Variable -> kindLabel(Protocol.Wire.StepKind.VARIABLE.wire, offer)
+	is StepDraft.Parallel -> kindLabel(Protocol.Wire.StepKind.PARALLEL.wire, offer)
+	is StepDraft.Start -> kindLabel(Protocol.Wire.StepKind.START.wire, offer)
+	is StepDraft.Await -> kindLabel(Protocol.Wire.StepKind.AWAIT.wire, offer)
+	is StepDraft.Throw -> kindLabel(Protocol.Wire.StepKind.THROW.wire, offer)
 	is StepDraft.ScriptOnly -> kindLabel(stepKindOf(step.step), offer)
 }

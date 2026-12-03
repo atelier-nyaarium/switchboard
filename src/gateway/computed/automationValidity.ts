@@ -86,7 +86,7 @@ const writesText = (source: string): boolean => {
 	const { node } = parseConsoleExpression(source);
 	return node?.kind === "template" || (node?.kind === "literal" && typeof node.value === "string");
 };
-const NO_ACTION = "this Gateway runs no such action";
+export const NO_ACTION = "this Gateway runs no such action";
 const UNRUNNABLE = "a step does what this Gateway cannot run";
 export const NAME_TAKEN = "that name is already taken here";
 export const NAME_RESERVED = "that name is reserved";

@@ -15,6 +15,7 @@ import kotlinx.serialization.json.JsonElement
 import com.atelier_nyaarium.switchboard.proto.AutomationFunction
 import com.atelier_nyaarium.switchboard.proto.AutomationFunctionRow
 import com.atelier_nyaarium.switchboard.proto.AutomationFunctionServes
+import com.atelier_nyaarium.switchboard.proto.AutomationStatementOffer
 import com.atelier_nyaarium.switchboard.proto.AutomationSaveFunction
 import com.atelier_nyaarium.switchboard.proto.AutomationSaveRefusal
 import com.atelier_nyaarium.switchboard.proto.ConsoleAutomationSaveResult
@@ -154,7 +155,20 @@ internal val SANDBOX_SERVES = AutomationServes(
 		steps = listOf("tell_assistant", "device_set", "ifttt_trigger"),
 		paramTypes = listOf("device", "text", "number"),
 		statements = listOf(
-			"action", "if", "switch", "try", "parallel", "start", "await", "return", "throw", "variable", "wait", "comment", "unparsed", "run_function",
+			AutomationStatementOffer("action", "Action"),
+			AutomationStatementOffer("if", "If"),
+			AutomationStatementOffer("switch", "Switch"),
+			AutomationStatementOffer("variable", "Variable"),
+			AutomationStatementOffer("run_function", "Run function"),
+			AutomationStatementOffer("wait", "Wait"),
+			AutomationStatementOffer("try", "Try"),
+			AutomationStatementOffer("throw", "Throw"),
+			AutomationStatementOffer("parallel", "Parallel"),
+			AutomationStatementOffer("start", "Start task"),
+			AutomationStatementOffer("await", "Await task"),
+			AutomationStatementOffer("return", "Return"),
+			AutomationStatementOffer("comment", "Comment"),
+			AutomationStatementOffer("unparsed", "Script with errors"),
 		),
 		unnamed = true,
 		script = true,
@@ -388,7 +402,7 @@ internal class SandboxAutomationGateway(
 			users.map(AutomationRow::id),
 			moves = users.any { row -> movesWithHome(row.automation) },
 			reads = sandboxReads(held.second),
-			runBy = runBy.takeIf { it.isNotEmpty() },
+			runBy = runBy,
 		)
 	}
 
@@ -809,7 +823,7 @@ internal class SandboxAutomationGateway(
 		if (gatewayId == SANDBOX_NEVER_REGISTERED) return null
 		val canned = cannedScript(gatewayId)
 		if (canned == null || canned.second != op.text) {
-			val issue = ScriptIssue(0L, minOf(1, op.text.length).toLong(), SANDBOX_SCRIPT_ONLY)
+			val issue = ScriptIssue(0L, minOf(1, op.text.length).toLong(), SANDBOX_SCRIPT_ONLY, Protocol.Wire.AutomationIssueLevel.ERROR.wire)
 			return ConsoleScriptParseResult(issues = listOf(issue), names = emptyList(), types = emptyList(), statements = emptyList())
 		}
 		return ConsoleScriptParseResult(steps = canned.first, names = emptyList(), types = emptyList(), statements = statementsOf(canned.second))

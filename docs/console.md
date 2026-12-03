@@ -487,7 +487,8 @@ no TTL.
   `AutomationOps.kt`, `assistant/AssistantScreen.kt`, `assistant/AssistantSourcesPage.kt`,
   `assistant/AssistantSourcePage.kt`, `assistant/AutomationsPage.kt`,
   `assistant/AutomationEditorPage.kt`, `assistant/AutomationDraft.kt`,
-  `assistant/AutomationParts.kt`): the landing fold over the Router's home record and the rules
+  `assistant/AutomationConditions.kt`, `assistant/AutomationOutcomes.kt`,
+  `assistant/AutomationTargets.kt`, `assistant/AutomationParts.kt`): the landing fold over the Router's home record and the rules
   `ShellNav.enterAssistant` and `followAssistant` read, and the root with no conversation
   (`AssistantRootScreen`). The conversation is the usual thread screen, drawn from `ThreadChrome`.
   Every write to the home lands through `AssistantHomeFence`.
@@ -534,9 +535,9 @@ no TTL.
     holds each page's busy flag and line under a `WorkKey`, and an editor's save or delete runs on
     the repository's scope and lands in its `EditorSessions`, so Back never loses a result. `open`
     mints the opening, every mutator takes it, and the editor closes once its edit is unshown.
-  - **Each edit is one automation op:** `AutomationDraft.kt` holds the draft and `outcomeOf`, which
-    reads the op's answer, never the drawn copy: done, an offer to go over a newer revision on a
-    second tap, or the reason. `docs/assistant.md` holds the design.
+  - **Each edit is one automation op:** `AutomationDraft.kt` holds the draft, and `AutomationOutcomes.kt`
+    `outcomeOf`, which reads the op's answer, never the drawn copy: done, an offer to go over a newer
+    revision on a second tap, or the reason. `docs/assistant.md` holds the design.
 - **The shell and its menu** (`ShellNav.kt`, `DrawerNav.kt`, `ViewScope.kt`, `SideDrawer.kt`,
   `ScopedViews.kt`, `ViewSwitch.kt`): one menu (`MenuSheet`) lists the root views everywhere, in
   three groups: Sessions, Assistant, Backlog; Sources, Automations, Routines, Runbooks; Vault,

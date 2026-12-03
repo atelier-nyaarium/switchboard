@@ -38,4 +38,5 @@ internal fun tellOnlyOffer(away: Boolean = false): AutomationOffer = AutomationO
 		),
 	),
 	away = away,
+	conditions = SANDBOX_SERVES.conditions,
 )

@@ -50,6 +50,9 @@ import com.atelier_nyaarium.switchboard.assistant.ScriptEdit
 import com.atelier_nyaarium.switchboard.assistant.ScriptPage
 import com.atelier_nyaarium.switchboard.assistant.TextRef
 import com.atelier_nyaarium.switchboard.assistant.freshBody
+import com.atelier_nyaarium.switchboard.assistant.freshened
+import com.atelier_nyaarium.switchboard.assistant.openedTarget
+import com.atelier_nyaarium.switchboard.assistant.reloadedTarget
 import com.atelier_nyaarium.switchboard.assistant.reloadedFunction
 import com.atelier_nyaarium.switchboard.assistant.withFunctionName
 import com.atelier_nyaarium.switchboard.proto.ScriptName
@@ -65,6 +68,7 @@ import com.atelier_nyaarium.switchboard.proto.Automation
 import com.atelier_nyaarium.switchboard.proto.AutomationAction
 import com.atelier_nyaarium.switchboard.proto.AutomationRow
 import com.atelier_nyaarium.switchboard.proto.AutomationSaveFunction
+import com.atelier_nyaarium.switchboard.proto.AutomationStatementOffer
 import com.atelier_nyaarium.switchboard.proto.ConsoleScriptParseResult
 import com.atelier_nyaarium.switchboard.proto.FunctionStep
 import com.atelier_nyaarium.switchboard.proto.ScriptIssue
@@ -81,7 +85,7 @@ class ScriptDraftTest {
 		functions = FN_OFFER.functions!!.copy(
 			served = FN_OFFER.functions!!.served.copy(
 				script = true,
-				statements = FN_OFFER.functions!!.served.statements.orEmpty() + "unparsed",
+				statements = FN_OFFER.functions!!.served.statements + AutomationStatementOffer("unparsed", "Script with errors"),
 			),
 		),
 	)
@@ -96,7 +100,7 @@ class ScriptDraftTest {
 	private fun AutomationDraft.offered(): AutomationOffer = context.offer
 
 	private val issues = ConsoleScriptParseResult(
-		issues = listOf(ScriptIssue(0, 1, "it does nothing")),
+		issues = listOf(ScriptIssue(0, 1, "it does nothing", "error")),
 		names = emptyList(),
 		types = emptyList(),
 		statements = emptyList(),
@@ -123,8 +127,6 @@ class ScriptDraftTest {
 		assertEquals(listOf(warning, error), scriptIssues(landed, null, landed.offered()))
 		assertEquals(error, markedIssue(listOf(warning, error)))
 		assertNull(markedIssue(listOf(warning)))
-		// Missing levels mean errors.
-		assertEquals(ScriptIssue(0, 1, "older"), markedIssue(listOf(ScriptIssue(0, 1, "older"))))
 		assertNotNull(functionSaveOf(landed, none, landed.offered(), confirmed = false))
 	}
 
@@ -196,7 +198,7 @@ class ScriptDraftTest {
 		val held = opened(listOf(plugStep("on")))
 		val typed = held.startedScript(null, "a").typedScript(null, "devices.set(\"Desk lamp\", \"off\")")
 		val landed = typed.answered(steps(plugStep("off")))
-		val olderOffer = offer.copy(functions = offer.functions!!.copy(served = offer.functions!!.served.copy(statements = listOf("action", "if"))))
+		val olderOffer = offer.copy(functions = offer.functions!!.copy(served = offer.functions!!.served.copy(statements = listOf(AutomationStatementOffer("action", "Action"), AutomationStatementOffer("if", "If")))))
 		val older = opened(listOf(plugStep("on")), olderOffer).startedScript(null, "a").typedScript(null, "x(")
 		val olderBroken = older.answered(issues)
 

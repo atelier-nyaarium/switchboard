@@ -116,21 +116,12 @@ class ReasonsTest {
 
 	@Test
 	fun aSaveRefusalReadsTheFactsItCarries() {
-		fun unfit(vararg names: String) = automationSaveLine(
-			Protocol.Wire.AutomationSaveRefusalCode.UNFIT,
-			AutomationSaveRefusal(code = "unfit", automations = names.toList()),
-			"mine",
-		)
-		assertTrue(unfit("mine") != unfit("hall"))
-		assertEquals(unfit("hall"), unfit("mine", "hall"))
-		assertTrue(unfit("mine", "hall", "room").contains("2"))
-
 		fun invalid(path: String? = null, record: String? = null, id: String? = null, line: String? = null) = automationSaveLine(
 			Protocol.Wire.AutomationSaveRefusalCode.INVALID,
 			AutomationSaveRefusal(code = "invalid", record = record, path = path, id = id, line = line),
 		)
 		val generic = invalid(path = "revision")
-		val each = listOf(invalid(path = "args.lamp"), invalid(path = "steps.1"), invalid(record = "automation", id = "mine"), invalid(path = "name", record = "function"), generic)
+		val each = listOf(invalid(path = "steps.1"), invalid(record = "automation", id = "mine"), invalid(path = "name", record = "function"), generic)
 		assertEquals(each.size, each.toSet().size)
 		assertEquals(listOf(generic, generic), listOf(invalid(path = "id"), invalid(path = "label")))
 		assertEquals("no rule fits", invalid(path = "steps.0.device", record = "function", line = "no rule fits"))

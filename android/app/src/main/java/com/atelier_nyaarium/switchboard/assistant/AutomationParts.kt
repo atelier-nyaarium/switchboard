@@ -49,8 +49,7 @@ internal data class AutomationOffer(
 	val away: Boolean,
 	/** Null: this Gateway holds no functions. */
 	val functions: FunctionOffer? = null,
-	/** Null means legacy limits. */
-	val conditions: AutomationConditionServes? = null,
+	val conditions: AutomationConditionServes,
 ) {
 	fun action(kind: String): ActionOffer? = actions.find { it.kind == kind }
 
@@ -63,6 +62,8 @@ internal data class AutomationOffer(
 	fun confirms(kind: String): Boolean = actions.any { it.kind == kind && it.confirm }
 
 	fun labelOf(kind: String): String = actions.find { it.kind == kind }?.label ?: kind
+
+	fun statementLabel(kind: String): String = functions?.served?.statements?.firstOrNull { it.kind == kind }?.label ?: kind
 }
 
 /** `functions` from the same listing as `serves`. */

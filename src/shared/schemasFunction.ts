@@ -156,26 +156,6 @@ export type FunctionStep = z.infer<typeof FunctionStepSchema>;
 /** An unnamed function. */
 export const unnamed = (fn: { name: string }): boolean => fn.name === "";
 
-/** Keyed by every kind. */
-const STATEMENTS: { [K in FunctionStep["kind"]]: true } = {
-	action: true,
-	if: true,
-	switch: true,
-	try: true,
-	parallel: true,
-	start: true,
-	await: true,
-	return: true,
-	throw: true,
-	variable: true,
-	wait: true,
-	comment: true,
-	unparsed: true,
-	run_function: true,
-};
-/** Every kind a step may be. */
-export const FUNCTION_STATEMENT_KINDS = Object.keys(STATEMENTS) as FunctionStep["kind"][];
-
 /** Every step at every depth. */
 const countOf = (steps: readonly FunctionStep[]): number =>
 	steps.reduce((sum, step) => sum + 1 + sidesOf(step).reduce((held, side) => held + countOf(side.steps), 0), 0);

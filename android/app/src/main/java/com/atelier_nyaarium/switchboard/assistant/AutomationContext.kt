@@ -129,7 +129,7 @@ internal fun newAutomationGateways(registry: GatewayRegistry, reachable: List<St
 
 /** Unread differs from absent. */
 internal sealed interface FunctionsServed {
-	data class Serves(val served: AutomationFunctionServes, val conditions: AutomationConditionServes? = null) : FunctionsServed
+	data class Serves(val served: AutomationFunctionServes, val conditions: AutomationConditionServes) : FunctionsServed
 
 	data object None : FunctionsServed
 
@@ -158,7 +158,9 @@ internal fun actionLabelOn(registry: GatewayRegistry, home: AssistantHome, gatew
 
 /** A fresh listing's word. */
 internal fun functionsServedBy(listing: AutomationListing?): FunctionsServed = when (listing?.rows) {
-	is ListAnswer.Listed -> listing.serves?.functions?.let { FunctionsServed.Serves(it, listing.serves?.conditions) } ?: FunctionsServed.None
+	is ListAnswer.Listed -> listing.serves?.let { serves ->
+		serves.functions?.let { FunctionsServed.Serves(it, serves.conditions) } ?: FunctionsServed.None
+	} ?: FunctionsServed.None
 	ListAnswer.NotServed -> FunctionsServed.None
 	ListAnswer.Unreachable, null -> FunctionsServed.Unreachable
 }

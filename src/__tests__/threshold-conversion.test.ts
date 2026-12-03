@@ -194,7 +194,7 @@ describe("a sensor's stored thresholds", () => {
 					[low]: { revision: 1, incarnation: `a-${MAC}-low`, fieldEpoch: "e0", handledSeq: 0, firedAt: 900 },
 				},
 				queue: { lastAt: 0, events: [] },
-				log: [],
+				ran: { [low]: 900 },
 			},
 		});
 		try {

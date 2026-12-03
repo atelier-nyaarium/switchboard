@@ -7,7 +7,6 @@ import com.atelier_nyaarium.switchboard.assistant.CheckRead
 import com.atelier_nyaarium.switchboard.assistant.cardIssueOf
 import com.atelier_nyaarium.switchboard.assistant.checkIssuesOf
 import com.atelier_nyaarium.switchboard.assistant.drawsAsError
-import com.atelier_nyaarium.switchboard.assistant.issueLevelOf
 import com.atelier_nyaarium.switchboard.proto.AutomationIssue
 import com.atelier_nyaarium.switchboard.proto.Protocol.Wire.AutomationIssueLevel
 import com.atelier_nyaarium.switchboard.assistant.EditContext
@@ -73,10 +72,10 @@ class AutomationCheckTest {
 	private fun saveOp(automation: Automation = this.automation) =
 		ConsoleOp.AutomationSave(automationId = "mine", automation = automation, automationBase = 2L)
 
-	private fun refused(code: String, record: String? = null, path: String? = null, param: String? = null) =
+	private fun refused(code: String, record: String? = null, path: String? = null, param: String? = null, step: String? = null) =
 		ConsoleAutomationCheckResult(
 			ready = false,
-			refusal = AutomationSaveRefusal(code = code, record = record, path = path, param = param, start = 1L, end = 3L),
+			refusal = AutomationSaveRefusal(code = code, record = record, path = path, param = param, step = step),
 		)
 
 	@Test
@@ -98,17 +97,11 @@ class AutomationCheckTest {
 		val changedFunction = refused(Protocol.Wire.AutomationSaveRefusalCode.CHANGED.wire, Protocol.Wire.AutomationSaveRecord.FUNCTION.wire)
 		val changedAutomation = refused(Protocol.Wire.AutomationSaveRefusalCode.CHANGED.wire, Protocol.Wire.AutomationSaveRecord.AUTOMATION.wire)
 		val confirmation = refused(Protocol.Wire.AutomationSaveRefusalCode.CONFIRM.wire)
-		val placeholder = refused(
-			Protocol.Wire.AutomationSaveRefusalCode.PLACEHOLDER.wire,
-			Protocol.Wire.AutomationSaveRecord.FUNCTION.wire,
-			path = "0",
-			param = "message",
-		)
 		val fieldDraft = draft.copy(steps = listOf(StepDraft.Action(draft.steps.single().key, toldDraft("now", "Hi"))))
 		val invalid = refused(
 			Protocol.Wire.AutomationSaveRefusalCode.INVALID.wire,
 			Protocol.Wire.AutomationSaveRecord.FUNCTION.wire,
-			path = "steps.0.message",
+			step = "0",
 			param = "message",
 		)
 
@@ -118,10 +111,6 @@ class AutomationCheckTest {
 		assertNull(checkSaidOf(confirmation, draft, context))
 		assertEquals(AutomationSaid.FunctionChanged("shared"), checkSaidOf(changedFunction, draft, context))
 		assertTrue(checkSaidOf(refused(Protocol.Wire.AutomationSaveRefusalCode.NO_KEY.wire), draft, context) is AutomationSaid.Line)
-		assertEquals(
-			AutomationSaid.Placeholder::class,
-			checkSaidOf(placeholder, fieldDraft, context)?.let { it::class },
-		)
 		val field = checkSaidOf(invalid, fieldDraft, context) as AutomationSaid.Field
 		assertEquals(SaidAt.Card(fieldDraft.steps.single().key, "message"), field.at)
 		assertEquals("Hi", field.text)
@@ -154,7 +143,6 @@ class AutomationCheckTest {
 		assertNull(checkIssuesOf(CheckRead(op, refused(Protocol.Wire.AutomationSaveRefusalCode.NO_KEY.wire)), op, draft, offer))
 		assertEquals(CardIssue(null, "its own hint"), cardIssueOf(step, null) { "its own hint" })
 		assertEquals(listOf(true, true, false, false), (AutomationIssueLevel.entries + null).map(::drawsAsError))
-		assertEquals(AutomationIssueLevel.ERROR, issueLevelOf(null))
 		assertEquals("Hall: twice", CardIssue(AutomationIssueLevel.ERROR, "twice", chip = "Hall").text)
 	}
 

@@ -64,7 +64,6 @@ import com.atelier_nyaarium.switchboard.proto.FunctionParam
 import com.atelier_nyaarium.switchboard.proto.FunctionReads
 import com.atelier_nyaarium.switchboard.proto.FunctionStep
 import com.atelier_nyaarium.switchboard.proto.StepArg
-import com.atelier_nyaarium.switchboard.proto.Protocol.Wire.AutomationSaveRecord
 import com.atelier_nyaarium.switchboard.proto.Protocol.Wire.AutomationSaveRefusalCode
 import com.atelier_nyaarium.switchboard.proto.Protocol.Wire.GivenType
 import com.atelier_nyaarium.switchboard.proto.Protocol
@@ -106,7 +105,7 @@ internal fun functionRow(
 	reads: FunctionReads = FunctionReads(emptyList(), emptyList()),
 	steps: List<FunctionStep> = listOf(plugStep("on")),
 	revision: Long = 3L,
-) = AutomationFunctionRow(id, revision, AutomationFunction(name, params, steps), users, moves = false, reads = reads)
+) = AutomationFunctionRow(id, revision, AutomationFunction(name, params, steps), users, runBy = emptyList(), moves = false, reads = reads)
 
 internal fun automationRow(id: String, sentence: String, actions: List<AutomationAction>) =
 	AutomationRow(id, 2L, Automation(enabled = true, trigger = CROSSING, actions = actions), sentence)
@@ -285,7 +284,7 @@ class FunctionRulesTest {
 		assertEquals(ParamTable(false, emptyList(), false), paramTable(flat))
 
 		// Unnamed, still holding parameters.
-		val older = offer.copy(functions = offer.functions?.let { it.copy(served = it.served.copy(unnamed = null)) })
+		val older = offer.copy(functions = offer.functions?.let { it.copy(served = it.served.copy(unnamed = false)) })
 		val held = runsView(pointed(warm).withFunctionName(""), none, older, emptyList())!!
 		val heldTable = paramTable(held)
 		assertEquals(listOf(true, false), listOf(heldTable.header, heldTable.add))
@@ -312,7 +311,7 @@ class FunctionRulesTest {
 	fun declaredNamesAreValidatedAndClearedParamsStayWhereUnnamedIsHeld() {
 		val sole = functionRow("solo", "Solo", listOf("mine"), steps = listOf(plugStep("on")))
 		val base = pointedAt(RunsDraft.Flat(emptyList()), "mine", sole, FN_OFFER)
-		val older = FN_OFFER.copy(functions = FN_OFFER.functions!!.copy(served = FN_OFFER.functions!!.served.copy(unnamed = null)))
+		val older = FN_OFFER.copy(functions = FN_OFFER.functions!!.copy(served = FN_OFFER.functions!!.served.copy(unnamed = false)))
 		fun issue(params: List<FunctionParam>, name: String = "Solo", offer: AutomationOffer = FN_OFFER) =
 			runsIssue(base.copy(name = name, params = params.mapIndexed { index, param ->
 				base.params.getOrNull(index)?.copy(param = param) ?: FunctionParamDraft("value-$index", param)
@@ -384,15 +383,6 @@ class FunctionRulesTest {
 		assertEquals(
 			SaveAnswer.Confirm(listOf("Send to IFTTT")),
 			saveAnswerOf(ConsoleAutomationSaveResult(stored = false, refusal = AutomationSaveRefusal(code = "confirm", labels = listOf("Send to IFTTT")))),
-		)
-		assertEquals(
-			SaveAnswer.Placeholder(AutomationSaveRecord.FUNCTION, "1", "message", 3L, 9L),
-			saveAnswerOf(
-				ConsoleAutomationSaveResult(
-					stored = false,
-					refusal = AutomationSaveRefusal(code = "placeholder", record = "function", path = "1", param = "message", start = 3L, end = 9L),
-				),
-			),
 		)
 		val changed = AutomationSaveRefusal(code = "changed", record = "function", revision = 5L)
 		assertEquals(SaveAnswer.Refused(AutomationSaveRefusalCode.CHANGED, changed), saveAnswerOf(ConsoleAutomationSaveResult(stored = false, refusal = changed)))

@@ -3250,7 +3250,7 @@ Written before the build from Questions 98 to 104, checked against the tree on 2
 
 **Defect classes to watch:** hand readers of sides (slice 1 closes it); an issue policy scattered across boundaries instead of one `levelOf`; two judges of a save (the phone gates only what it cannot write); the case comparison and the condition's one-or-many read each in one function per runtime, pinned by vectors; labels copied instead of generated.
 
-## Phase 2.7i - The naming pass (Q105 to Q135)
+## Phase 2.7i - The naming pass (Q105 to Q139)
 
 One word per concept across wire, script, code, cards and prose, on the owner's rulings. Clean break (Q107): no skew window; sakura is the only Gateway with automations, and its stored automations are rewritten once at the deploy by a one-off script run with the Gateway stopped (records rewritten to the new names; run state, the log and last runs reset), deleted after the deploy. "Keep" appears nowhere as a prominent noun or verb, in prose or code (Q125). Anything missed comes back as a later pass.
 
@@ -3285,6 +3285,10 @@ One word per concept across wire, script, code, cards and prose, on the owner's 
 | Gateway lines (Q133) | level `inactive` (was `unarmed`) | | fragments the phone capitalizes stay; "pointer", "derived id", "build", "steps beside it", "one run may" and "rule" are replaced | |
 | Boolean (Q134) | | type `Boolean` (was `Truth`) | `if()` help says Boolean; errors keep "true or false" | |
 | Uses (Q135) | | | "No automation uses this sensor.", "2 automations use it and will stop working.", "1 automation uses this source", button "New automation" | `watching` becomes `usedBy` |
+| Rows (Q136, Q137) | row `warnings` beside `errors` | | a row shows its name (the Name field), else the generated sentence, a named function's `ƒ name` and its run line; no row summarizes steps | `sentenceOf` answers the label first |
+| Nothing to show (Q138) | | | nothing is drawn: no "nothing yet", no "Could not check", no "No recent events." | |
+| Parameter table (Q139) | | | one table under the function's name: "Parameter", "Type", "Argument"; "from the trigger"; "+ Add parameter" last | |
+| Run function, on the wire (Q109) | save op `runFunctions` (was `called`); function row `runBy` (was `callers`) | | | `target`/`targets` for the function a step runs (`TargetDraft`, `TargetParams`) |
 
 **Behaviour in the same pass:**
 
@@ -3293,9 +3297,22 @@ One word per concept across wire, script, code, cards and prose, on the owner's 
 
 **One slice:** the whole pass lands together, since a clean break needs the wire, the Gateway, the phone and sakura's data to move at once: the wire and the Gateway engine, script grammar and printer, Gateway prose and the codegen, with vectors and fixtures regenerated; the phone's labels and lines, the new cards and the condition preview removed; docs and `AGENTS.md`; and the one-off migration script with its dry run against a copy of sakura's data.
 
-**Where it stands (2026-11-27):** built and deployed as 8.14.91: sakura migrated and restarted, phone installed, plugin released, the migration script removed. Every gate passed. Left for next week, on the owner's word (credits): the comment-cleanup pass, align, adversarial, architecture, docs and `AGENTS.md` (not yet updated for the new names), crust, completeness, and the walkthrough. The cycle stands at `implementation-phase`. Wire fields `called` and `callers` still say "call".
+**Where it stands (2026-12-02):** built and deployed. The rename shipped as 8.14.91 (sakura migrated, the migration script removed); Q136 to Q139, the comment clean-up, the alignment pass (rows count warnings, `runFunctions` and `runBy` on the wire, one Gateway reads as one) and the adversarial fixes followed, through `3a311d76`. The architecture step is below. Left: the adversarial read of the architecture change, docs, crust, completeness, and the owner's walkthrough.
 
-**For the architecture step (owner):** look for code the rewording lets go. Duplicate prose constants (`TOO_WIDE` and `TOO_MANY_BESIDE`, `NO_ACTION` and `NO_RUNNER`, `NOT_HOME` and `NOT_HERE`, `NOT_BOOLEAN` and `NOT_TRUE_OR_FALSE`), and the automation-domain skew windows (`step-refusals`, `condition-lists`, `function-serves`, `fire-84-shape`, `fire-tell`, `frame-values`) and readers of older shapes, which a clean break with sakura as the only Gateway no longer needs.
+### As built: the architecture step (2026-12-02)
+
+The owner's brief was to look for code the rewording lets go. Sakura's stored state was read first: no stored fires, no `firedAt` on a checkpoint, no `unexpected` key in the source state. So nothing older is left to read.
+
+- **Readers of older stored shapes are gone:** `LegacyFireSchema` and the 8.14.84 fire shape, a whole-fire `tell` and `waiting`, the frame's `pointed` fallback, the restore copy of a checkpoint's run time, and the source state's `unexpected` key, each with its skew row, fixtures and tests. A checkpoint's `firedAt` stays: it is the crossing's live cool-down clock.
+- **The run log stores its typed rows:** `log` on disk is `{ rows, standing }`, each row with its `kind`. Nothing infers a kind from a row's prose (`kindOf`, `StoredRowSchema` gone), and any other stored shape starts as the empty log.
+- **One home per sentence:** `TOO_WIDE`, `NO_ACTION`, `NOT_HOME` and `COOLING` each have one constant. A crossing inside its cool-down logs the same `lost` row an event does, once, instead of a `trigger` row per pass. `NOT_BOOLEAN` and `NOT_TRUE_OR_FALSE` are different facts and both stay.
+- **One table of step kinds:** `STEP_KINDS` in `automation-walk.ts` holds each kind's label, sides and whether it steers, in menu order. The Gateway serves the labels in `serves.functions.statements` (rows of `kind` and `label`), codegen emits `Protocol.Wire.StepKind`, and the phone's own label table (`STATEMENT_LABELS`) is gone.
+- **A script's doing call says "doing":** the action row's `call` field is `doing`, and `called()` is `doingOf()`.
+- **The older-Gateway windows are closed:** `step-refusals`, `condition-lists`, `function-serves` and `function-row-callers`, with the phone's tolerance for a Gateway that lacks them. `stored-thresholds` is the one automation-domain window left, to its own date.
+- **The phone holds one copy of a pointer's cards:** the head no longer carries steps that `runsOf` refilled on every read.
+- **`AutomationDraft.kt` is split by job:** conditions, outcomes and targets each have a file; no body changed.
+
+Left on the board (`bd_c1190ede5b9c85d22470761c09aac294`): one shared debounced read for the editor's four previews, a per-card view record, `mirrorKey` derived, and whether to drop the always-true `unnamed` and `script` serve flags (the owner's call).
 
 ## Painpoints
 

@@ -244,21 +244,24 @@
 			"automation:warm:inc-4:slot:4600000": 0
 		}
 	},
-	"log": [
-		{
-			"automation": "warm",
-			"seq": 0,
-			"at": 4600000,
-			"outcome": "failed",
-			"reason": "it threw",
-			"action": "throw",
-			"step": "0.0.0.2",
-			"function": "warm-up"
-		}
-	],
-	"standing": {
-		"warm": {
-			"step:warm-up:0.0.0.2:throw": "it threw"
+	"log": {
+		"rows": [
+			{
+				"kind": "step",
+				"automation": "warm",
+				"seq": 0,
+				"at": 4600000,
+				"outcome": "failed",
+				"reason": "it threw",
+				"action": "throw",
+				"step": "0.0.0.2",
+				"function": "warm-up"
+			}
+		],
+		"standing": {
+			"warm": {
+				"step:warm-up:0.0.0.2:throw": "it threw"
+			}
 		}
 	}
 }

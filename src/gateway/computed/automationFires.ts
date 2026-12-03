@@ -7,7 +7,6 @@ import {
 	type Automation,
 	AutomationActionSchema,
 	FunctionArgsSchema,
-	TELL_WHEN,
 } from "../../shared/schemasAutomation.js";
 import { FUNCTION_STEPS_MAX, RUN_BRANCHES_MAX } from "../../shared/schemasFunction.js";
 import { FAILURE_CODES, FAILURE_MESSAGE_MAX } from "./automationFrames.js";
@@ -24,13 +23,6 @@ const LANE_TELLS_MAX = AUTOMATION_ACTIONS_MAX + FUNCTION_STEPS_MAX;
 
 const NamesSchema = z.record(z.string(), z.object({ value: z.unknown(), shown: z.string().optional() }));
 
-const TellSchema = z.strictObject({
-	when: z.enum(TELL_WHEN),
-	fields: z.record(z.string(), z.string()),
-	/** Messages have unread placeholders. */
-	fill: z.literal(true).optional(),
-});
-
 const FireBase = {
 	member: z.string(),
 	automation: z.string(),
@@ -42,10 +34,6 @@ const FireBase = {
 	at: z.number().int(),
 	/** Trigger values for placeholders. */
 	names: NamesSchema.optional(),
-	// skew:fire-tell: one tell for the whole fire, as 8.14.87 stored it.
-	tell: TellSchema.optional(),
-	// skew:fire-tell: goes with `tell`.
-	waiting: z.literal(true).optional(),
 };
 
 const OneFailureSchema = z.strictObject({
@@ -106,33 +94,10 @@ export const FireSchema = z
 export type Fire = z.infer<typeof FireSchema>;
 export type FireNames = NonNullable<Fire["names"]>;
 
-// skew:fire-84-shape: a fire stored by 8.14.84.
-const LegacyFireSchema = z.strictObject({
-	...FireBase,
-	effects: z.record(StepPathSchema, z.enum(["pending", "claimed", "done"])),
-});
-
-const LEGACY_STEPS: Readonly<Record<"pending" | "claimed" | "done", (at: number) => Step>> = {
-	pending: () => FRESH_STEP,
-	claimed: (at) => ({ attempts: 1, startedAt: at, lastAt: at, claimed: true }),
-	done: () => ({ attempts: 0, verdict: "ended" }),
-};
-
-/** This shape, or the one before it; null otherwise. */
+/** A stored fire; null when unreadable. */
 export function readFire(row: unknown): Fire | null {
 	const parsed = FireSchema.safeParse(row);
-	if (parsed.success) return parsed.data;
-	const legacy = LegacyFireSchema.safeParse(row);
-	if (!legacy.success) return null;
-	const { effects, ...rest } = legacy.data;
-	const steps = Object.fromEntries(
-		Object.entries(effects).map(([path, held]) => [path, LEGACY_STEPS[held](rest.at)]),
-	);
-	const fire: Fire = { ...rest, steps, active: [] };
-	// An all-pending fire never began.
-	const begun = Object.values(effects).some((held) => held !== "pending");
-	const turn = Object.entries(effects).find(([, held]) => held === "claimed")?.[0] ?? turnOf(fire);
-	return { ...fire, active: begun && turn !== null ? [turn] : [] };
+	return parsed.success ? parsed.data : null;
 }
 
 export interface StepRef {
@@ -159,10 +124,6 @@ export const pathsOf = (fire: Fire): string[] => Object.keys(fire.steps).sort(by
 export const stepsOf = (automation: Pick<Automation, "actions">): Fire["steps"] =>
 	Object.fromEntries(reached(automation).map((at) => [at.path, FRESH_STEP]));
 
-/** The first step not ended. */
-export const turnOf = (fire: Fire): string | null =>
-	pathsOf(fire).find((path) => !isEnded(fire.steps[path] as Step)) ?? null;
-
 export const withStep = (fire: Fire, path: string, step: Step): Fire => ({
 	...fire,
 	steps: { ...fire.steps, [path]: step },
@@ -173,7 +134,7 @@ export const claimedPaths = (fire: Fire): string[] => pathsOf(fire).filter((path
 /** Run function steps stay open until their frame ends. */
 const hasOpenSteps = (fire: Fire): boolean => Object.values(fire.steps).some((step) => !isEnded(step));
 
-export const finished = (fire: Fire): boolean => !fire.tell && !hasOpenSteps(fire);
+export const finished = (fire: Fire): boolean => !hasOpenSteps(fire);
 
 export const holdsClaim = (fire: Fire): boolean => claimedPaths(fire).length > 0;
 
@@ -302,13 +263,10 @@ export interface Admitted {
 	rows: { fire: Fire; outcome: "skipped" | "failed"; reason: LostReason }[];
 }
 
-/** Only tells are left to it. */
-const onlyTelling = (fire: Fire): boolean => fire.light === true || (fire.waiting === true && !hasOpenSteps(fire));
-
-/** Its least advanced idle fire; one that only tells goes first. */
+/** Its least advanced idle fire; a light one goes first. */
 const victimOf = (held: readonly Fire[]): Fire | undefined => {
-	const free = held.filter((fire) => onlyTelling(fire) || !live(fire));
-	return free.find(onlyTelling) ?? free.find(unstarted) ?? free[0];
+	const free = held.filter((fire) => fire.light === true || !live(fire));
+	return free.find((fire) => fire.light === true) ?? free.find(unstarted) ?? free[0];
 };
 
 export interface AdmitRule {

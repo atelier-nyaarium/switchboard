@@ -100,6 +100,7 @@
 				]
 			},
 			"users": ["warm"],
+			"runBy": [],
 			"moves": false,
 			"reads": {
 				"names": ["time"],
@@ -115,7 +116,14 @@
 		"functions": {
 			"max": 32,
 			"steps": ["tell_assistant", "device_set"],
-			"paramTypes": ["device", "text", "number"]
+			"paramTypes": ["device", "text", "number"],
+			"statements": [{ "kind": "action", "label": "Action" }],
+			"unnamed": true,
+			"script": true
+		},
+		"conditions": {
+			"operators": ["is", "is_not", "contains", "contains_not"],
+			"values": 256
 		}
 	}
 }

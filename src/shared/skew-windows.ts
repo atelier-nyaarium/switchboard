@@ -184,65 +184,11 @@ export const SKEW_WINDOWS = {
 		in: ["gateway"],
 		ends: "Drop the session store's legacy reads.",
 	},
-	"function-row-callers": {
-		closes: "2026-12-10",
-		from: ["gateway"],
-		in: ["phone"],
-		ends: "A function row's `runBy` becomes required.",
-	},
-	"function-serves": {
-		closes: "2026-12-10",
-		from: ["gateway"],
-		in: ["phone"],
-		ends: "`serves.functions` names its statements, `unnamed` and `script`, all required.",
-	},
-	"condition-lists": {
-		closes: "2026-12-10",
-		from: ["gateway"],
-		in: ["phone"],
-		ends: "`serves.conditions` becomes required.",
-	},
-	"source-unexpected": {
-		closes: "2026-12-10",
-		from: ["gateway"],
-		in: ["gateway"],
-		ends: "Drop the read of a stored `unexpected` key.",
-	},
-	"step-refusals": {
-		closes: "2026-12-10",
-		from: ["gateway"],
-		in: ["phone"],
-		ends: "The phone drops its reading of placeholder, unfit and step invalid refusals, and `ScriptIssue.level` becomes required.",
-	},
-	"fire-tell": {
-		closes: "2026-12-16",
-		from: ["gateway"],
-		in: ["gateway"],
-		ends: "Drop the one `tell` a fire stored for its whole run.",
-	},
-	"fire-84-shape": {
-		closes: "2026-12-16",
-		from: ["gateway"],
-		in: ["gateway"],
-		ends: "Drop the read of a fire stored by 8.14.84.",
-	},
-	"frame-values": {
-		closes: "2026-12-16",
-		from: ["gateway"],
-		in: ["gateway"],
-		ends: "Drop the frame that reads its pointer's values.",
-	},
 	"stored-thresholds": {
 		closes: "2027-01-15",
 		from: ["gateway"],
 		in: ["gateway"],
 		ends: "Drop the sensor threshold conversion and its files.",
-	},
-	"checkpoint-run-time": {
-		closes: "2027-01-15",
-		from: ["gateway"],
-		in: ["gateway"],
-		ends: "Drop the run time kept on a checkpoint alone.",
 	},
 } as const satisfies Record<string, SkewWindow>;
 

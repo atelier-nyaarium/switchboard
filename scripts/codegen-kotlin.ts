@@ -14,7 +14,7 @@ import {
 	GIVEN_TYPES,
 	GIVES_OF_FIELD,
 } from "../src/shared/automation-fit.js";
-import { RUN_FRAMES_MAX, WALK_ENTRIES_MAX } from "../src/shared/automation-walk.js";
+import { FUNCTION_STATEMENT_KINDS, RUN_FRAMES_MAX, WALK_ENTRIES_MAX } from "../src/shared/automation-walk.js";
 import { CHANNEL_FILES_MAX } from "../src/shared/channel-file.js";
 import {
 	CONSOLE_ANSWER_WAIT_MS,
@@ -1856,6 +1856,8 @@ ${wireEnumBlock("CrossingDirection", CROSSING_DIRECTIONS)}
 ${wireEnumBlock("GivenType", GIVEN_TYPES)}
 
 ${wireEnumBlock("FunctionParamType", FUNCTION_PARAM_TYPES)}
+
+${wireEnumBlock("StepKind", FUNCTION_STATEMENT_KINDS)}
 
 ${wireEnumBlock("AutomationSaveRefusalCode", AUTOMATION_SAVE_REFUSALS)}
 
