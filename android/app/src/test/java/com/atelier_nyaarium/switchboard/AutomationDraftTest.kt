@@ -365,6 +365,11 @@ class AutomationDraftTest {
 		assertEquals(true, opened.withCondition(fields).changedFrom(opened))
 		assertEquals(true, opened.withSource("other").changedFrom(opened))
 		assertEquals(true, opened.copy(label = "Named").changedFrom(opened))
+		assertEquals(false, opened.copy(label = "   ").changedFrom(opened))
+		val named = opened.copy(label = "Porch light")
+		assertEquals(false, named.copy(label = "  Porch light  ").changedFrom(named))
+		val timed = opened.copy(retryForMin = "5")
+		assertEquals(false, timed.copy(retryForMin = " 5 ").changedFrom(timed))
 	}
 
 	@Test

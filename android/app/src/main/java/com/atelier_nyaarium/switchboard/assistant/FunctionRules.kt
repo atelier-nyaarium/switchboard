@@ -345,7 +345,7 @@ internal fun paramTable(view: RunsView): ParamTable {
 	val given = view.values.mapNotNull { value ->
 		ParamRow.Given(value.name, value.type).takeIf { value.param == null && value.source == ValueSource.FromTrigger }
 	}
-	return ParamTable(true, params + given, add = canAddParam(view))
+	return ParamTable(true, params + given, add = view.name.isNotBlank() && canAddParam(view))
 }
 
 private fun blockIssue(issue: RunsIssue?): RunsIssue? = when (issue) {

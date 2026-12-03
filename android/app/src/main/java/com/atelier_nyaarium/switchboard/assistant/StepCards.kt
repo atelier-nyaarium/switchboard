@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.atelier_nyaarium.switchboard.EXACT_KEYBOARD
 import com.atelier_nyaarium.switchboard.hapticClick
+import com.atelier_nyaarium.switchboard.takeText
 import com.atelier_nyaarium.switchboard.proto.AutomationLastRun
 import com.atelier_nyaarium.switchboard.proto.Protocol
 
@@ -202,7 +203,7 @@ private fun StepCard(row: CardRow.Card, inputs: CardInputs, inside: @Composable 
 					is StepDraft.Comment -> OutlinedTextField(
 						value = step.text,
 						onValueChange = { typed ->
-							edit { it.withStep(key) { held -> (held as? StepDraft.Comment)?.copy(text = typed.take(Protocol.Wire.STEP_TEXT_MAX)) ?: held } }
+							edit { it.withStep(key) { held -> (held as? StepDraft.Comment)?.copy(text = takeText(typed, Protocol.Wire.STEP_TEXT_MAX)) ?: held } }
 						},
 						minLines = 2,
 						maxLines = 6,
@@ -231,7 +232,7 @@ private fun StepCard(row: CardRow.Card, inputs: CardInputs, inside: @Composable 
 						OutlinedTextField(
 							value = step.text.orEmpty(),
 							onValueChange = { typed ->
-								edit { it.withStep(key) { held -> (held as? StepDraft.Throw)?.copy(text = typed.take(Protocol.Wire.STEP_TEXT_MAX)) ?: held } }
+								edit { it.withStep(key) { held -> (held as? StepDraft.Throw)?.copy(text = takeText(typed, Protocol.Wire.STEP_TEXT_MAX)) ?: held } }
 							},
 							label = { Text("Message") },
 							singleLine = true,

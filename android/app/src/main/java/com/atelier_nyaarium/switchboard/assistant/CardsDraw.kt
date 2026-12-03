@@ -369,6 +369,14 @@ internal fun conditionAsk(
 ): ConsoleOp.AutomationPreview? =
 	condition.takeIf { it.isNotBlank() }?.let { previewAsk(trigger, null, scope, it, variablesOf(steps)) }
 
+/** Text with run variables. */
+internal fun textAsk(
+	trigger: AutomationTrigger?,
+	text: String?,
+	scope: FunctionPreviewScope?,
+	steps: List<StepDraft>,
+): ConsoleOp.AutomationPreview? = text?.let { previewAsk(trigger, it, scope, variables = variablesOf(steps)) }
+
 /** Condition issue or warning. */
 internal sealed interface ConditionSaid {
 	data object Silent : ConditionSaid

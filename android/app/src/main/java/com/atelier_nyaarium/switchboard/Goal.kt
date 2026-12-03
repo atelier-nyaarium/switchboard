@@ -42,10 +42,7 @@ internal const val GOAL_POLL_MS = 2_000L
 /** One line, trimmed, capped. A newline would submit the composer halfway through. */
 internal fun sanitizeGoalText(raw: String): String {
 	val oneLine = raw.replace(Regex("\\s+"), " ").trim()
-	if (oneLine.length <= GOAL_MAX_CHARS) return oneLine
-	val cut = oneLine.take(GOAL_MAX_CHARS)
-	// A cut between a surrogate pair would type half a character.
-	return if (cut.lastOrNull()?.isHighSurrogate() == true) cut.dropLast(1) else cut
+	return takeText(oneLine, GOAL_MAX_CHARS)
 }
 
 // Own strip rather than AgentScreen's, which is a twin of shared/agent-screen.ts and takes no

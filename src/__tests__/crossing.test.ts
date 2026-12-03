@@ -256,6 +256,27 @@ describe("a crossing", () => {
 		expect(preview.filled).toBeUndefined();
 	});
 
+	it("reads a text over a run's variable, marking none and filling none, and still marks an unknown name", async () => {
+		const { automations } = world();
+		const { trigger } = above();
+		const deps = { event: noEvent, namesNow: automations.namesNow, placeholders: () => PLACEHOLDERS };
+
+		const variable = await previewAutomation(deps, {
+			trigger,
+			text: "Hello {salutation}",
+			variables: ["salutation"],
+		});
+		const unknown = await previewAutomation(deps, {
+			trigger,
+			text: "Hello {nowhere}",
+			variables: ["salutation"],
+		});
+
+		expect(variable.placeholder).toBeUndefined();
+		expect(variable.filled).toBeUndefined();
+		expect(unknown.placeholder).toMatchObject({ start: 7 });
+	});
+
 	it("lets a trigger name win over a function value", async () => {
 		const { automations } = world();
 		const { trigger } = above();

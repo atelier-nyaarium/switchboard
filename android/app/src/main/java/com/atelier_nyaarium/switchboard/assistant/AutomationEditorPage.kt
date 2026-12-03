@@ -30,6 +30,7 @@ import com.atelier_nyaarium.switchboard.assistantGateway
 import com.atelier_nyaarium.switchboard.deleteTakesLine
 import com.atelier_nyaarium.switchboard.foundRow
 import com.atelier_nyaarium.switchboard.homeDisplayUnit
+import com.atelier_nyaarium.switchboard.takeText
 import com.atelier_nyaarium.switchboard.proto.ConsoleOp
 import com.atelier_nyaarium.switchboard.proto.Protocol
 import com.atelier_nyaarium.switchboard.rememberEdit
@@ -205,19 +206,20 @@ internal fun AutomationEditorPage(
 			return
 		}
 		if (textOf != null && shownText != null) {
-			val read = previewRead(ops, gatewayId, previewAsk(trigger.takeIf { hasPlaceholder(shownText) }, previewText(shownText), pageScope))
+			val here = names + variablesHere(cards, ref.key)
+			val read = previewRead(ops, gatewayId, textAsk(trigger.takeIf { hasPlaceholder(shownText) }, previewText(shownText), pageScope, cards))
 			val preview = textPreviewOf(shownText, trigger != null, read)
 			val refused = refusedPlaceholder(said, ref.key, ref.param, shownText)
 			TextPageEditor(
 				title = textOf.label,
 				value = shownText,
 				max = textOf.max ?: Int.MAX_VALUE,
-				names = names,
+				names = here,
 				mode = TextMode.TEMPLATE,
 				issueOf = { text -> refusedSpan(text, preview, refused) },
 				description = console?.description,
 				ids = console?.ids,
-				shapes = nameShapes(names, fields.fields),
+				shapes = nameShapes(here, fields.fields),
 				enabled = can.edit,
 				onChange = { text -> edit { it.withAction(ref.key) { held -> withValue(held, ref.param, text) } } },
 				onBack = { edit { it.copy(text = null) } },
@@ -233,7 +235,7 @@ internal fun AutomationEditorPage(
 		return
 	}
 
-	val textRead: @Composable (String?) -> PreviewRead = { text -> previewRead(ops, gatewayId, previewAsk(trigger.takeIf { text != null }, text, previewScope)) }
+	val textRead: @Composable (String?) -> PreviewRead = { text -> previewRead(ops, gatewayId, textAsk(trigger.takeIf { text != null }, text, previewScope, draft.steps)) }
 	val conditionRead: @Composable (String) -> PreviewRead = { condition ->
 		previewRead(ops, gatewayId, conditionAsk(trigger, condition, previewScope, draft.steps))
 	}
@@ -248,7 +250,7 @@ internal fun AutomationEditorPage(
 			fields,
 			can.edit,
 			said,
-			textRead = { text -> previewRead(ops, gatewayId, previewAsk(trigger.takeIf { text != null }, text, scope)) },
+			textRead = { text -> previewRead(ops, gatewayId, textAsk(trigger.takeIf { text != null }, text, scope, target.steps)) },
 			conditionRead = { condition -> previewRead(ops, gatewayId, conditionAsk(trigger, condition, scope, target.steps)) },
 			asked = trigger != null,
 			edit = edit,
@@ -279,7 +281,7 @@ internal fun AutomationEditorPage(
 	) {
 		OutlinedTextField(
 			value = draft.label,
-			onValueChange = { typed -> edit { it.copy(label = typed.take(Protocol.Wire.AUTOMATION_LABEL_MAX)) } },
+			onValueChange = { typed -> edit { it.copy(label = takeText(typed, Protocol.Wire.AUTOMATION_LABEL_MAX)) } },
 			label = { Text("Name") },
 			singleLine = true,
 			enabled = can.edit,

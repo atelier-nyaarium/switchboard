@@ -41,6 +41,7 @@ import com.atelier_nyaarium.switchboard.assistant.automationDraftOf
 import com.atelier_nyaarium.switchboard.assistant.cardsDraw
 import com.atelier_nyaarium.switchboard.assistant.conditionAsk
 import com.atelier_nyaarium.switchboard.assistant.conditionSaidOf
+import com.atelier_nyaarium.switchboard.assistant.textAsk
 import com.atelier_nyaarium.switchboard.assistant.draftRunsIssue
 import com.atelier_nyaarium.switchboard.assistant.drawnIssuesOf
 import com.atelier_nyaarium.switchboard.assistant.AutomationSlot
@@ -478,6 +479,15 @@ class StepCardsTest {
 		assertEquals(ConditionSaid.Issue("no such name", 0, 5), conditionSaidOf("total", true, said(AutomationPreviewCondition(issue = issue))))
 		assertEquals(ConditionSaid.Silent, conditionSaidOf("", true, said(AutomationPreviewCondition(issue = issue))))
 		assertEquals(ConditionSaid.Silent, conditionSaidOf("true", true, PreviewRead(failed = true)))
+	}
+
+	@Test
+	fun aTextPreviewIsAskedWithWhatARunSets() {
+		val variable = StepDraft.Variable("k", "total", "1")
+		val ask = textAsk(CROSSING, "Total {total}", null, tree + variable)!!
+
+		assertEquals(listOf("Total {total}", listOf("total", "e")), listOf(ask.text, ask.variables))
+		assertNull(textAsk(null, "Total {total}", null, tree))
 	}
 
 	@Test

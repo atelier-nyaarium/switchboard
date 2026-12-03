@@ -1694,6 +1694,8 @@ A: Nothing. Where there is nothing to show, nothing is drawn.
 Q: Today a parameter's name, type, this automation's value, its remove and the trigger's rows sit in one pile. One table, a signature with a values list, or a card per parameter?
 A: One table under the function's name: columns "Parameter", "Type", "Argument". One row per parameter; a row the trigger fills reads "from the trigger" in the Argument column; tapping a row's name opens its rename, type and remove line; "+ Add parameter" is the last row. An unnamed function shows no parameter rows. Mockup: Designer card "A: one table".
 
+**As built:** an unnamed function that still holds parameters (its name was cleared) shows those rows so they can be removed, with no "+ Add parameter"; saving is blocked until it is named or they are gone.
+
 > That whole editor for the function params is near impossible to make heads or tails of. Let's try some new layout and styles to it.
 >
 > "this automation gives" is that returns? Looks like a parameter values assignment. Rename that column to like Parameter or Return Value or whatever it is.

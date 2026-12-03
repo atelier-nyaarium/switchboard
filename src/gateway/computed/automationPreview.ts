@@ -77,11 +77,19 @@ export async function previewAutomation(
 
 	const judged = condition === undefined ? {} : { condition: await judge(condition) };
 	if (text === undefined) return { ...preview, names: listed, ...judged };
-	const found = placeholders?.issue(text, scope) ?? null;
+	const scopeNames = [...scope, ...variables];
+	const found = placeholders?.issue(text, scopeNames) ?? null;
 	const placeholder = found ? { ...found, message: oneLine(found.message).slice(0, ISSUE_MAX) } : null;
 	if (!placeholders || placeholder) {
 		return { ...preview, names: listed, ...judged, ...(placeholder ? { placeholder } : {}) };
 	}
+	// Variables shadow scope names.
+	const readsVariable =
+		placeholders.issue(
+			text,
+			scope.filter((name) => !variables.includes(name)),
+		) !== null;
+	if (readsVariable) return { ...preview, names: listed, ...judged };
 	const filled = await placeholders.fill(text, placeholderScope(names, params, args, deps.deviceName));
 	return { ...preview, names: listed, ...judged, filled: filled.text.slice(0, FILLED_MAX) };
 }

@@ -40,6 +40,7 @@ import com.atelier_nyaarium.switchboard.PickMenu
 import com.atelier_nyaarium.switchboard.REACHES_HEADER
 import com.atelier_nyaarium.switchboard.hapticClick
 import com.atelier_nyaarium.switchboard.issueCountsLine
+import com.atelier_nyaarium.switchboard.takeText
 import com.atelier_nyaarium.switchboard.typeWordText
 import com.atelier_nyaarium.switchboard.proto.AutomationRow
 import com.atelier_nyaarium.switchboard.proto.FunctionParam
@@ -219,7 +220,7 @@ private fun NewFunctionDialog(onDismiss: () -> Unit, onMade: (String) -> Unit) {
 		onDismissRequest = onDismiss,
 		title = { Text("New function") },
 		text = {
-			OutlinedTextField(value = name, onValueChange = { name = it.take(Protocol.Wire.FUNCTION_NAME_MAX) }, label = { Text("Name") }, singleLine = true)
+			OutlinedTextField(value = name, onValueChange = { name = takeText(it, Protocol.Wire.FUNCTION_NAME_MAX) }, label = { Text("Name") }, singleLine = true)
 		},
 		confirmButton = { TextButton(onClick = { onMade(name) }, enabled = name.isNotBlank()) { Text("Make") } },
 		dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },

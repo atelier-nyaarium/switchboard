@@ -457,21 +457,27 @@ internal data class AutomationDraft(
 	fun automationOf(trigger: AutomationTrigger, actions: List<AutomationAction>): Automation? {
 		if (settingsIssue(this) != null) return null
 		return Automation(
-			label = label.trim().takeIf { it.isNotEmpty() },
+			label = savedLabel(),
 			enabled = enabled,
 			trigger = trigger,
 			actions = actions,
-			retryForMin = retryForMin.takeIf { it.isNotBlank() }?.trim()?.toLong(),
+			retryForMin = savedRetry(),
 		)
 	}
+
+	/** Saved label. */
+	private fun savedLabel(): String? = label.trim().takeIf { it.isNotEmpty() }
+
+	/** Parsed retry. */
+	private fun savedRetry(): Long? = retryForMin.trim().toLongOrNull()
 
 	fun changedFrom(opened: AutomationDraft): Boolean =
 		unkeyed(trigger) != unkeyed(opened.trigger) ||
 			unkeyed(steps) != unkeyed(opened.steps) ||
 			enabled != opened.enabled ||
 			runs != opened.runs ||
-			retryForMin != opened.retryForMin ||
-			label != opened.label ||
+			savedRetry() != opened.savedRetry() ||
+			savedLabel() != opened.savedLabel() ||
 			script?.unread() == true ||
 			targets.values.any { it.holdsWork() }
 }

@@ -292,6 +292,11 @@ class FunctionRulesTest {
 		assertEquals(listOf("room", "degrees", "reading"), heldTable.rows.map { it.name })
 		assertEquals(RunsIssue.NameWithParams, held.issue)
 
+		val unnamed = runsView(pointed(warm).withFunctionName(""), none, offer, emptyList())!!
+		val unnamedTable = paramTable(unnamed)
+		assertEquals(listOf(true, false), listOf(unnamedTable.header, unnamedTable.add))
+		assertEquals(listOf("room", "degrees", "reading"), unnamedTable.rows.map { it.name })
+
 		// Blank-name issue.
 		val blank = runsView(arg(arg(pointed(warm), "room", SANDBOX_DEVICE), "degrees", "21").plusFunctionParam(), none, offer, emptyList())!!
 		val blankTable = paramTable(blank)
