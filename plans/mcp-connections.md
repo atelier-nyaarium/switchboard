@@ -295,7 +295,7 @@ So: the right technical term where one helps, in a full readable phrase. No bare
 >
 > find similar lines that need similar treatment
 
-So a line that reports a value shows it as a code span coloured by its type, with the Console's own paint, and every such line is found and treated alike. Row 9 reads "{functions} is no longer run by this automation. Your edits to it won't be saved." The list is `wording.json` in the session scratchpad until it is applied; the phone's own strings first, the Gateway's served strings once the call step's Gateway slice is committed.
+So a line that reports a value shows it as a code span coloured by its type, with the Console's own paint, and every such line is found and treated alike. Row 9 reads "{functions} is no longer run by this automation. Your edits to it won't be saved." All 80 are applied ✅: the phone's own strings with the call step, the Gateway's after it.
 
 ## Audit, lap 1
 

@@ -93,7 +93,7 @@
 				"names": [
 					{
 						"name": "time",
-						"description": "The time it came round"
+						"description": "The time it fired"
 					}
 				]
 			},
@@ -102,7 +102,7 @@
 				"names": [
 					{
 						"name": "time",
-						"description": "The time it came round"
+						"description": "The time it fired"
 					}
 				]
 			}

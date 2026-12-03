@@ -73,36 +73,36 @@ const stepAction = (kind: string): kind is StepKind => Object.hasOwn(STEP_ACTION
 /** Fit checks which. */
 const TRIGGER_NAMES = [...new Set(Object.values(AUTOMATION_TRIGGER_NAMES).flat())];
 
-export const FUNCTION_GONE = "the function it runs is gone";
+export const FUNCTION_GONE = "the function it runs was deleted";
 export const FUNCTION_LEFT = "its function did not come with the move";
-export const FUNCTION_LOOPS = "a function it runs leads back to itself";
+export const FUNCTION_LOOPS = "a function it runs is recursive: it leads back to itself";
 export const FUNCTION_UNNAMED = "an unnamed function belongs to one automation; name it to share it";
 export const FUNCTIONS_TOO_MANY = "it reaches too many functions or steps";
-export const FUNCTION_UNREAD = "a newer version wrote the function it runs; update this Gateway";
-export const FUNCTION_UNFIT = "it does not fit the function it runs";
+export const FUNCTION_UNREAD = "a newer Switchboard version saved the function it runs; update this Gateway";
+export const FUNCTION_UNFIT = "its arguments don't match the function's parameters";
 export const NO_DEVICE = "no such device on this Gateway";
 /** A step's values fail its action. */
-export const STEP_UNFIT = "its values do not fit what it does";
+export const STEP_UNFIT = "its arguments are not valid for this action";
 
 const writesText = (source: string): boolean => {
 	const { node } = parseConsoleExpression(source);
 	return node?.kind === "template" || (node?.kind === "literal" && typeof node.value === "string");
 };
 export const NO_ACTION = "this Gateway runs no such action";
-const UNRUNNABLE = "a step does what this Gateway cannot run";
-export const NAME_TAKEN = "that name is already taken here";
-export const NAME_RESERVED = "that name is reserved";
+const UNRUNNABLE = "this Gateway cannot run this kind of step";
+export const NAME_TAKEN = "this name is already used by a parameter or the trigger";
+export const NAME_RESERVED = "this name shadows a built-in name";
 export const RETURN_IN_BRANCH = "a return here would leave other branches running";
 export const TOO_WIDE = `more than ${RUN_BRANCHES_MAX} steps would run at once`;
-export const UNPARSED_ALONE = "a script with errors stands alone in its function";
+export const UNPARSED_ALONE = "a script with errors must be the only step in its function";
 
 /** Words the language reserves. */
 const RESERVED_NAMES = new Set<string>([...SCRIPT_RESERVED, ...CONSOLE_WORD_OPS, "true", "false", "null"]);
-export const GIVES_NOTHING = "this action gives no value";
+export const GIVES_NOTHING = "this action returns no value, so it can't be stored in a variable";
 
 export const NO_CONNECTION = "no such connection on this Gateway";
 export const NOT_A_RECORD = "its arguments are a record: {name: value}";
-export const WAIT_RANGE = "a wait is between 0 minutes and a day";
+export const WAIT_RANGE = "a wait is 0 to 1440 minutes";
 
 /** Spans as written. */
 export interface StepIssue {
@@ -220,8 +220,8 @@ const spanOf = (issue: StepIssue) => ({
 });
 
 const SWITCH_LINES: Readonly<Record<SwitchCause, (value: string) => string>> = {
-	empty_case: () => "a case holds no value",
-	repeated_value: () => "this value is given before",
+	empty_case: () => "a case needs at least one value",
+	repeated_value: () => "this value is already in an earlier case",
 	vanished: (value) => `${value} is no longer one of its values`,
 };
 
@@ -333,7 +333,7 @@ export function createAutomationValidity(
 		}
 		if (body.trigger.kind === "crossing") {
 			const { device, measure } = body.trigger;
-			if (!deps.reading?.(device, measure)) return "no such number on this Gateway";
+			if (!deps.reading?.(device, measure)) return "no such reading on this Gateway";
 			return deps.fields.check(crossingField(body.trigger));
 		}
 		if (isClock(body.trigger)) return clockIssue(body.trigger);
@@ -409,7 +409,8 @@ export function createAutomationValidity(
 		if (kind !== "tell_assistant" && !deps.actions) return { message: NO_ACTION };
 		const params: readonly AutomationActionParam[] = AUTOMATION_ACTIONS[kind].params;
 		for (const name of Object.keys(args)) {
-			if (!params.some((param) => param.name === name)) return { param: name, message: `it takes no ${name}` };
+			if (!params.some((param) => param.name === name))
+				return { param: name, message: `this action has no parameter ${name}` };
 		}
 		for (const param of params) {
 			if (!param.optional && !Object.hasOwn(args, param.name))
@@ -445,7 +446,7 @@ export function createAutomationValidity(
 						param: param.name,
 						start: 0,
 						end: value.length,
-						message: "only a text takes a placeholder",
+						message: "only a text parameter can hold placeholders",
 					};
 				const issue = placeholderIn(value, names);
 				if (issue) return { param: param.name, ...issue };

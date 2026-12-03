@@ -88,7 +88,7 @@ export function clockIssue(trigger: ClockTrigger): string | null {
 	if (new Set(trigger.weekdays).size !== trigger.weekdays.length) return "a weekday is named twice";
 	if (!parseLocalTime(trigger.time)) return `${trigger.time} is not a time`;
 	if (!knownZone(trigger.zone)) return `${trigger.zone} is not a zone this Gateway knows`;
-	return nextSlot(trigger, 0) === null ? "this time never comes round" : null;
+	return nextSlot(trigger, 0) === null ? "this schedule never happens" : null;
 }
 
 const every = (count: number, unit: string) => (count === 1 ? `Every ${unit}` : `Every ${count} ${unit}s`);

@@ -41,7 +41,7 @@ import { type BodyIssue, FUNCTION_UNNAMED, levelOf, lineOf, type RunFunctionCut 
 export const AUTOMATION_KIND = "automation";
 export const FUNCTION_KIND = "function";
 
-export const NOT_HOME = "the assistant does not live on this Gateway";
+export const NOT_HOME = "the assistant is on another Gateway";
 
 export type SavedFunction =
 	| { as: "edit"; id: string; body: unknown; base: number }
@@ -409,7 +409,7 @@ function judgeSave(
 					record: "function",
 					id: pointer.function,
 				})
-			: refused("the function it runs is gone", { code: "unknown_function", id: pointer.function });
+			: refused("the function it runs was deleted", { code: "unknown_function", id: pointer.function });
 	}
 	// The screen showed another body, kept or flattened.
 	const shownId = pointer?.function ?? heldPointer?.function;

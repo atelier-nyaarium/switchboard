@@ -51,7 +51,9 @@ function unreadable(node: ConsoleNode, names: ReadonlySet<string>, registry: Con
 			const meaning = meaningOf(node.name);
 			if (meaning.kind === "held") return null;
 			const message =
-				meaning.kind === "entity" ? `name what to read of ${node.name}` : `no name ${node.name} here`;
+				meaning.kind === "entity"
+					? `${node.name} is an entity; pick one of its members`
+					: `unknown name ${node.name}`;
 			return { start: node.start, end: node.end, message };
 		}
 		case "member": {
@@ -61,14 +63,15 @@ function unreadable(node: ConsoleNode, names: ReadonlySet<string>, registry: Con
 			if (!found) return { start: node.start, end: node.end, message: `${entity.name} has no ${node.name}` };
 			if (found.kind === "doing") return { start: node.start, end: node.end, message: DOING_REFUSED };
 			return found.kind === "method"
-				? { start: node.start, end: node.end, message: `call it: ${node.name}()` }
+				? { start: node.start, end: node.end, message: `${node.name} is a method; call it as ${node.name}()` }
 				: null;
 		}
 		case "call": {
 			const { target } = node;
 			if (target.kind === "ident") {
 				const builtin = freeBuiltin(target.name);
-				if (!builtin) return { start: target.start, end: target.end, message: `no function ${target.name}()` };
+				if (!builtin)
+					return { start: target.start, end: target.end, message: `unknown function ${target.name}()` };
 				const wrong = arityIssue(builtin, node.args.length);
 				if (wrong) return { start: node.start, end: node.end, message: wrong };
 			} else if (target.kind === "member") {
@@ -139,7 +142,7 @@ export function expressionIssue(
 	return {
 		start: 0,
 		end: source.length,
-		message: found.why === "empty" ? "it needs an expression" : "it holds one expression",
+		message: found.why === "empty" ? "expected an expression" : "it holds one expression",
 	};
 }
 

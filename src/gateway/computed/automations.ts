@@ -214,12 +214,12 @@ const bodyStamp = (body: Automation | null): string =>
 		: "";
 export const SWITCHED_OFF = "it was switched off";
 export { STEP_UNFIT };
-export const VALUE_UNREAD = "a value it takes could not be read";
-export const CONDITION_UNREAD = "its condition could not be read";
+export const VALUE_UNREAD = "one of its arguments could not be evaluated";
+export const CONDITION_UNREAD = "its condition could not be evaluated";
 export const NOT_TRUE_OR_FALSE = "its condition is not true or false";
-export const SUBJECT_UNREAD = "its subject could not be read";
+export const SUBJECT_UNREAD = "its subject could not be evaluated";
 export { VALUE_TOO_LARGE };
-export const WAIT_UNREAD = "its minutes could not be read";
+export const WAIT_UNREAD = "its minutes could not be evaluated";
 export const THROWN = "it threw";
 
 const flatAt = (body: Automation, path: string): FlatEntry | undefined => reached(body).find((at) => at.path === path);

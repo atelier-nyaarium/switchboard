@@ -444,7 +444,7 @@ export class ConsoleParser {
 						end: name.end,
 					});
 				} else {
-					this.issue("incomplete", dot.start, dot.end, "a name must follow .");
+					this.issue("incomplete", dot.start, dot.end, "expected a name after .");
 					node = this.node({
 						kind: "member",
 						target: node,

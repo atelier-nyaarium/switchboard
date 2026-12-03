@@ -313,7 +313,7 @@ export function composeAssistant(deps: AssistantStageDeps): AssistantStage {
 	};
 	const eventIssue = (trigger: EventTrigger): string | null => {
 		const source = sources.find((candidate) => candidate.id === trigger.source);
-		if (!source) return `this Gateway holds no source "${trigger.source}"`;
+		if (!source) return `this Gateway has no source "${trigger.source}"`;
 		if (source.selfTold) return `${source.label} events are told by their own automations`;
 		return conditionsIssue(canonicalConditions(trigger.conditions), source.fieldSpecs);
 	};

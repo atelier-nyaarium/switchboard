@@ -115,8 +115,8 @@ internal val SANDBOX_SERVES = AutomationServes(
 			"threshold" to "The threshold",
 		),
 		trigger("expression", "value" to "The expression's value", "threshold" to "A number's threshold"),
-		trigger("time", "time" to "The time it came round"),
-		trigger("interval", "time" to "The time it came round"),
+		trigger("time", "time" to "The time it fired"),
+		trigger("interval", "time" to "The time it fired"),
 	),
 	actions = listOf(
 		AutomationActionOffer(
@@ -839,7 +839,7 @@ internal class SandboxAutomationGateway(
 			for ((param, arg) in args) {
 				val text = (literalOf(arg) as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
 				val placeholder = placeholdersOf(text).firstOrNull { !it.closed || it.root() !in names } ?: continue
-				return AutomationPlaceholderSpan(at.toLong(), param, placeholder.start.toLong(), placeholder.end.toLong()) to "no name ${placeholder.written(text)} here"
+				return AutomationPlaceholderSpan(at.toLong(), param, placeholder.start.toLong(), placeholder.end.toLong()) to "unknown name ${placeholder.written(text)}"
 			}
 		}
 		return null
@@ -1000,7 +1000,7 @@ internal class SandboxAutomationGateway(
 			for ((param, held) in wireJson.encodeToJsonElement(AutomationAction.serializer(), action).jsonObject) {
 				val text = (held as? JsonPrimitive)?.takeIf { it.isString && param != "kind" }?.content ?: continue
 				val placeholder = placeholdersOf(text).firstOrNull { !it.closed || it.name() !in names } ?: continue
-				return AutomationPlaceholderSpan(at.toLong(), param, placeholder.start.toLong(), placeholder.end.toLong()) to "no name ${placeholder.written(text)} here"
+				return AutomationPlaceholderSpan(at.toLong(), param, placeholder.start.toLong(), placeholder.end.toLong()) to "unknown name ${placeholder.written(text)}"
 			}
 		}
 		return null
@@ -1024,7 +1024,7 @@ internal class SandboxAutomationGateway(
 			!placeholder.closed || (names.none { it.name == placeholder.root() } && placeholder.root() !in ask.variables.orEmpty())
 		}
 		val placeholder = unread?.let {
-			AutomationPreviewPlaceholder(it.start.toLong(), it.end.toLong(), "no name ${it.written(text.orEmpty())} here")
+			AutomationPreviewPlaceholder(it.start.toLong(), it.end.toLong(), "unknown name ${it.written(text.orEmpty())}")
 		}
 		val filled = text?.takeIf { placeholder == null }?.let {
 			parts.joinToString("") { part ->
@@ -1087,6 +1087,6 @@ private fun sandboxCondition(condition: String, names: List<AutomationPreviewNam
 	val start = unknown?.start ?: 0
 	val end = unknown?.end ?: condition.length
 	return AutomationPreviewCondition(
-		issue = AutomationConditionIssue(start.toLong(), end.toLong(), "no name ${unknown?.text ?: condition.trim()} here"),
+		issue = AutomationConditionIssue(start.toLong(), end.toLong(), "unknown name ${unknown?.text ?: condition.trim()}"),
 	)
 }

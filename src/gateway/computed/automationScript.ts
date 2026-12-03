@@ -531,7 +531,7 @@ export function parseScript(source: string, tables: ScriptTables): ScriptParse {
 		}
 		if (quoted(node) && at.reads === "text") return { kind: "literal", value: text(node, place) };
 		if (node.kind === "template" && !node.grouped && at.reads === "plain") {
-			fail(start, end, "only a text takes a placeholder");
+			fail(start, end, "only a text parameter can hold placeholders");
 		}
 		if (!constant(node) || (node.kind === "literal" && node.value === null)) {
 			return { kind: "expression", text: expression(node, place) };
@@ -607,7 +607,7 @@ export function parseScript(source: string, tables: ScriptTables): ScriptParse {
 	): FunctionStep => {
 		const action = doingOf(node.node);
 		if (!action || node.node.kind !== "call") {
-			return fail(node.start, node.end, "it does nothing: name its result, or run an action");
+			return fail(node.start, node.end, "this line does nothing. Assign it to a variable or call an action.");
 		}
 		const row: AutomationActionRow = AUTOMATION_ACTIONS[action];
 		if (as !== undefined && row.gives === undefined) fail(node.start, node.end, GIVES_NOTHING);

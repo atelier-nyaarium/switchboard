@@ -225,8 +225,8 @@ class StepCardsTest {
 	@Test
 	fun aStandaloneIssueLineStartsWithACapitalAndAPrefixedOneKeepsItsMessage() {
 		assertEquals(
-			listOf("It needs an expression", "Already said", "", "1 error"),
-			listOf("it needs an expression", "Already said", "", "1 error").map(::issueText),
+			listOf("Expected an expression", "Already said", "", "1 error"),
+			listOf("expected an expression", "Already said", "", "1 error").map(::issueText),
 		)
 		assertEquals(
 			listOf("No such plug", "mention: no longer offered"),

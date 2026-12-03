@@ -124,7 +124,7 @@ function reader(registry: ConsoleRegistry, audience: ConsoleAudience, options: C
 	const free = async (node: ConsoleNode & { kind: "call" }, name: string): Promise<unknown> => {
 		if (isEntity(name)) return fail(node, "is_entity", `${name} is an entity; pick a member`);
 		const builtin = freeBuiltin(name);
-		if (!builtin) return fail(node.target, "unknown_name", `no function ${name}()`);
+		if (!builtin) return fail(node.target, "unknown_name", `unknown function ${name}()`);
 		try {
 			if (!builtin.lazy) {
 				const args: unknown[] = [];

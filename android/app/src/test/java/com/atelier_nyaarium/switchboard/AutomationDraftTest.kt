@@ -352,7 +352,7 @@ class AutomationDraftTest {
 		val save = outcomeOf(refused, draft, false, HERE) as AutomationOutcome.Offer
 		val delete = outcomeOf(refused, draft, deleting = true, HERE) as AutomationOutcome.Offer
 		val asks = outcomeOf(AutomationSaved.Refused("confirm", confirm = listOf("Send to IFTTT")), draft, false, HERE)
-		val placeholder = outcomeOf(AutomationSaved.Refused("no name x here", placeholder =refusedPlaceholderOf(span)), draft, false, HERE)
+		val placeholder = outcomeOf(AutomationSaved.Refused("unknown name x", placeholder =refusedPlaceholderOf(span)), draft, false, HERE)
 
 		assertEquals(5L, save.draft.revision)
 		assertEquals(listOf(reason("mention")), save.draft.conditions)
@@ -368,7 +368,7 @@ class AutomationDraftTest {
 			outcomeOf(AutomationSaved.Refused("same", row("a", event(), revision = 2L)), draft, false, HERE),
 		)
 		assertEquals(AutomationOutcome.Said(AutomationSaid.Confirm(listOf("Send to IFTTT"))), asks)
-		assertEquals(AutomationOutcome.Said(AutomationSaid.Placeholder(draft.steps[0].key, "message", 3, 6, "no name x here", "")), placeholder)
+		assertEquals(AutomationOutcome.Said(AutomationSaid.Placeholder(draft.steps[0].key, "message", 3, 6, "unknown name x", "")), placeholder)
 	}
 
 	@Test
@@ -984,10 +984,10 @@ class AutomationPartsTest {
 		assertEquals(TextPreview.Unread, textPreviewOf(text, asked = true, PreviewRead(failed = true)))
 		assertEquals(TextPreview.Filled("It is 1.8 °C out"), textPreviewOf(text, asked = true, answered("It is 1.8 °C out", null)))
 		assertEquals(
-			TextPreview.Refused("no name valu here", 6, 12),
-			textPreviewOf(text, asked = true, answered(null, AutomationPreviewPlaceholder(6L, 12L, "no name valu here"))),
+			TextPreview.Refused("unknown name valu", 6, 12),
+			textPreviewOf(text, asked = true, answered(null, AutomationPreviewPlaceholder(6L, 12L, "unknown name valu"))),
 		)
-		assertEquals("{valu}: no name valu here", placeholderLine(text, "no name valu here", 6, 12))
+		assertEquals("{valu}: unknown name valu", placeholderLine(text, "unknown name valu", 6, 12))
 		assertEquals("Missing }", placeholderLine(text, "missing }", 40, 50))
 		val refused = AutomationSaid.Placeholder("key-1", "value2", 0, 4, "no", "{x} here")
 		assertEquals(
@@ -997,8 +997,8 @@ class AutomationPartsTest {
 		)
 		val unsupported = eventDraft().copy(steps = listOf(StepDraft.Action(EVENT_ACTION_KEY, ActionDraft.Unsupported(future))))
 		val messaged = eventDraft().copy(steps = listOf(StepDraft.Action(EVENT_ACTION_KEY, toldDraft("now", "{x} here"))))
-		val onUnsupported = AutomationSaid.Placeholder(EVENT_ACTION_KEY, "message", 0, 3, "no name x", "")
-		val onField = AutomationSaid.Placeholder(EVENT_ACTION_KEY, "message", 0, 3, "no name x", "{x} here")
+		val onUnsupported = AutomationSaid.Placeholder(EVENT_ACTION_KEY, "message", 0, 3, "unknown name x", "")
+		val onField = AutomationSaid.Placeholder(EVENT_ACTION_KEY, "message", 0, 3, "unknown name x", "{x} here")
 		val shown = { said: AutomationSaid?, draft: AutomationDraft, offer: AutomationOffer -> generalLine(said, draft, offer) != null }
 		assertEquals(
 			listOf(true, false, true, true, false),

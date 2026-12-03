@@ -7,7 +7,7 @@ import { failureOf, isEnded, type Step } from "./automationSteps.js";
 export { stored, TASK_KEY, waitedOf } from "../../shared/task-values.js";
 
 export const NO_TASK = "it names no task of this run";
-export const WAITS_FOREVER = "it would wait on itself";
+export const WAITS_FOREVER = "it awaits itself, so it would never finish";
 
 type Steps = Readonly<Record<string, Step>>;
 

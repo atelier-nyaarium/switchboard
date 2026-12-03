@@ -220,7 +220,7 @@ class ScriptParser extends ConsoleParser {
 		const open = this.next;
 		if (!open || !this.is("{")) {
 			this.at = from;
-			this.issue("incomplete", after.start, after.end, "a { is missing");
+			this.issue("incomplete", after.start, after.end, "expected {");
 			return null;
 		}
 		if (this.blocks >= SCRIPT_BLOCKS_MAX) {
@@ -233,7 +233,7 @@ class ScriptParser extends ConsoleParser {
 		this.blocks--;
 		const close = this.next;
 		if (!close) {
-			this.issue("incomplete", after.start, after.end, "its } is missing");
+			this.issue("incomplete", after.start, after.end, "missing } to close this block");
 			return null;
 		}
 		this.at++;
@@ -301,7 +301,7 @@ class ScriptParser extends ConsoleParser {
 		this.lines();
 		if (!this.is("{")) {
 			this.at = from;
-			this.issue("incomplete", word.start, word.end, "a { is missing");
+			this.issue("incomplete", word.start, word.end, "expected {");
 			return null;
 		}
 		this.at++;
@@ -312,7 +312,8 @@ class ScriptParser extends ConsoleParser {
 			this.lines();
 			const token = this.next;
 			if (!token) {
-				if (this.faults === faults) this.issue("incomplete", word.start, word.end, "its } is missing");
+				if (this.faults === faults)
+					this.issue("incomplete", word.start, word.end, "missing } to close this block");
 				return null;
 			}
 			if (this.is("}")) {
@@ -348,10 +349,10 @@ class ScriptParser extends ConsoleParser {
 			case "switch":
 				return this.switched(word);
 			case "case":
-				this.issue("unexpected", word.start, word.end, "a case goes inside a switch's { }");
+				this.issue("unexpected", word.start, word.end, "a case must be inside a switch");
 				return null;
 			case "default":
-				this.issue("unexpected", word.start, word.end, "a default goes inside a switch's { }");
+				this.issue("unexpected", word.start, word.end, "a default must be inside a switch");
 				return null;
 			case "try": {
 				const body = this.block(word);
@@ -389,12 +390,7 @@ class ScriptParser extends ConsoleParser {
 				const open = this.next;
 				// Lone statement as block.
 				if (!open || open.kind === "newline" || open.kind === "comment" || this.is("}")) {
-					this.issue(
-						"incomplete",
-						word.start,
-						word.end,
-						"start what? write start { } or start and a statement",
-					);
+					this.issue("incomplete", word.start, word.end, "expected { } or a statement after start");
 					return null;
 				}
 				// Any one statement, a worded one too.
@@ -410,7 +406,7 @@ class ScriptParser extends ConsoleParser {
 			case "await": {
 				const said = this.next;
 				if (!said || said.kind === "newline" || said.kind === "comment" || this.is("}")) {
-					this.issue("incomplete", word.start, word.end, "await what? write await and a task");
+					this.issue("incomplete", word.start, word.end, "expected a task after await");
 					return null;
 				}
 				const task = this.expression();
@@ -435,13 +431,13 @@ class ScriptParser extends ConsoleParser {
 				return minutes && { kind: "wait", minutes, start, end: this.last };
 			}
 			case "else":
-				this.issue("unexpected", word.start, word.end, "an else follows an if's }");
+				this.issue("unexpected", word.start, word.end, "else without a matching if");
 				return null;
 			case "catch":
-				this.issue("unexpected", word.start, word.end, "a catch follows a try's }");
+				this.issue("unexpected", word.start, word.end, "catch without a matching try");
 				return null;
 			default:
-				this.issue("unexpected", word.start, word.end, `${word.text} is not in the language yet`);
+				this.issue("unexpected", word.start, word.end, `${word.text} is not supported`);
 				return null;
 		}
 	}
@@ -450,7 +446,7 @@ class ScriptParser extends ConsoleParser {
 		const steps = this.statements();
 		while (this.next) {
 			const stray = this.next;
-			this.issue("unexpected", stray.start, stray.end, "a } closes nothing here");
+			this.issue("unexpected", stray.start, stray.end, "unexpected }: there is nothing to close");
 			this.at++;
 			steps.push(...this.statements());
 		}

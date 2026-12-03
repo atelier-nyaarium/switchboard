@@ -336,7 +336,7 @@ export interface AutomationTriggerName {
 	description: string;
 }
 
-const TIME_NAMES = [{ name: "time", description: "The time it came round" }];
+const TIME_NAMES = [{ name: "time", description: "The time it fired" }];
 
 export const AUTOMATION_TRIGGERS = {
 	event: {

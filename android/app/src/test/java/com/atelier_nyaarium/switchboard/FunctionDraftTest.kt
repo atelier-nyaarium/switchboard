@@ -417,8 +417,8 @@ class FunctionDraftTest {
 		assertEquals(listOf(null, null), runsView(retyped, none, serving.offer, emptyList(), plug)!!.values.map { it.refused })
 
 		// A step's field.
-		val step = said(AutomationSaveRefusal(code = "invalid", record = "function", step = "0", param = "device", line = "its values do not fit what it does"))
-		assertEquals("Its values do not fit what it does", refusedField(step, SaidAt.Card(picked.steps[0].key, "device"), SANDBOX_DEVICE))
+		val step = said(AutomationSaveRefusal(code = "invalid", record = "function", step = "0", param = "device", line = "its arguments are not valid for this action"))
+		assertEquals("Its arguments are not valid for this action", refusedField(step, SaidAt.Card(picked.steps[0].key, "device"), SANDBOX_DEVICE))
 		assertNull(generalLine(step, picked, serving.offer))
 		val whole = said(AutomationSaveRefusal(code = "invalid", record = "function", step = "0", line = "its step cannot run here"))
 		assertEquals(whole.line, generalLine(whole, picked, serving.offer))

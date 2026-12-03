@@ -135,7 +135,7 @@ internal data class SourceFields(val specs: List<AssistantFieldSpec>) {
 		if (values.any { it.length > MAX_VALUE_LEN }) return CardIssue(IssueCause.TOO_LONG.level, "At most $MAX_VALUE_LEN characters")
 		if (values.size > MAX_VALUES) return CardIssue(IssueCause.TOO_MANY.level, "At most $MAX_VALUES values")
 		if (condition.operator !in operatorsOf(spec)) {
-			return CardIssue(IssueCause.UNTAKEN_OPERATOR.level, "${spec.label} takes no \"${operatorLabel(condition.operator, values.size)}\" operator")
+			return CardIssue(IssueCause.UNTAKEN_OPERATOR.level, "${spec.label} can't use \"${operatorLabel(condition.operator, values.size)}\"")
 		}
 		val gone = (spec as? AssistantFieldSpec.Enumeration)?.let { held -> values.firstOrNull { value -> held.options.none { it.value == value } } }
 		return gone?.let { CardIssue(IssueCause.VANISHED.level, "no longer one of its options, so it never matches", it) }

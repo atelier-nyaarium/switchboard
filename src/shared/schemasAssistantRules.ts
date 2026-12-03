@@ -112,9 +112,9 @@ const specOf = (specs: readonly AssistantFieldSpec[], field: string) => specs.fi
 function conditionIssue(condition: AssistantRuleCondition, specs: readonly AssistantFieldSpec[]): string | null {
 	const spec = specOf(specs, condition.field);
 	if (!spec) return `the automation uses unknown field "${condition.field}"`;
-	if (valuesOf(condition).length === 0) return `the automation has no value for ${spec.label}`;
+	if (valuesOf(condition).length === 0) return `${spec.label} needs a value`;
 	if (!operatorsOf(spec).includes(condition.operator))
-		return `${spec.label} takes no "${OPERATOR_LABELS[condition.operator]}" operator`;
+		return `${spec.label} can't use "${OPERATOR_LABELS[condition.operator]}"`;
 	return null;
 }
 
