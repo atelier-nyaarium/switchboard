@@ -24,6 +24,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          # A cold run fails on one missed download.
+          cache: gradle
 
       # The runner image ships the SDK, so this is for the env and the licences. The action's default
       # package list asks for `tools`, which the SDK repository no longer carries.
