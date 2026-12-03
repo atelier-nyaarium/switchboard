@@ -249,6 +249,8 @@ Hold, cool-down and quiet period as one rule that every trigger reads.
 
 ### Gateway and wire (Fable for results, Opus for the rest)
 
+Built already, on Opus: `McpService.call` (one call, with whether it may have run), `mcpArgsIssue` (arguments against a tool's input schema) and `McpService.catalogue` (connections with their tools, for completions). A call that fails once it is being sent counts as one that may have run.
+
 - **A row gives:** `mcp_call` is the first row of `AUTOMATION_ACTIONS` with `gives`. `gives` gains a JSON type beside device, text and number; a runner's answer carries the result; and the commit that ends the step stores it under `as` in the frame's variables, within the result bounds. A step whose call landed and whose result was never stored ends `no_answer` at a restart, as a claimed send does.
 - **The action:** connection, tool and a record of arguments, each a literal or an expression; `confirm` always, its label naming the connection and the tool; `doing` is `mcp.call`. Two parameter kinds join the catalogue for them, and `mcp_call` joins `FUNCTION_STEP_KINDS`. Arguments are checked against the tool's cached input schema at every read; with no cache the save warns.
 - **The runner:** one attempt inside the automation bound. A call that was written is never sent again; one that never left retries by the table. A tool's error ends the step failed, caught by a `try` as any failure.

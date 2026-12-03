@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NO_SILENCES } from "../gateway/computed/sensorSilence.js";
 import { watchNotices } from "../gateway/computed/watchSilence.js";
+import { mcpArgsIssue } from "../gateway/mcp/mcpArgs.js";
 import { createMcpClient } from "../gateway/mcp/mcpClient.js";
 import { createMcpService, mcpUrlFits } from "../gateway/mcp/mcpService.js";
 import { watchesRead } from "../shared/automation-fit.js";
@@ -224,6 +225,48 @@ describe("a watch", () => {
 			{ stored: false, refusal: "changed" },
 		]);
 		expect(saved).toMatchObject({ stored: true, row: { users: ["backlog"] } });
+	});
+});
+
+describe("a call", () => {
+	it("says whether it may have run, so only one that never left is tried again", async () => {
+		const w = world({ call: () => ({ isError: true, content: [] }) });
+		await w.connect();
+		const failed = await w.service.call("ops", "health", {});
+		w.server.state.down = true;
+		const dropped = await w.service.call("ops", "health", {});
+		const unheard = await w.service.call("ops", "health", {});
+
+		expect([failed, dropped, unheard]).toEqual([
+			{ ok: false, failure: { code: "tool_error" }, sent: true },
+			{ ok: false, failure: { code: "unreachable" }, sent: true },
+			{ ok: false, failure: { code: "unreachable" }, sent: true },
+		]);
+		expect(await w.service.call("none", "health", {})).toMatchObject({ sent: false });
+	});
+
+	it.each([
+		[{ job: "a" }, null],
+		[{ job: "a", tries: 2 }, null],
+		[{ job: "a", mode: "now" }, null],
+		[{}, "job"],
+		[{ job: 7 }, "job"],
+		[{ job: "a", tries: 1.5 }, "tries"],
+		[{ job: "a", mode: "never" }, "mode"],
+		[{ job: "a", other: 1 }, "other"],
+	])("with %j is refused at %s", (args, arg) => {
+		const schema = {
+			type: "object",
+			required: ["job"],
+			additionalProperties: false,
+			properties: {
+				job: { type: "string" },
+				tries: { type: ["integer", "null"] },
+				mode: { enum: ["now", "later"] },
+			},
+		};
+
+		expect(mcpArgsIssue(schema, args)?.arg ?? null).toBe(arg);
 	});
 });
 

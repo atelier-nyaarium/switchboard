@@ -242,12 +242,19 @@ export function createMcpClient(deps: McpClientDeps) {
 		listTools: (target: McpTarget): Promise<McpTool[]> => bounded((signal) => listAll(target, signal)),
 
 		/** Sent once; a server never spoken to is listed first. */
-		callTool: (target: McpTarget, name: string, args: Record<string, unknown>): Promise<unknown> =>
+		callTool: (
+			target: McpTarget,
+			name: string,
+			args: Record<string, unknown>,
+			/** Just before the call leaves. */
+			sending?: () => void,
+		): Promise<unknown> =>
 			bounded(async (signal) => {
 				const call = async () => {
 					if (!eras.has(target.id)) await listAll(target, signal);
 					const era = eras.get(target.id) ?? { kind: "modern" };
 					const params = { name, arguments: args };
+					sending?.();
 					return { era, answer: await send(target, era, "tools/call", params, signal, CALL_MAX_BYTES) };
 				};
 				let { era, answer } = await call();

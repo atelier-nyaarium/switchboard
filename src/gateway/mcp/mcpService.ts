@@ -91,6 +91,8 @@ interface Polled {
 	failingSince?: number;
 }
 
+export type McpCalled = { ok: true; value: unknown } | { ok: false; failure: McpFailure; sent: boolean };
+
 /** How a watch stands, for a told silence. */
 export interface WatchHealth {
 	id: string;
@@ -372,7 +374,31 @@ export function createMcpService(deps: McpServiceDeps) {
 		},
 	};
 
+	/** One call; `sent` says whether it may have run. */
+	async function call(id: string, name: string, args: Record<string, unknown>): Promise<McpCalled> {
+		let sent = false;
+		try {
+			const connection = connectionOf(id);
+			if (!connection) throw new McpError("not_found");
+			const target = await targetOf(connection);
+			const value = await deps.client.callTool(target, name, args, () => {
+				sent = true;
+			});
+			return { ok: true, value };
+		} catch (error) {
+			return { ok: false, failure: failureOf(error), sent };
+		}
+	}
+
 	return {
+		call,
+		/** Connections with the tools last read, for completions. */
+		catalogue: () =>
+			connections().map((record) => ({
+				id: record.id,
+				name: record.body.name,
+				tools: toolsOf(record)?.tools ?? null,
+			})),
 		console: ((op) => Promise.resolve((handlers[op.kind] as (op: McpConsoleOp) => never)(op))) as McpConsole,
 		/** On the persist tick. */
 		tick,
