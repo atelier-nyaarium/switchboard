@@ -17,6 +17,8 @@ export const FieldRefSchema = z.discriminatedUnion("source", [
 	z.strictObject({ source: z.literal("device"), device: z.string().min(1).max(64), key: z.string().min(1).max(64) }),
 	z.strictObject({ source: z.literal("computed"), id: z.string().min(1).max(64) }),
 	z.strictObject({ source: z.literal("input"), key: z.string().min(1).max(64) }),
+	/** Derived only. */
+	z.strictObject({ source: z.literal("expression"), id: z.string().min(1).max(64) }),
 ]);
 export type FieldRef = z.infer<typeof FieldRefSchema>;
 
@@ -25,7 +27,9 @@ export const refKey = (ref: FieldRef): string =>
 		? `device:${ref.device}/${ref.key}`
 		: ref.source === "computed"
 			? `computed:${ref.id}`
-			: `input:${ref.key}`;
+			: ref.source === "expression"
+				? `expression:${ref.id}`
+				: `input:${ref.key}`;
 
 export const ExpressionNodeSchema = z.discriminatedUnion("kind", [
 	z.strictObject({ kind: z.literal("field"), ref: FieldRefSchema }),

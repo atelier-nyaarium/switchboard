@@ -99,6 +99,7 @@ describe("the action catalogue", () => {
 		expect(listed.serves.actions).toEqual(JSON.parse(JSON.stringify(AUTOMATION_SERVES.actions)));
 		expect(listed.serves.triggers).toEqual([...AUTOMATION_SERVES.triggers]);
 		expect(listed.serves.conditions).toEqual(AUTOMATION_SERVES.conditions);
+		expect(listed.serves.gate).toEqual(AUTOMATION_SERVES.gate);
 		expect(listed.serves.functions?.statements).toEqual(AUTOMATION_SERVES.functions.statements);
 	});
 

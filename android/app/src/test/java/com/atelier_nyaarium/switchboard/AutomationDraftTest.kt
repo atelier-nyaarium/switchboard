@@ -22,6 +22,19 @@ import com.atelier_nyaarium.switchboard.assistant.DeviceOffer
 import com.atelier_nyaarium.switchboard.assistant.TextPreview
 import com.atelier_nyaarium.switchboard.assistant.TriggerChoice
 import com.atelier_nyaarium.switchboard.assistant.TriggerDraft
+import com.atelier_nyaarium.switchboard.assistant.BandDraft
+import com.atelier_nyaarium.switchboard.assistant.ExpressionSaid
+import com.atelier_nyaarium.switchboard.assistant.ExpressionType
+import com.atelier_nyaarium.switchboard.assistant.GateDraft
+import com.atelier_nyaarium.switchboard.assistant.expressionAsk
+import com.atelier_nyaarium.switchboard.assistant.Given
+import com.atelier_nyaarium.switchboard.assistant.givenOf
+import com.atelier_nyaarium.switchboard.proto.Protocol.Wire.GivenType
+import com.atelier_nyaarium.switchboard.assistant.expressionSaidOf
+import com.atelier_nyaarium.switchboard.assistant.previewAsk
+import com.atelier_nyaarium.switchboard.proto.AutomationExpressionIssue
+import com.atelier_nyaarium.switchboard.proto.AutomationExpressionPreview
+import com.atelier_nyaarium.switchboard.proto.ExpressionBand
 import com.atelier_nyaarium.switchboard.assistant.conditionDraftsOf
 import com.atelier_nyaarium.switchboard.assistant.actionDraftOf
 import com.atelier_nyaarium.switchboard.assistant.actionFields
@@ -466,12 +479,12 @@ class AutomationDraftTest {
 class AutomationPartsTest {
 	@Test
 	fun aCrossingIsTypedInTheOwnersUnitAndSavedInTheStoredOne() {
-		val typed = TriggerDraft.Crossing(SENSOR, "temperature", "below", "35.6", "0.9", "10", "C")
-		val humid = TriggerDraft.Crossing(SENSOR, "humidity", "above", "70", "2", "0", "%")
+		val typed = TriggerDraft.Crossing(SENSOR, "temperature", BandDraft("below", "35.6", "0.9"), GateDraft(coolDownMin = "10"), "C")
+		val humid = TriggerDraft.Crossing(SENSOR, "humidity", BandDraft("above", "70", "2"), GateDraft(coolDownMin = "0"), "%")
 
 		assertEquals(crossing, triggerOf(typed, FULL, "F"))
 		assertEquals(typed, triggerDraftOf(crossing, FULL, "F"))
-		assertEquals(typed.copy(threshold = "2.0", deadZone = "0.5"), triggerDraftOf(crossing, FULL, null))
+		assertEquals(typed.copy(band = BandDraft("below", "2.0", "0.5")), triggerDraftOf(crossing, FULL, null))
 		assertEquals(AutomationTrigger.Crossing(SENSOR, "humidity", "above", 70.0, 2.0, 0L), triggerOf(humid, FULL, "F"))
 		assertEquals(listOf("0", "1.5", "1.67", "0.02", "1440"), listOf(0L, 90L, 100L, 1L, 86_400L).map(::coolDownTyped))
 		assertEquals((0L..3_700L).toList(), (0L..3_700L).map { coolDownSecOf(coolDownTyped(it)) })
@@ -483,34 +496,101 @@ class AutomationPartsTest {
 		).map(String::trim))
 		val picked = humid.picked(FULL.number(SENSOR, "temperature")!!, FULL, "F")
 		assertEquals("°F", numberSuffix(picked.unit, "F").trim())
-		assertEquals("70" to "2", picked.threshold to picked.deadZone)
+		assertEquals("70" to "2", picked.band.threshold to picked.band.deadZone)
 	}
 
 	@Test
 	fun aCrossingHoldsAndWaitsQuietlyAndItsQuietPeriodStaysUnderItsCoolDown() {
-		val held = TriggerDraft.Crossing(SENSOR, "temperature", "below", "35.6", "0.9", "60", "C", "15", "10")
+		val gate = GateDraft(holdMin = "15", coolDownMin = "60", quietMin = "10")
+		val held = TriggerDraft.Crossing(SENSOR, "temperature", BandDraft("below", "35.6", "0.9"), gate, "C")
 		val wire = AutomationTrigger.Crossing(SENSOR, "temperature", "below", 2.0, 0.5, coolDownSec = 3_600L, holdSec = 900L, quietSec = 600L)
-		val blank = TriggerDraft.Crossing(SENSOR, "temperature", "below", "35.6", "0.9", "60", "C")
+		val blank = held.copy(gate = GateDraft(coolDownMin = "60"))
 
 		assertEquals(wire, triggerOf(held, FULL, "F"))
-		assertEquals(TriggerDraft.Crossing(SENSOR, "temperature", "below", "2.0", "0.5", "60", "C", "15", "10"), triggerDraftOf(wire, FULL, null))
+		assertEquals(TriggerDraft.Crossing(SENSOR, "temperature", BandDraft("below", "2.0", "0.5"), gate, "C"), triggerDraftOf(wire, FULL, null))
 		assertEquals(wire, triggerOf(triggerDraftOf(wire, FULL, "F")!!, FULL, "F"))
 		assertEquals(AutomationTrigger.Crossing(SENSOR, "temperature", "below", 2.0, 0.5, coolDownSec = 3_600L), triggerOf(blank, FULL, "F"))
-		assertEquals("Can't be higher than cool-down", triggerIssue(held.copy(quietMin = "61"), FULL))
-		assertEquals(null, triggerIssue(held.copy(quietMin = "60"), FULL))
-		assertEquals("The hold is 0 to 1440 minutes", triggerIssue(held.copy(holdMin = "1441"), FULL))
-		assertEquals(null, triggerIssue(held.copy(holdMin = "1440"), FULL))
+		assertEquals("Can't be higher than cool-down", triggerIssue(held.copy(gate = gate.copy(quietMin = "61")), FULL))
+		assertEquals(null, triggerIssue(held.copy(gate = gate.copy(quietMin = "60")), FULL))
+		assertEquals("The hold is 0 to 1440 minutes", triggerIssue(held.copy(gate = gate.copy(holdMin = "1441")), FULL))
+		assertEquals(null, triggerIssue(held.copy(gate = gate.copy(holdMin = "1440")), FULL))
+		// Required on a crossing.
+		assertEquals(null, triggerOf(held.copy(gate = gate.copy(coolDownMin = "")), FULL, "F"))
+		assertEquals(0L, (triggerOf(held.copy(gate = gate.copy(coolDownMin = "0", quietMin = "0")), FULL, "F") as AutomationTrigger.Crossing).coolDownSec)
 	}
 
 	@Test
 	fun anEventWithAQuietPeriodEqualToOneCoolDownSaves() {
-		val even = TriggerDraft.Event("github", emptyList(), "30", "30")
+		val even = TriggerDraft.Event("github", emptyList(), GateDraft(coolDownMin = "30", quietMin = "30"))
 
 		assertEquals(null, triggerIssue(even, FULL))
 		assertEquals(AutomationTrigger.Event("github", emptyList(), 1_800L, 1_800L), triggerOf(even, FULL, "F"))
 		assertEquals(even, triggerDraftOf(AutomationTrigger.Event("github", emptyList(), 1_800L, 1_800L), FULL, "F"))
-		assertEquals("Can't be higher than cool-down", triggerIssue(even.copy(quietMin = "31"), FULL))
+		assertEquals("Can't be higher than cool-down", triggerIssue(even.copy(gate = even.gate.copy(quietMin = "31")), FULL))
 		assertEquals(AutomationTrigger.Event("github", emptyList(), null, null), triggerOf(TriggerDraft.Event("github", emptyList()), FULL, "F"))
+		assertEquals(AutomationTrigger.Event("github", emptyList(), null, null), triggerOf(even.copy(gate = GateDraft(coolDownMin = "")), FULL, "F"))
+	}
+
+	@Test
+	fun anExpressionTriggerWritesItsTypeBandAndGateAndReadsBack() {
+		val fresh = freshTrigger(TriggerChoice.EXPRESSION, FULL, null, ZONE) as TriggerDraft.Expression
+		val boolean = fresh.copy(source = "sensors.read(\"Door\").open")
+		val number = boolean.copy(type = ExpressionType.NUMBER)
+		val gate = GateDraft(holdMin = "15", coolDownMin = "60", quietMin = "10")
+		val filled = number.copy(band = number.band.copy(threshold = "500", deadZone = "50"), gate = gate)
+		val wire = AutomationTrigger.Expression(boolean.source, "number", ExpressionBand("above", 500.0, 50.0), 3_600L, 900L, 600L)
+
+		assertEquals("Type an expression" to null, triggerIssue(fresh, FULL) to triggerHint(fresh, FULL))
+		assertEquals(AutomationTrigger.Expression(boolean.source, "boolean", null, 0L), triggerOf(boolean, FULL, "F"))
+		assertEquals(null, triggerOf(number, FULL, "F"))
+		assertEquals(true to null, (triggerIssue(number, FULL) != null) to triggerHint(number, FULL))
+		assertEquals(wire, triggerOf(filled, FULL, "F"))
+		assertEquals(filled, triggerDraftOf(wire, FULL, "F"))
+		assertEquals("Can't be higher than cool-down", triggerIssue(filled.copy(gate = gate.copy(quietMin = "61")), FULL))
+		assertEquals(null, triggerOf(filled.copy(gate = gate.copy(coolDownMin = "")), FULL, "F"))
+		val opened = automationDraftOf(row("a", event(reason("mention"))), HERE)!!.copy(trigger = boolean)
+		assertEquals(false, opened.copy(trigger = boolean.copy(band = filled.band)).changedFrom(opened))
+		assertEquals(null, triggerDraftOf(wire.copy(type = "text"), FULL, "F"))
+		// What a function may read.
+		val given = { trigger: TriggerDraft -> givenOf(eventDraft().copy(trigger = trigger), fields).names }
+		assertEquals(listOf(Given("value", GivenType.NUMBER), Given("threshold", GivenType.NUMBER)), given(filled))
+		assertEquals(listOf(Given("value", GivenType.TEXT)), given(boolean))
+	}
+
+	@Test
+	fun anExpressionPreviewAsksWhileIncompleteAndLandsOnlyForTheSourceAndTypeItAsked() {
+		val number = TriggerDraft.Expression("queues.max(\"backlog\")", ExpressionType.NUMBER)
+		val filled = number.copy(band = number.band.copy(threshold = "500"))
+		val answer = { preview: AutomationExpressionPreview -> ConsoleAutomationPreviewResult(0L, 0L, emptyList(), expression = preview) }
+		val read = { asked: TriggerDraft.Expression, preview: AutomationExpressionPreview ->
+			PreviewRead(answer(preview), asked = previewAsk(expressionAsk(asked, FULL), null, null))
+		}
+		val twelve = AutomationExpressionPreview(shown = "12", type = "Number")
+		val text = AutomationExpressionPreview(shown = "\"ok\"", type = "Text", mismatch = true)
+
+		assertEquals(null, expressionAsk(number.copy(source = " "), FULL))
+		assertEquals(AutomationTrigger.Expression(number.source, "number", ExpressionBand("above", 0.0, 0.0), 0L), expressionAsk(number, FULL))
+		assertEquals(triggerOf(filled, FULL, null), expressionAsk(filled, FULL))
+		// Gate faults keep the band.
+		val badGate = filled.copy(gate = GateDraft(coolDownMin = "x"))
+		assertEquals(ExpressionBand("above", 500.0, 0.0), expressionAsk(badGate, FULL)?.band)
+		val long = filled.copy(source = "x".repeat(Protocol.Wire.TRIGGER_SOURCE_MAX + 1))
+		assertEquals(null, expressionAsk(long, FULL))
+		assertEquals(true to true, (triggerIssue(long, FULL) != null) to (triggerOf(long, FULL, null) == null))
+		assertEquals(null, expressionAsk(filled, FULL.copy(triggers = FULL.triggers.filter { it.kind != "expression" })))
+		assertEquals(ExpressionSaid.Value("=> 12 : Number", null), expressionSaidOf(filled, read(number, twelve)))
+		assertEquals(
+			ExpressionSaid.Value("=> \"ok\" : Text", "Type mismatch: expected Number, got Text"),
+			expressionSaidOf(number, read(number, text)),
+		)
+		assertEquals(
+			ExpressionSaid.Issue("Unknown name", 0, 6),
+			expressionSaidOf(number, read(number, AutomationExpressionPreview(issue = AutomationExpressionIssue(0L, 6L, "unknown name")))),
+		)
+		assertEquals(null, expressionSaidOf(number.copy(source = "queues"), read(number, twelve)))
+		assertEquals(null, expressionSaidOf(number.copy(type = ExpressionType.BOOLEAN), read(number, twelve)))
+		assertEquals(null, expressionSaidOf(number, PreviewRead(answer(twelve))))
+		assertEquals(null, expressionSaidOf(number, read(number, twelve).copy(failed = true)))
 	}
 
 	@Test
@@ -535,9 +615,9 @@ class AutomationPartsTest {
 		assertEquals(fine, triggerOf(fineOpened.picked(temperature, FULL, "F"), FULL, "F"))
 		// Detour loses raw text
 		val detour = opened.picked(FULL.number(SENSOR, "humidity")!!, FULL, "F").picked(temperature, FULL, "F")
-		assertEquals("", detour.threshold)
+		assertEquals("", detour.band.threshold)
 		assertEquals(null, triggerOf(detour, FULL, "F"))
-		assertEquals(2.0, (triggerOf(detour.copy(threshold = "35.6"), FULL, "F") as AutomationTrigger.Crossing).threshold, 0.01)
+		assertEquals(2.0, (triggerOf(detour.copy(band = detour.band.copy(threshold = "35.6")), FULL, "F") as AutomationTrigger.Crossing).threshold, 0.01)
 		assertEquals(
 			listOf("°F", "°C", ""),
 			listOf(
@@ -553,28 +633,30 @@ class AutomationPartsTest {
 		val watched = event().copy(trigger = crossing)
 		val draft = automationDraftOf(row("a", watched, revision = 2L), FULL_HERE, "F")!!
 		val colder = crossing.copy(threshold = 1.0)
-		val fresh = newAutomationDraft(FULL_HERE, ZONE, sensor = SENSOR, display = "F")!!.onCrossing { it.copy(threshold = "35.6") }
+		val fresh = newAutomationDraft(FULL_HERE, ZONE, sensor = SENSOR, display = "F")!!.withBand { it.copy(threshold = "35.6") }
 		val newer = row("a", watched.copy(trigger = colder), revision = 5L)
 		val rebased = (outcomeOf(AutomationSaved.Refused("moved", newer), draft, deleting = true, FULL_HERE) as AutomationOutcome.Offer).draft
 
 		assertEquals(crossing, draft.toAutomation(FULL)?.trigger)
-		assertEquals(colder, draft.onCrossing { it.copy(threshold = "33.8") }.toAutomation(FULL)?.trigger)
+		assertEquals(colder, draft.withBand { it.copy(threshold = "33.8") }.toAutomation(FULL)?.trigger)
 		assertEquals(draft.trigger, automationDraftOf(row("a", draft.toAutomation(FULL)!!), FULL_HERE, "F")?.trigger)
 		assertEquals(2.0, (fresh.toAutomation(FULL)?.trigger as AutomationTrigger.Crossing).threshold, 0.0)
-		assertEquals("33.8" to colder, (rebased.trigger as TriggerDraft.Crossing).threshold to rebased.toAutomation(FULL)?.trigger)
+		assertEquals("33.8" to colder, (rebased.trigger as TriggerDraft.Crossing).band.threshold to rebased.toAutomation(FULL)?.trigger)
 	}
 
 	@Test
 	fun aTriggerThatCannotBeSavedSaysWhyOnceItsFieldIsTyped() {
-		val blank = TriggerDraft.Crossing(SENSOR, "temperature", "below", "", "0.5", "10", "C")
+		val band = BandDraft("below", "", "0.5")
+		val blank = TriggerDraft.Crossing(SENSOR, "temperature", band, GateDraft(coolDownMin = "10"), "C")
+		val slow = GateDraft(coolDownMin = "2000")
 		val says = { trigger: TriggerDraft -> listOf(triggerIssue(trigger, FULL) != null, triggerHint(trigger, FULL) != null) }
 
 		assertEquals(listOf(true, false), says(blank))
-		assertEquals(listOf(true, true), says(blank.copy(coolDownMin = "2000")))
-		assertEquals(listOf(true, true), says(blank.copy(threshold = "warm")))
-		assertEquals(listOf(true, true), says(blank.copy(threshold = "2", deadZone = "-1")))
-		assertEquals(listOf(true, true), says(blank.copy(threshold = "2", coolDownMin = "2000")))
-		assertEquals(listOf(true, true), says(blank.copy(device = "gone", threshold = "2")))
+		assertEquals(listOf(true, true), says(blank.copy(gate = slow)))
+		assertEquals(listOf(true, true), says(blank.copy(band = band.copy(threshold = "warm"))))
+		assertEquals(listOf(true, true), says(blank.copy(band = band.copy(threshold = "2", deadZone = "-1"))))
+		assertEquals(listOf(true, true), says(blank.copy(band = band.copy(threshold = "2"), gate = slow)))
+		assertEquals(listOf(true, true), says(blank.copy(device = "gone", band = band.copy(threshold = "2"))))
 		assertEquals(listOf(true, true), says(TriggerDraft.Time("18:00", emptySet(), ZONE)))
 		assertEquals(listOf(true, false), says(TriggerDraft.Interval("", IntervalUnit.HOURS)))
 		assertEquals(listOf(true, true), says(TriggerDraft.Interval("8", IntervalUnit.DAYS)))
@@ -622,9 +704,11 @@ class AutomationPartsTest {
 		val kinds = { offer: AutomationOffer -> addableActions(offer, emptyList()).map { it.kind } }
 
 		assertEquals(TriggerChoice.entries, offered(FULL, true))
-		assertEquals(listOf(TriggerChoice.CROSSING, TriggerChoice.SCHEDULE), offered(FULL, false))
-		assertEquals(listOf(TriggerChoice.CROSSING, TriggerChoice.SCHEDULE), offered(away, true))
-		assertEquals(listOf(TriggerChoice.EVENT, TriggerChoice.SCHEDULE), offered(FULL.copy(numbers = emptyList()), true))
+		assertEquals(listOf(TriggerChoice.CROSSING, TriggerChoice.EXPRESSION, TriggerChoice.SCHEDULE), offered(FULL, false))
+		assertEquals(listOf(TriggerChoice.CROSSING, TriggerChoice.EXPRESSION, TriggerChoice.SCHEDULE), offered(away, true))
+		assertEquals(listOf(TriggerChoice.EVENT, TriggerChoice.EXPRESSION, TriggerChoice.SCHEDULE), offered(FULL.copy(numbers = emptyList()), true))
+		val older = FULL.copy(triggers = FULL.triggers.filter { it.kind != "expression" })
+		assertEquals(listOf(TriggerChoice.EVENT, TriggerChoice.CROSSING, TriggerChoice.SCHEDULE), offered(older, true))
 		assertEquals(listOf(TriggerChoice.EVENT), offered(TELL_ONLY, true))
 		assertEquals(listOf("tell_assistant", "device_set", "ifttt_trigger"), kinds(FULL))
 		assertEquals(listOf("device_set"), kinds(away))

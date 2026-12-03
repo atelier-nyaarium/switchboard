@@ -316,9 +316,12 @@ export function consoleEntities(readers: ConsoleReaders): ConsoleEntity[] {
 					params: [sensorParam, readingParam],
 					returns: "Number",
 					call: ([device, key]) => {
-						const reading = sensorView(device as string).readings.find((entry) => entry.key === key);
+						const view = sensorView(device as string);
+						const reading = view.readings.find((entry) => entry.key === key);
 						if (!reading) throw new ConsoleError("not_found", `no reading ${key}`);
 						if (reading.value === null) throw new ConsoleError("not_found", `${key} has no value yet`);
+						// Silent sensor has no value.
+						if (view.stale !== null) throw new ConsoleError("not_found", `${key} is stale: ${view.stale}`);
 						return reading.value;
 					},
 				},

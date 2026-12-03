@@ -76,6 +76,19 @@
 				]
 			},
 			{
+				"kind": "expression",
+				"names": [
+					{
+						"name": "value",
+						"description": "The expression's value"
+					},
+					{
+						"name": "threshold",
+						"description": "A number's threshold"
+					}
+				]
+			},
+			{
 				"kind": "time",
 				"names": [
 					{
@@ -254,6 +267,10 @@
 		"conditions": {
 			"operators": ["is", "is_not", "contains", "contains_not"],
 			"values": 256
+		},
+		"gate": {
+			"hold": true,
+			"quiet": true
 		}
 	}
 }

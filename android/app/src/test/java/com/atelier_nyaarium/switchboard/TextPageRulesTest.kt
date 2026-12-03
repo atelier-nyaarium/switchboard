@@ -7,6 +7,11 @@ import com.atelier_nyaarium.switchboard.assistant.TextPreview
 import com.atelier_nyaarium.switchboard.assistant.TextRef
 import com.atelier_nyaarium.switchboard.assistant.StepDraft
 import com.atelier_nyaarium.switchboard.assistant.TriggerDraft
+import com.atelier_nyaarium.switchboard.assistant.BandDraft
+import com.atelier_nyaarium.switchboard.assistant.ExpressionType
+import com.atelier_nyaarium.switchboard.assistant.GateDraft
+import com.atelier_nyaarium.switchboard.assistant.sourceDescription
+import com.atelier_nyaarium.switchboard.assistant.triggerNames
 import com.atelier_nyaarium.switchboard.assistant.nameShapes
 import com.atelier_nyaarium.switchboard.assistant.namesHere
 import com.atelier_nyaarium.switchboard.assistant.offerOf
@@ -51,9 +56,11 @@ class TextPageRulesTest {
 		),
 	)
 
+	private val crossing = TriggerDraft.Crossing(SANDBOX_SENSOR, "temperature", BandDraft("below", "2", "0.5"), GateDraft(), "C")
+
 	private val names = namesHere(
 		offerOf(SANDBOX_SERVES, away = false),
-		"event",
+		TriggerDraft.Event("github", emptyList()),
 		listOf(AutomationPreviewName("event", "Fix the build"), AutomationPreviewName("source", "GitHub")),
 	)
 
@@ -79,20 +86,34 @@ class TextPageRulesTest {
 	@Test
 	fun aTextMayUseTheServedRowsNamesBeforeItsTriggerIsCompleteAndTheirValuesOnceAnswered() {
 		val offer = offerOf(SANDBOX_SERVES, away = false)
-		val crossing = listOf("reading", "device", "measure", "threshold")
-		val untyped = namesHere(offer, "crossing", null)
-		val answered = namesHere(offer, "crossing", listOf(AutomationPreviewName("reading", "1.8 °C"), AutomationPreviewName("wind", "calm")))
+		val listed = listOf("reading", "device", "measure", "threshold")
+		val untyped = namesHere(offer, crossing, null)
+		val answered = namesHere(offer, crossing, listOf(AutomationPreviewName("reading", "1.8 °C"), AutomationPreviewName("wind", "calm")))
 
-		assertEquals(crossing, untyped.map { it.name })
+		assertEquals(listed, untyped.map { it.name })
 		assertEquals(listOf(true, true, true, true), untyped.map { it.description.isNotEmpty() && it.shown == null })
 		// Absent shown: description alone.
 		assertEquals(listOf("The reading now"), untyped.take(1).map { it.says })
-		assertEquals(listOf("The reading now"), namesHere(offer, "crossing", listOf(AutomationPreviewName("reading"))).take(1).map { it.says })
-		assertEquals(crossing, answered.map { it.name })
+		assertEquals(listOf("The reading now"), namesHere(offer, crossing, listOf(AutomationPreviewName("reading"))).take(1).map { it.says })
+		assertEquals(listed, answered.map { it.name })
 		assertEquals(listOf("1.8 °C", null, null, null), answered.map { it.shown })
 		assertEquals("The reading now · 1.8 °C", answered.first { it.name == "reading" }.says)
-		assertEquals(listOf("time"), namesHere(offer, "time", null).map { it.name })
-		assertEquals(emptyList<Any>(), namesHere(offer.copy(triggers = emptyList()), "crossing", null))
+		assertEquals(listOf("time"), namesHere(offer, TriggerDraft.Time("18:00", setOf(1), "UTC"), null).map { it.name })
+		assertEquals(emptyList<Any>(), namesHere(offer.copy(triggers = emptyList()), crossing, null))
+	}
+
+	@Test
+	fun aBooleanExpressionHasNoThresholdAndATriggerSourceCannotReadAutomations() {
+		val offer = offerOf(SANDBOX_SERVES, away = false)
+		val number = TriggerDraft.Expression("queues.max(\"backlog\")", ExpressionType.NUMBER)
+		val boolean = number.copy(type = ExpressionType.BOOLEAN)
+		val vocabulary = console.copy(entities = console.entities + console.entities.single().copy(name = "automations"))
+
+		assertEquals(listOf("value", "threshold"), namesHere(offer, number, null).map { it.name })
+		assertEquals(listOf("value"), namesHere(offer, boolean, null).map { it.name })
+		assertEquals(listOf("value"), triggerNames(offer, boolean).map { it.name })
+		assertEquals(listOf("sensors"), sourceDescription(vocabulary)?.entities?.map { it.name })
+		assertNull(sourceDescription(null))
 	}
 
 	@Test
@@ -100,7 +121,7 @@ class TextPageRulesTest {
 		val offer = offerOf(SANDBOX_SERVES, away = false)
 		val names = namesHere(
 			offer,
-			"crossing",
+			crossing,
 			null,
 			listOf(FunctionParam("lamp", "device"), FunctionParam("message", "text"), FunctionParam("target", "number")),
 			mapOf("lamp" to SANDBOX_DEVICE, "message" to "Good night", "target" to "26"),

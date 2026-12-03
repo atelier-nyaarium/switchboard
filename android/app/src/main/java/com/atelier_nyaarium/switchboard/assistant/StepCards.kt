@@ -431,7 +431,7 @@ private fun CaseValueEntry(enabled: Boolean, onDone: () -> Unit, onAdd: (String)
 private const val EXPRESSION_LINES_MAX = 8
 
 @Composable
-private fun ConditionField(value: String, label: String, enabled: Boolean, refused: Boolean, onOpen: () -> Unit) {
+internal fun ConditionField(value: String, label: String, enabled: Boolean, refused: Boolean, onOpen: () -> Unit) {
 	Box {
 		OutlinedTextField(
 			value = value,

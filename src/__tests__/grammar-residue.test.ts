@@ -122,6 +122,8 @@ describe("one lexer and one parser read the language", () => {
 		[`${PHONE}/assistant/TextPageRules.kt`]: ["lexConsoleText"],
 		// Placeholder presence.
 		[`${PHONE}/assistant/AutomationParts.kt`]: ["lexConsoleText"],
+		// A source's quoted strings.
+		[`${PHONE}/assistant/AutomationUses.kt`]: ["lexConsole"],
 		// A value that is one name.
 		[`${PHONE}/assistant/RunsDraft.kt`]: ["lexConsole"],
 		// A choice subject's field.

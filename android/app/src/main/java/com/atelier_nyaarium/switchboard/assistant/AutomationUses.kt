@@ -2,6 +2,8 @@ package com.atelier_nyaarium.switchboard.assistant
 
 import com.atelier_nyaarium.switchboard.GatewayList
 import com.atelier_nyaarium.switchboard.ListEmpty
+import com.atelier_nyaarium.switchboard.liveconsole.ConsoleTokenKind
+import com.atelier_nyaarium.switchboard.liveconsole.lexConsole
 import com.atelier_nyaarium.switchboard.oneGatewayLine
 import com.atelier_nyaarium.switchboard.proto.AutomationRow
 import com.atelier_nyaarium.switchboard.proto.AutomationTrigger
@@ -10,9 +12,21 @@ import com.atelier_nyaarium.switchboard.proto.AutomationTrigger
 internal fun triggeredBy(sourceId: String, rows: List<AutomationRow>): List<AutomationRow> =
 	rows.filter { (it.automation.trigger as? AutomationTrigger.Event)?.source == sourceId }
 
-/** Sensor crossing rows. */
-internal fun usedBy(deviceId: String, rows: List<AutomationRow>): List<AutomationRow> =
-	rows.filter { (it.automation.trigger as? AutomationTrigger.Crossing)?.device == deviceId }
+/** Rows whose trigger reads this sensor. */
+internal fun usedBy(deviceId: String, name: String, rows: List<AutomationRow>): List<AutomationRow> =
+	rows.filter { readsSensor(it.automation.trigger, deviceId, name) }
+
+/** By its id, or quoted id or name. */
+internal fun readsSensor(trigger: AutomationTrigger, deviceId: String, name: String): Boolean = when (trigger) {
+	is AutomationTrigger.Crossing -> trigger.device == deviceId
+	is AutomationTrigger.Expression -> quotedIn(trigger.source).let { quoted -> deviceId.lowercase() in quoted || (name.isNotBlank() && name.lowercase() in quoted) }
+	is AutomationTrigger.Event, is AutomationTrigger.Value, is AutomationTrigger.Time, is AutomationTrigger.Interval,
+	is AutomationTrigger.Unknown -> false
+}
+
+/** Whole constant strings. */
+private fun quotedIn(source: String): Set<String> =
+	lexConsole(source).filter { it.kind == ConsoleTokenKind.STRING }.mapNotNull { it.value?.lowercase() }.toSet()
 
 /** Rows, or why there are none. */
 internal sealed interface UsedBy {

@@ -23,6 +23,9 @@ internal sealed interface FlowKey {
 
 	data class Sensor(val device: String) : FlowKey
 
+	/** One node per source. */
+	data class Expression(val source: String) : FlowKey
+
 	data class Field(val field: String) : FlowKey
 
 	data object Schedule : FlowKey
@@ -48,7 +51,7 @@ internal sealed interface FlowKey {
 }
 
 internal fun roleOf(key: FlowKey): FlowRole = when (key) {
-	is FlowKey.Source, is FlowKey.Sensor, is FlowKey.Field, FlowKey.Schedule, is FlowKey.Trigger -> FlowRole.START
+	is FlowKey.Source, is FlowKey.Sensor, is FlowKey.Expression, is FlowKey.Field, FlowKey.Schedule, is FlowKey.Trigger -> FlowRole.START
 	is FlowKey.Automation -> FlowRole.AUTOMATION
 	is FlowKey.Function -> FlowRole.FUNCTION
 	is FlowKey.Plug, is FlowKey.Named, FlowKey.Assistant, FlowKey.Ifttt, is FlowKey.Other -> FlowRole.ACTED
@@ -184,6 +187,7 @@ private class Builder(val input: FlowInput) {
 		is AutomationTrigger.Event ->
 			FlowKey.Source(trigger.source) to (input.sources.firstOrNull { it.id == trigger.source }?.label ?: trigger.source)
 		is AutomationTrigger.Crossing -> FlowKey.Sensor(trigger.device) to sensorLabel(trigger.device)
+		is AutomationTrigger.Expression -> FlowKey.Expression(trigger.source) to trigger.source
 		is AutomationTrigger.Value -> FlowKey.Field(trigger.field) to trigger.field
 		is AutomationTrigger.Time, is AutomationTrigger.Interval -> FlowKey.Schedule to SCHEDULE_LABEL
 		is AutomationTrigger.Unknown -> FlowKey.Trigger(trigger.kind) to trigger.kind
@@ -520,7 +524,7 @@ internal fun flowFacts(graph: FlowGraph, runs: Map<String, AutomationLastRun>, p
 					?.let { if (off(entries.keys)) it.copy(happened = FlowHappened.NOT) else it } ?: NONE
 			}
 			is FlowKey.Source -> sourceFacts(graph.sources[key.id])
-			is FlowKey.Sensor, is FlowKey.Field, FlowKey.Schedule, is FlowKey.Trigger -> {
+			is FlowKey.Sensor, is FlowKey.Expression, is FlowKey.Field, FlowKey.Schedule, is FlowKey.Trigger -> {
 				val started = graph.lines.filter { it.from == key }.map { (it.to as FlowKey.Automation).id }
 				if (started.any { runs[it] != null || graph.ranAt[it] != null }) told else NONE
 			}

@@ -24,9 +24,9 @@ import { chainedTimer } from "../../shared/chained-timer.js";
 import type { ConsoleOp } from "../../shared/console-protocol.js";
 import { type DurableStore, type RestoreRepairs, restoreHeld, writeChecked } from "../../shared/durable-store.js";
 import { errorName } from "../../shared/error-name.js";
+import type { Value } from "../../shared/expressions.js";
 import {
 	AUTOMATION_ACTIONS,
-	AUTOMATION_MESSAGE_MAX,
 	AUTOMATIONS_MAX,
 	type Automation,
 	type AutomationAction,
@@ -116,7 +116,7 @@ import {
 } from "./automationJudge.js";
 import { type HeldLastRun, type RunStamp, settledRuns } from "./automationLastRun.js";
 import { COOLING, type Log, type LogRow, logged, loggedFor, lostRow, QUIET, triggerRow } from "./automationLog.js";
-import { clip, type Dropped, memberOf, outboxOf, ownerOf, told } from "./automationOutbox.js";
+import { clip, type Dropped, memberOf, outboxOf, ownerOf, told, toldMessage } from "./automationOutbox.js";
 import { createPass, droppedRows, FRAME_UNREAD, NEWER_SET, STEP_ERRORS } from "./automationPass.js";
 import {
 	type Attempt,
@@ -159,7 +159,7 @@ import {
 } from "./automationValidity.js";
 import { createAutomationWords, fieldsOf, type WatchedReading } from "./automationWords.js";
 import type { ComputedFields, DerivedField } from "./computedFields.js";
-import { crossingField, crossingFieldId } from "./crossingBand.js";
+import { watchedOf } from "./crossingBand.js";
 import { type HeardSensor, silenceNotices } from "./sensorSilence.js";
 
 export { FIRES_MAX, WAITING_EVENTS_MAX } from "./automationFires.js";
@@ -311,6 +311,12 @@ export interface AutomationsDeps {
 	eventSentence?: (trigger: EventTrigger) => string;
 	/** Null when no number is read there. */
 	reading?: (device: string, measure: string) => WatchedReading | null;
+	/** A trigger expression's value. */
+	expression?: (automationId: string) => Value;
+	/** When that value was asked for. */
+	expressionReadAt?: (automationId: string) => number | null;
+	/** After a write landed. */
+	onWritten?: () => void;
 	/** What runs an action's effect. */
 	actions?: AutomationActionPorts;
 	/** Undefined until the console is composed. */
@@ -349,7 +355,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		(id) => store.unreadOf(id, FUNCTION_KIND),
 		(id) => pointingAt(id),
 	);
-	const { sentenceOf, watched, namesOf, crossingNames } = createAutomationWords(deps);
+	const { sentenceOf, watched, namesOf, crossingNames, expressionNames } = createAutomationWords(deps);
 
 	const store = createOwnerRecords<StoredBody>({
 		store: deps.records,
@@ -614,7 +620,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		notes: readonly string[] = [],
 	): Record<string, string> => {
 		if (messages.length === 0) return fields;
-		const told: Record<string, string> = { ...fields, message: clip(messages.join("\n")) };
+		const told: Record<string, string> = { ...fields, message: toldMessage(messages.join("\n")) };
 		if (notes.length > 0) told.note = clip(notes.join("\n"));
 		return told;
 	};
@@ -636,7 +642,7 @@ export function createAutomations(deps: AutomationsDeps) {
 	};
 
 	/** Current trigger names; throws what a put would. */
-	const namesNow = (trigger: Exclude<AutomationTrigger, EventTrigger>): FireNames => {
+	const namesNow = (trigger: Exclude<AutomationTrigger, EventTrigger>, id: string | null = null): FireNames => {
 		const issue = triggerIssue({ trigger });
 		if (issue !== null) throw new Error(issue);
 		if (isClock(trigger)) {
@@ -644,6 +650,7 @@ export function createAutomations(deps: AutomationsDeps) {
 			return { time: { value: now, shown: clockShown(trigger, now) } };
 		}
 		if (trigger.kind === "crossing") return crossingNames(trigger);
+		if (trigger.kind === "expression") return expressionNames(id, trigger);
 		const label = deps.fields.get(trigger.field)?.body.label ?? trigger.field;
 		const held = deps.fields.value(trigger.field);
 		return { value: { value: held.known ? held.value : null }, field: { value: label } };
@@ -788,7 +795,12 @@ export function createAutomations(deps: AutomationsDeps) {
 				else if (crossed) triggered(row.seq, row.at);
 			}
 			// Unknown preserves holds.
-			if (completes && hold && holdDue(hold, holdMs, now) !== null && deps.fields.value(field).known) {
+			const due = hold ? holdDue(hold, holdMs, now) : null;
+			// An expression's value must postdate the due time.
+			const fresh =
+				record.body.trigger.kind !== "expression" ||
+				(due !== null && (deps.expressionReadAt?.(record.id) ?? Number.NEGATIVE_INFINITY) >= due);
+			if (completes && hold && due !== null && fresh && deps.fields.value(field).known) {
 				triggered(hold.seq, now);
 				hold = undefined;
 			}
@@ -1407,7 +1419,13 @@ export function createAutomations(deps: AutomationsDeps) {
 			}
 			const max = params.find((held) => held.name === name && held.kind === "text")?.max;
 			const text = await filled(written);
-			raw[name] = max === undefined ? text : text.slice(0, max);
+			const told = kind === "tell_assistant" && name === "message";
+			raw[name] = told || max === undefined ? text : text.slice(0, max);
+		}
+		if (kind === "tell_assistant" && typeof raw.message === "string") {
+			// Empty tells with none.
+			if (raw.message === "") delete raw.message;
+			else raw.message = toldMessage(raw.message);
 		}
 		return resolved(kind, raw);
 	}
@@ -1498,7 +1516,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		const step = current?.steps[ref.path];
 		if (!current || !step || isEnded(step)) return unwanted(rows, log, current, step);
 		const { message: _written, ...bare } = tell;
-		const message = filled.slice(0, AUTOMATION_MESSAGE_MAX);
+		const message = toldMessage(filled);
 		// An empty fill tells with no message.
 		const read: Tell = message === "" ? bare : { ...bare, message };
 		const resolved = { ...current.resolved, [ref.path]: read };
@@ -1525,10 +1543,20 @@ export function createAutomations(deps: AutomationsDeps) {
 	/** One band per crossing. */
 	const derivedFields = (): DerivedField[] =>
 		records.list().flatMap((record) => {
-			const { trigger } = record.body;
-			if (trigger.kind !== "crossing") return [];
-			return [{ id: crossingFieldId(record.id), incarnation: record.incarnation, body: crossingField(trigger) }];
+			const found = watchedOf(record.id, record.body.trigger);
+			return found?.derived ? [{ id: found.field, incarnation: record.incarnation, body: found.derived }] : [];
 		});
+
+	/** Null unless an armed expression trigger. */
+	const expressionRead = (record: OwnerRecord<Automation> | null) => {
+		if (!record) return null;
+		const { trigger } = record.body;
+		if (trigger.kind !== "expression" || !armed(record)) return null;
+		const { id, incarnation, revision } = record;
+		return { id, incarnation, revision, source: trigger.source, type: trigger.type };
+	};
+	const expressionTriggers = () => records.list().flatMap((record) => expressionRead(record) ?? []);
+	const expressionTrigger = (id: string) => expressionRead(records.get(id));
 
 	const rowOf = (record: OwnerRecord<Automation>): AutomationRow => {
 		const invalid = records.invalidOf(record.id);
@@ -1644,6 +1672,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		);
 		// Bands follow their crossings.
 		deps.fields.derivedChanged();
+		deps.onWritten?.();
 		drain();
 		tick();
 		return { written: true, records: result.records, dropped: verdict.dropped };
@@ -1879,6 +1908,8 @@ export function createAutomations(deps: AutomationsDeps) {
 			return "written" in verdict ? { reason: verdict.reason, full: verdict.refusal.code === "full" } : null;
 		},
 		derivedFields,
+		expressionTriggers,
+		expressionTrigger,
 		save,
 		ownerPut(id: string, body: unknown, base: number, confirmed = false): ConsoleAutomationPutResult {
 			const result = write({ kind: "owner_put", id, body, base, confirmed });
@@ -1939,7 +1970,7 @@ export function createAutomations(deps: AutomationsDeps) {
 			const member = memberOf(record.id, record.incarnation, "manual", callId);
 			if (state.value.fired.includes(member)) return { ran: true };
 			// An event by hand has no event.
-			const names = trigger.kind === "event" ? {} : namesNow(trigger);
+			const names = trigger.kind === "event" ? {} : namesNow(trigger, record.id);
 			const work = workOf();
 			const admitted = fire(work, record, { member, seq: 0, at: deps.now() }, names, fieldsOf(names), true);
 			const next = {
@@ -2027,6 +2058,13 @@ export function createAutomations(deps: AutomationsDeps) {
 				const cooling = settings !== null && gate(settings, held, record.incarnation, now).verdict !== "pass";
 				return [{ id: record.id, trigger, when: laneTellWhen(record.body, functionOf), cooling }];
 			});
+		},
+		/** Logged once while standing. */
+		noteExpression(id: string, reason: string | null): void {
+			if (reason === null || !records.get(id)) return;
+			const row = triggerRow({ automation: id, seq: 0, at: deps.now() }, "unsure", reason);
+			const log = logged(state.value.log, row);
+			if (log !== state.value.log) commit({ ...state.value, log });
 		},
 		/** Poll gate, no writes. */
 		eventGate(at: number): (id: string) => boolean {

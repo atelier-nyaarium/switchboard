@@ -22,7 +22,26 @@ import com.atelier_nyaarium.switchboard.proto.ConsoleIds
 import com.atelier_nyaarium.switchboard.proto.FunctionStep
 
 /** Text slot by its card's key and parameter. */
-internal data class TextRef(val key: String, val param: String)
+internal data class TextRef(val key: String, val param: String) {
+	companion object {
+		/** No card holds a blank key. */
+		val TRIGGER_SOURCE = TextRef("", "source")
+	}
+}
+
+/** The expression, when the ref names its source. */
+internal fun triggerSourceAt(draft: AutomationDraft, ref: TextRef): TriggerDraft.Expression? =
+	(draft.trigger as? TriggerDraft.Expression)?.takeIf { ref == TextRef.TRIGGER_SOURCE }
+
+/** Refused in a trigger source. */
+private const val AUTOMATIONS_ENTITY = "automations"
+
+/** A trigger source's vocabulary. */
+internal fun sourceDescription(description: ConsoleDescription?): ConsoleDescription? =
+	description?.let { held -> held.copy(entities = held.entities.filterNot { it.name == AUTOMATIONS_ENTITY }) }
+
+/** Clamped issue span. */
+internal fun sourceSpan(text: String, said: ExpressionSaid?): IntRange? = (said as? ExpressionSaid.Issue)?.let { spanOf(text, it.start, it.end) }
 
 /** Gateway step parameter names. */
 internal const val CONDITION = "condition"
@@ -150,15 +169,15 @@ internal data class NameHere(val name: String, val description: String, val show
 	val says: String get() = listOfNotNull(description, shown).joinToString(" · ")
 }
 
-/** The served row's names for the trigger kind, with what each holds once answered. */
+/** The served row's names for the trigger, with what each holds once answered. */
 internal fun namesHere(
 	offer: AutomationOffer,
-	kind: String,
+	given: TriggerDraft,
 	answered: List<AutomationPreviewName>?,
 	params: List<com.atelier_nyaarium.switchboard.proto.FunctionParam> = emptyList(),
 	args: Map<String, String> = emptyMap(),
 ): List<NameHere> {
-	val trigger = offer.names(kind).map { served -> NameHere(served.name, served.description, answered?.find { it.name == served.name }?.shown) }
+	val trigger = triggerNames(offer, given).map { served -> NameHere(served.name, served.description, answered?.find { it.name == served.name }?.shown) }
 	val function = params.map { param ->
 		val arg = args[param.name]
 		val shown = if (param.type == "device") offer.devices.find { it.device == arg }?.name else arg

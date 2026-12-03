@@ -46,6 +46,7 @@ import { FederationContext } from "./compose/federationContext.js";
 import type { GatewayDeps, GatewayGraph } from "./compose/gatewayTypes.js";
 import type { Automations } from "./computed/automations.js";
 import type { ComputedFields } from "./computed/computedFields.js";
+import type { ExpressionInputs } from "./computed/expressionInputs.js";
 import { createThresholdConversion, type ThresholdConversion } from "./devices/thresholdConversion.js";
 import { fireAndForget } from "./fireAndForget.js";
 import { purgeHolds } from "./purgeHolds.js";
@@ -83,6 +84,7 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 	let devices: DeviceStage | undefined;
 	let fields: ComputedFields | undefined;
 	let automations: Automations | undefined;
+	let expressions: ExpressionInputs | undefined;
 	// skew:stored-thresholds: goes with the stored thresholds.
 	let thresholdConversion: ThresholdConversion | undefined;
 	const pendingKeys = new Set<string>();
@@ -246,7 +248,9 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 			reconcileStaleAgents();
 			workflows?.engine.tick();
 			devices?.flushReadings();
-			fields?.inputsChanged(devices?.sensorInputKeys() ?? []);
+			// Resent: a failed write retries.
+			fields?.inputsChanged([...(devices?.sensorInputKeys() ?? []), ...(expressions?.keys() ?? [])]);
+			expressions?.refresh();
 			thresholdConversion?.run();
 			automations?.tick();
 			automations?.watchSensors();
@@ -602,6 +606,7 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 		newIncarnation: () => bootstrap.ambient.newId(),
 		now: () => bootstrap.ambient.now(),
 		input: devices!.sensorInput,
+		expressionBasis: () => assistant.temperatureUnit(),
 		// Flush readings before events.
 		beforeDrain: () => devices?.flushReadings(),
 		automations: {
@@ -630,6 +635,7 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 	});
 	fields = automationStage.fields;
 	automations = automationStage.automations;
+	expressions = automationStage.expressions;
 	assistant.registerSource(createOutboxSource(automations.outbox));
 	assistant.bindAutomations(automations);
 	thresholdConversion = openDurable(bootstrap.dataDir, "sensor-thresholds", (stored) =>
@@ -733,6 +739,7 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 				await capture(() => enrollment.stop());
 				await capture(() => sessions.purgeQueue.stop());
 				// A run in flight ends on an open device road.
+				await capture(() => expressions?.stop());
 				await capture(() => automations?.stop());
 				await capture(() => devices?.close());
 				await capture(() => federation?.drainInboxPump());

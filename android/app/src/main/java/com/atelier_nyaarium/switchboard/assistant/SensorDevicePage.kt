@@ -69,7 +69,7 @@ internal fun SensorBody(repo: ChatRepository, state: ChatState, gatewayId: Strin
 		}
 	}
 	HorizontalDivider()
-	UsesSection(repo, state, gatewayId, record.id)
+	UsesSection(repo, state, gatewayId, record.id, record.name)
 	if (read != null && record.definition == null) {
 		HorizontalDivider()
 		RawSection(read, gatewayId)
@@ -79,10 +79,10 @@ internal fun SensorBody(repo: ChatRepository, state: ChatState, gatewayId: Strin
 }
 
 @Composable
-private fun UsesSection(repo: ChatRepository, state: ChatState, gatewayId: String, deviceId: String) {
+private fun UsesSection(repo: ChatRepository, state: ChatState, gatewayId: String, deviceId: String, name: String) {
 	LaunchedEffect(gatewayId, state.gateways.entry(gatewayId)?.incarnation) { repo.automationOps.refresh(gatewayId) }
 	val context = automationContext(state.gateways, state.assistantHome, gatewayId)
-	val uses = usesOf(gatewayId, state.gateways.listOn(gatewayId) { it.automations }) { usedBy(deviceId, it) }
+	val uses = usesOf(gatewayId, state.gateways.listOn(gatewayId) { it.automations }) { usedBy(deviceId, name, it) }
 	val dim = MaterialTheme.colorScheme.onSurfaceVariant
 	val open = { slot: AutomationSlot -> repo.editors.show(ShownEditor.Automation(AutomationDraftKey(gatewayId, slot))) }
 

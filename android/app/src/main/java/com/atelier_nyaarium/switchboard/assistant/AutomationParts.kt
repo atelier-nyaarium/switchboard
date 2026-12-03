@@ -16,6 +16,7 @@ import com.atelier_nyaarium.switchboard.proto.AutomationTrigger
 import com.atelier_nyaarium.switchboard.proto.AutomationTriggerName
 import com.atelier_nyaarium.switchboard.proto.ConsoleOp
 import com.atelier_nyaarium.switchboard.proto.ConsoleAutomationPreviewResult
+import com.atelier_nyaarium.switchboard.proto.ExpressionBand
 import com.atelier_nyaarium.switchboard.proto.FieldTypes
 import com.atelier_nyaarium.switchboard.proto.Protocol
 import com.atelier_nyaarium.switchboard.proto.Protocol.Wire.CrossingDirection
@@ -25,6 +26,7 @@ import com.atelier_nyaarium.switchboard.toDisplay
 
 internal const val TRIGGER_EVENT = "event"
 internal const val TRIGGER_CROSSING = "crossing"
+internal const val TRIGGER_EXPRESSION = "expression"
 internal const val TRIGGER_TIME = "time"
 internal const val TRIGGER_INTERVAL = "interval"
 private const val MAX_COOL_DOWN_MIN = Protocol.Wire.AUTOMATION_COOL_DOWN_MAX_SEC / 60L
@@ -103,14 +105,101 @@ private fun TriggerDraft.Crossing.raw(offer: AutomationOffer): Boolean =
 internal fun TriggerDraft.Crossing.picked(number: NumberOffer, offer: AutomationOffer, display: String?): TriggerDraft.Crossing {
 	val picked = copy(device = number.device, measure = number.measure, unit = number.unit)
 	if (!raw(offer)) return picked
-	if (number.device != device || number.measure != measure) return picked.copy(threshold = "", deadZone = FRESH_DEAD_ZONE)
-	val stored = parseDecimal(threshold.trim())
-	val width = parseDecimal(deadZone.trim())
+	if (number.device != device || number.measure != measure) return picked.copy(band = band.copy(threshold = "", deadZone = FRESH_DEAD_ZONE))
+	val stored = parseDecimal(band.threshold.trim())
+	val width = parseDecimal(band.deadZone.trim())
 	return picked.copy(
-		threshold = stored?.let { typedOf(it, number.unit, number.decimals, display) } ?: threshold,
-		deadZone = width?.let { typedWidthOf(it, number.unit, number.decimals, display) } ?: deadZone,
+		band = band.copy(
+			threshold = stored?.let { typedOf(it, number.unit, number.decimals, display) } ?: band.threshold,
+			deadZone = width?.let { typedWidthOf(it, number.unit, number.decimals, display) } ?: band.deadZone,
+		),
 	)
 }
+
+/** Hold, cool-down and quiet period, in minutes as typed. */
+internal data class GateDraft(
+	/** Zero or blank: none. */
+	val holdMin: String = UNSET_MIN,
+	val coolDownMin: String = UNSET_MIN,
+	/** Zero or blank: none. */
+	val quietMin: String = UNSET_MIN,
+)
+
+internal enum class GateKind(val holds: Boolean, val coolDownRequired: Boolean) {
+	/** No hold. */
+	EVENT(holds = false, coolDownRequired = false),
+	WATCHED(holds = true, coolDownRequired = true),
+}
+
+internal data class GateSec(val holdSec: Long?, val coolDownSec: Long?, val quietSec: Long?)
+
+internal fun gateDraftOf(holdSec: Long?, coolDownSec: Long?, quietSec: Long?): GateDraft =
+	GateDraft(minutesTyped(holdSec), minutesTyped(coolDownSec), minutesTyped(quietSec))
+
+internal fun gateIssue(gate: GateDraft, kind: GateKind): String? = when {
+	(kind.coolDownRequired || gate.coolDownMin.isNotBlank()) && coolDownSecOf(gate.coolDownMin) == null ->
+		"The cool-down is 0 to $MAX_COOL_DOWN_MIN minutes"
+	kind.holds && gate.holdMin.isNotBlank() && holdSecOf(gate.holdMin) == null -> "The hold is 0 to $MAX_HOLD_MIN minutes"
+	gate.quietMin.isNotBlank() && coolDownSecOf(gate.quietMin) == null -> "The quiet period is 0 to $MAX_COOL_DOWN_MIN minutes"
+	!quietFits(minutesOf(gate.coolDownMin), minutesOf(gate.quietMin)) -> QUIET_ISSUE
+	else -> null
+}
+
+/** Null while `gateIssue` names a reason. */
+internal fun gateSecOf(gate: GateDraft, kind: GateKind): GateSec? {
+	if (gateIssue(gate, kind) != null) return null
+	val coolDown = if (kind.coolDownRequired) coolDownSecOf(gate.coolDownMin) ?: return null else minutesOf(gate.coolDownMin)
+	return GateSec(holdSec = if (kind.holds) holdOf(gate.holdMin) else null, coolDownSec = coolDown, quietSec = minutesOf(gate.quietMin))
+}
+
+/** Blank and unset compare equal. */
+internal fun unkeyedGate(gate: GateDraft, kind: GateKind): GateDraft = gate.copy(
+	holdMin = gate.holdMin.ifBlank { UNSET_MIN },
+	coolDownMin = if (kind.coolDownRequired) gate.coolDownMin else gate.coolDownMin.ifBlank { UNSET_MIN },
+	quietMin = gate.quietMin.ifBlank { UNSET_MIN },
+)
+
+internal data class BandDraft(val direction: String, val threshold: String, val deadZone: String)
+
+internal fun bandIssue(band: BandDraft): String? = when {
+	parseDecimal(band.threshold.trim()) == null -> "The threshold is not a number"
+	(parseDecimal(band.deadZone.trim()) ?: -1.0) < 0 -> "The dead zone is zero or more"
+	else -> null
+}
+
+/** Null while unparsed. */
+private fun bandNumbers(band: BandDraft): Pair<Double, Double>? {
+	val threshold = parseDecimal(band.threshold.trim()) ?: return null
+	val width = parseDecimal(band.deadZone.trim()) ?: return null
+	return threshold to width
+}
+
+/** Treats a blank threshold as 0. */
+private fun bandHinted(band: BandDraft): BandDraft = if (band.threshold.isBlank()) band.copy(threshold = "0") else band
+
+internal enum class ExpressionType(val wire: String, val label: String) {
+	BOOLEAN("boolean", "Boolean"),
+	NUMBER("number", "Number"),
+}
+
+private val FRESH_EXPRESSION_BAND = BandDraft(CrossingDirection.ABOVE.wire, "", "0")
+
+private const val THRESHOLD_NAME = "threshold"
+
+private fun sourceTooLong(trigger: TriggerDraft.Expression): Boolean = trigger.source.length > Protocol.Wire.TRIGGER_SOURCE_MAX
+
+/** Names its kind lists but it lacks. */
+internal fun namesLacked(trigger: TriggerDraft): Set<String> =
+	if (trigger is TriggerDraft.Expression && trigger.type == ExpressionType.BOOLEAN) setOf(THRESHOLD_NAME) else emptySet()
+
+/** The served names this trigger gives. */
+internal fun triggerNames(offer: AutomationOffer, trigger: TriggerDraft): List<AutomationTriggerName> {
+	val lacked = namesLacked(trigger)
+	return offer.names(trigger.kind).filterNot { it.name in lacked }
+}
+
+/** Lossless number text. */
+private fun plainTyped(value: Double): String = java.math.BigDecimal(value.toString()).stripTrailingZeros().toPlainString()
 
 internal fun movesWithHome(automation: Automation): Boolean = automation.trigger is AutomationTrigger.Event
 
@@ -133,10 +222,8 @@ internal sealed interface TriggerDraft {
 	data class Event(
 		val source: String,
 		val conditions: List<ConditionDraft>,
-		/** Zero or blank: none. */
-		val coolDownMin: String = UNSET_MIN,
-		/** Zero or blank: none. */
-		val quietMin: String = UNSET_MIN,
+		/** Its hold unused. */
+		val gate: GateDraft = GateDraft(),
 	) : TriggerDraft {
 		override val kind get() = TRIGGER_EVENT
 	}
@@ -144,18 +231,22 @@ internal sealed interface TriggerDraft {
 	data class Crossing(
 		val device: String,
 		val measure: String,
-		val direction: String,
-		val threshold: String,
-		val deadZone: String,
-		val coolDownMin: String,
+		val band: BandDraft,
+		val gate: GateDraft,
 		/** Stored unit. */
 		val unit: String?,
-		/** Zero or blank: none. */
-		val holdMin: String = UNSET_MIN,
-		/** Zero or blank: none. */
-		val quietMin: String = UNSET_MIN,
 	) : TriggerDraft {
 		override val kind get() = TRIGGER_CROSSING
+	}
+
+	data class Expression(
+		val source: String,
+		val type: ExpressionType,
+		/** Kept, unused for a Boolean. */
+		val band: BandDraft = FRESH_EXPRESSION_BAND,
+		val gate: GateDraft = GateDraft(),
+	) : TriggerDraft {
+		override val kind get() = TRIGGER_EXPRESSION
 	}
 
 	data class Time(val time: String, val weekdays: Set<Int>, val zone: String) : TriggerDraft {
@@ -170,6 +261,7 @@ internal sealed interface TriggerDraft {
 internal enum class TriggerChoice(val label: String, val kinds: Set<String>) {
 	EVENT("Event", setOf(TRIGGER_EVENT)),
 	CROSSING("Crossing", setOf(TRIGGER_CROSSING)),
+	EXPRESSION("Expression", setOf(TRIGGER_EXPRESSION)),
 	SCHEDULE("Schedule", setOf(TRIGGER_TIME, TRIGGER_INTERVAL)),
 }
 
@@ -178,6 +270,7 @@ internal fun choiceOf(trigger: TriggerDraft): TriggerChoice = TriggerChoice.entr
 internal fun offersChoice(offer: AutomationOffer, choice: TriggerChoice, sources: Boolean): Boolean = when (choice) {
 	TriggerChoice.EVENT -> offer.holds(TRIGGER_EVENT) && sources && !offer.away
 	TriggerChoice.CROSSING -> offer.holds(TRIGGER_CROSSING) && offer.numbers.isNotEmpty()
+	TriggerChoice.EXPRESSION -> offer.holds(TRIGGER_EXPRESSION)
 	TriggerChoice.SCHEDULE -> choice.kinds.any(offer::holds)
 }
 
@@ -227,10 +320,10 @@ private fun minuteSecOf(typed: String, maxMin: Long): Long? {
 fun quietFits(coolDownSec: Long?, quietSec: Long?): Boolean = (quietSec ?: 0) <= (coolDownSec ?: 0)
 
 /** Detects valid quiet mismatches. */
-internal fun quietRefused(coolDownMin: String, quietMin: String): Boolean {
-	if (quietMin.isBlank()) return false
-	val quiet = coolDownSecOf(quietMin) ?: return false
-	val coolDown = if (coolDownMin.isBlank()) 0L else coolDownSecOf(coolDownMin) ?: return false
+internal fun quietRefused(gate: GateDraft): Boolean {
+	if (gate.quietMin.isBlank()) return false
+	val quiet = coolDownSecOf(gate.quietMin) ?: return false
+	val coolDown = if (gate.coolDownMin.isBlank()) 0L else coolDownSecOf(gate.coolDownMin) ?: return false
 	return !quietFits(coolDown, quiet)
 }
 
@@ -250,8 +343,7 @@ internal fun triggerDraftOf(trigger: AutomationTrigger, offer: AutomationOffer, 
 	is AutomationTrigger.Event -> TriggerDraft.Event(
 		trigger.source,
 		conditionDraftsOf(trigger.conditions),
-		minutesTyped(trigger.coolDownSec),
-		minutesTyped(trigger.quietSec),
+		gateDraftOf(null, trigger.coolDownSec, trigger.quietSec),
 	)
 	is AutomationTrigger.Crossing -> {
 		val number = offer.number(trigger.device, trigger.measure)
@@ -259,13 +351,21 @@ internal fun triggerDraftOf(trigger: AutomationTrigger, offer: AutomationOffer, 
 		TriggerDraft.Crossing(
 			device = trigger.device,
 			measure = trigger.measure,
-			direction = trigger.direction,
-			threshold = if (number == null) rawTyped(trigger.threshold) else typedOf(trigger.threshold, number.unit, decimals, display),
-			deadZone = if (number == null) rawTyped(trigger.deadZone) else typedWidthOf(trigger.deadZone, number.unit, decimals, display),
-			coolDownMin = coolDownTyped(trigger.coolDownSec),
+			band = BandDraft(
+				direction = trigger.direction,
+				threshold = if (number == null) rawTyped(trigger.threshold) else typedOf(trigger.threshold, number.unit, decimals, display),
+				deadZone = if (number == null) rawTyped(trigger.deadZone) else typedWidthOf(trigger.deadZone, number.unit, decimals, display),
+			),
+			gate = gateDraftOf(trigger.holdSec, trigger.coolDownSec, trigger.quietSec),
 			unit = number?.unit,
-			holdMin = minutesTyped(trigger.holdSec),
-			quietMin = minutesTyped(trigger.quietSec),
+		)
+	}
+	is AutomationTrigger.Expression -> ExpressionType.entries.find { it.wire == trigger.type }?.let { type ->
+		TriggerDraft.Expression(
+			source = trigger.source,
+			type = type,
+			band = trigger.band?.let { BandDraft(it.direction, plainTyped(it.threshold), plainTyped(it.deadZone)) } ?: FRESH_EXPRESSION_BAND,
+			gate = gateDraftOf(trigger.holdSec, trigger.coolDownSec, trigger.quietSec),
 		)
 	}
 	is AutomationTrigger.Time -> TriggerDraft.Time(trigger.time, trigger.weekdays.map { it.toInt() }.toSet(), trigger.zone)
@@ -279,20 +379,18 @@ internal fun triggerDraftOf(trigger: AutomationTrigger, offer: AutomationOffer, 
 internal fun unkeyed(trigger: TriggerDraft): TriggerDraft = when (trigger) {
 	is TriggerDraft.Event -> trigger.copy(
 		conditions = trigger.conditions.map { it.copy(key = "") },
-		coolDownMin = trigger.coolDownMin.ifBlank { UNSET_MIN },
-		quietMin = trigger.quietMin.ifBlank { UNSET_MIN },
+		gate = unkeyedGate(trigger.gate, GateKind.EVENT),
 	)
-	is TriggerDraft.Crossing -> trigger.copy(holdMin = trigger.holdMin.ifBlank { UNSET_MIN }, quietMin = trigger.quietMin.ifBlank { UNSET_MIN })
+	is TriggerDraft.Crossing -> trigger.copy(gate = unkeyedGate(trigger.gate, GateKind.WATCHED))
+	is TriggerDraft.Expression -> trigger.copy(
+		band = if (trigger.type == ExpressionType.NUMBER) trigger.band else FRESH_EXPRESSION_BAND,
+		gate = unkeyedGate(trigger.gate, GateKind.WATCHED),
+	)
 	is TriggerDraft.Time, is TriggerDraft.Interval -> trigger
 }
 
 /** An event's time fields alone. */
-internal fun eventTimesIssue(event: TriggerDraft.Event): String? = when {
-	event.coolDownMin.isNotBlank() && coolDownSecOf(event.coolDownMin) == null -> "The cool-down is 0 to $MAX_COOL_DOWN_MIN minutes"
-	event.quietMin.isNotBlank() && coolDownSecOf(event.quietMin) == null -> "The quiet period is 0 to $MAX_COOL_DOWN_MIN minutes"
-	!quietFits(minutesOf(event.coolDownMin), minutesOf(event.quietMin)) -> QUIET_ISSUE
-	else -> null
-}
+internal fun eventTimesIssue(event: TriggerDraft.Event): String? = gateIssue(event.gate, GateKind.EVENT)
 
 internal fun triggerIssue(trigger: TriggerDraft, offer: AutomationOffer): String? = when (trigger) {
 	is TriggerDraft.Event -> when {
@@ -302,13 +400,13 @@ internal fun triggerIssue(trigger: TriggerDraft, offer: AutomationOffer): String
 	}
 	is TriggerDraft.Crossing -> when {
 		offer.number(trigger.device, trigger.measure) == null -> "Pick a reading"
-		parseDecimal(trigger.threshold.trim()) == null -> "The threshold is not a number"
-		(parseDecimal(trigger.deadZone.trim()) ?: -1.0) < 0 -> "The dead zone is zero or more"
-		coolDownSecOf(trigger.coolDownMin) == null -> "The cool-down is 0 to $MAX_COOL_DOWN_MIN minutes"
-		trigger.holdMin.isNotBlank() && holdSecOf(trigger.holdMin) == null -> "The hold is 0 to $MAX_HOLD_MIN minutes"
-		trigger.quietMin.isNotBlank() && coolDownSecOf(trigger.quietMin) == null -> "The quiet period is 0 to $MAX_COOL_DOWN_MIN minutes"
-		!quietFits(coolDownSecOf(trigger.coolDownMin), minutesOf(trigger.quietMin)) -> QUIET_ISSUE
-		else -> null
+		else -> bandIssue(trigger.band) ?: gateIssue(trigger.gate, GateKind.WATCHED)
+	}
+	is TriggerDraft.Expression -> when {
+		trigger.source.isBlank() -> "Type an expression"
+		sourceTooLong(trigger) -> "Expression is too long: max ${Protocol.Wire.TRIGGER_SOURCE_MAX}"
+		trigger.type == ExpressionType.NUMBER && bandIssue(trigger.band) != null -> bandIssue(trigger.band)
+		else -> gateIssue(trigger.gate, GateKind.WATCHED)
 	}
 	is TriggerDraft.Time -> when {
 		!CLOCK.matches(trigger.time) -> "Pick a time"
@@ -324,7 +422,8 @@ internal fun triggerIssue(trigger: TriggerDraft, offer: AutomationOffer): String
 
 /** Silent about a field that is still blank; its other fields still say. */
 internal fun triggerHint(trigger: TriggerDraft, offer: AutomationOffer): String? = when (trigger) {
-	is TriggerDraft.Crossing -> triggerIssue(if (trigger.threshold.isBlank()) trigger.copy(threshold = "0") else trigger, offer)
+	is TriggerDraft.Crossing -> triggerIssue(trigger.copy(band = bandHinted(trigger.band)), offer)
+	is TriggerDraft.Expression -> triggerIssue(trigger.copy(source = trigger.source.ifBlank { "0" }, band = bandHinted(trigger.band)), offer)
 	is TriggerDraft.Interval -> if (trigger.every.isBlank()) null else triggerIssue(trigger, offer)
 	is TriggerDraft.Event, is TriggerDraft.Time -> triggerIssue(trigger, offer)
 }
@@ -333,25 +432,44 @@ internal fun triggerHint(trigger: TriggerDraft, offer: AutomationOffer): String?
 internal fun triggerOf(trigger: TriggerDraft, offer: AutomationOffer, display: String?): AutomationTrigger? {
 	if (triggerIssue(trigger, offer) != null) return null
 	return when (trigger) {
-		is TriggerDraft.Event -> AutomationTrigger.Event(
-			source = trigger.source,
-			conditions = trigger.conditions.map { (_, held) -> conditionOf(held.field, held.operator, valuesOf(held)) },
-			coolDownSec = trigger.coolDownMin.takeIf { it.isNotBlank() }?.let { coolDownSecOf(it) ?: return null }?.takeIf { it != 0L },
-			quietSec = minutesOf(trigger.quietMin),
-		)
+		is TriggerDraft.Event -> {
+			val gate = gateSecOf(trigger.gate, GateKind.EVENT) ?: return null
+			AutomationTrigger.Event(
+				source = trigger.source,
+				conditions = trigger.conditions.map { (_, held) -> conditionOf(held.field, held.operator, valuesOf(held)) },
+				coolDownSec = gate.coolDownSec,
+				quietSec = gate.quietSec,
+			)
+		}
 		is TriggerDraft.Crossing -> {
-			val typed = parseDecimal(trigger.threshold.trim()) ?: return null
-			val width = parseDecimal(trigger.deadZone.trim()) ?: return null
+			val (typed, width) = bandNumbers(trigger.band) ?: return null
+			val gate = gateSecOf(trigger.gate, GateKind.WATCHED) ?: return null
 			val unit = trigger.unit
 			AutomationTrigger.Crossing(
 				device = trigger.device,
 				measure = trigger.measure,
-				direction = trigger.direction,
+				direction = trigger.band.direction,
 				threshold = if (unit != null && display != null) fromDisplay(typed, unit, display) else typed,
 				deadZone = roundTo(width / scaleOf(unit, display), FieldTypes.CONVERTED_DECIMALS),
-				holdSec = holdOf(trigger.holdMin),
-				coolDownSec = coolDownSecOf(trigger.coolDownMin) ?: return null,
-				quietSec = minutesOf(trigger.quietMin),
+				holdSec = gate.holdSec,
+				coolDownSec = gate.coolDownSec ?: return null,
+				quietSec = gate.quietSec,
+			)
+		}
+		is TriggerDraft.Expression -> {
+			val gate = gateSecOf(trigger.gate, GateKind.WATCHED) ?: return null
+			val band = when (trigger.type) {
+				ExpressionType.BOOLEAN -> null
+				ExpressionType.NUMBER -> bandNumbers(trigger.band)?.let { (threshold, width) -> ExpressionBand(trigger.band.direction, threshold, width) }
+					?: return null
+			}
+			AutomationTrigger.Expression(
+				source = trigger.source,
+				type = trigger.type.wire,
+				band = band,
+				coolDownSec = gate.coolDownSec ?: return null,
+				holdSec = gate.holdSec,
+				quietSec = gate.quietSec,
 			)
 		}
 		is TriggerDraft.Time -> AutomationTrigger.Time(trigger.time, trigger.weekdays.sorted().map { it.toLong() }, trigger.zone)
@@ -363,8 +481,9 @@ internal fun triggerOf(trigger: TriggerDraft, offer: AutomationOffer, display: S
 internal fun freshTrigger(choice: TriggerChoice, offer: AutomationOffer, firstSource: String?, zone: String): TriggerDraft? = when (choice) {
 	TriggerChoice.EVENT -> firstSource?.let { TriggerDraft.Event(it, emptyList()) }
 	TriggerChoice.CROSSING -> offer.numbers.firstOrNull()?.let {
-		TriggerDraft.Crossing(it.device, it.measure, "below", "", FRESH_DEAD_ZONE, "10", it.unit)
+		TriggerDraft.Crossing(it.device, it.measure, BandDraft("below", "", FRESH_DEAD_ZONE), GateDraft(coolDownMin = "10"), it.unit)
 	}
+	TriggerChoice.EXPRESSION -> TriggerDraft.Expression("", ExpressionType.BOOLEAN)
 	TriggerChoice.SCHEDULE -> clockKinds(offer).firstNotNullOfOrNull { freshClock(it, zone) }
 }
 
@@ -396,7 +515,43 @@ internal fun hasPlaceholder(text: String): Boolean = lexConsoleText(text).any { 
 /** Null without a placeholder. */
 internal fun previewText(text: String): String? = text.takeIf(::hasPlaceholder)
 
-internal data class PreviewRead(val answer: ConsoleAutomationPreviewResult? = null, val failed: Boolean = false)
+internal data class PreviewRead(
+	val answer: ConsoleAutomationPreviewResult? = null,
+	val failed: Boolean = false,
+	val asked: ConsoleOp.AutomationPreview? = null,
+)
+
+/** An expression's current value or issue. */
+internal sealed interface ExpressionSaid {
+	data class Value(val line: String, val mismatch: String?) : ExpressionSaid
+
+	data class Issue(val line: String, val start: Int, val end: Int) : ExpressionSaid
+}
+
+/** The trigger to preview. */
+internal fun expressionAsk(trigger: TriggerDraft.Expression, offer: AutomationOffer): AutomationTrigger.Expression? {
+	if (trigger.source.isBlank() || sourceTooLong(trigger) || !offer.holds(TRIGGER_EXPRESSION)) return null
+	val (threshold, width) = bandNumbers(trigger.band) ?: (0.0 to 0.0)
+	return triggerOf(trigger, offer, null) as? AutomationTrigger.Expression ?: AutomationTrigger.Expression(
+		source = trigger.source,
+		type = trigger.type.wire,
+		band = ExpressionBand(trigger.band.direction, threshold, width).takeIf { trigger.type == ExpressionType.NUMBER },
+		coolDownSec = 0L,
+	)
+}
+
+/** Null until an answer for this source and type. */
+internal fun expressionSaidOf(trigger: TriggerDraft.Expression, read: PreviewRead): ExpressionSaid? {
+	val asked = read.asked?.trigger as? AutomationTrigger.Expression ?: return null
+	if (asked.source != trigger.source || asked.type != trigger.type.wire || read.failed) return null
+	val answer = read.answer?.expression ?: return null
+	answer.issue?.let { return ExpressionSaid.Issue(issueText(it.message), it.start.toInt(), it.end.toInt()) }
+	val shown = answer.shown ?: return null
+	val got = answer.type
+	val line = if (got == null) "=> $shown" else "=> $shown : $got"
+	val mismatch = if (answer.mismatch == true) "Type mismatch: expected ${trigger.type.label}, got ${got ?: "Nothing"}" else null
+	return ExpressionSaid.Value(line, mismatch)
+}
 
 internal fun previewAsk(
 	trigger: AutomationTrigger?,

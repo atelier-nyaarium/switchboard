@@ -162,6 +162,7 @@ object Protocol {
 		const val AUTOMATION_INTERVAL_MAX_MIN: Int = 10080
 		const val AUTOMATION_COOL_DOWN_MAX_SEC: Int = 86400
 		const val AUTOMATION_HOLD_MAX_SEC: Int = 86400
+		const val TRIGGER_SOURCE_MAX: Int = 1000
 		const val AUTOMATION_LABEL_MAX: Int = 80
 		const val RETRY_FOR_MIN_DEFAULT: Int = 10
 		const val RETRY_FOR_MIN_MIN: Int = 1
@@ -2679,6 +2680,20 @@ sealed class AutomationTrigger {
 	) : AutomationTrigger()
 
 	@Serializable
+	@SerialName("expression")
+	data class Expression(
+		val source: String,
+		val type: String,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val band: ExpressionBand? = null,
+		val coolDownSec: Long,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val holdSec: Long? = null,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val quietSec: Long? = null,
+	) : AutomationTrigger()
+
+	@Serializable
 	@SerialName("time")
 	data class Time(
 		val time: String,
@@ -2709,6 +2724,7 @@ object AutomationTriggerSerializer : KSerializer<AutomationTrigger> {
 				"event" -> input.json.decodeFromJsonElement(AutomationTrigger.Event.serializer(), body)
 				"value" -> input.json.decodeFromJsonElement(AutomationTrigger.Value.serializer(), body)
 				"crossing" -> input.json.decodeFromJsonElement(AutomationTrigger.Crossing.serializer(), body)
+				"expression" -> input.json.decodeFromJsonElement(AutomationTrigger.Expression.serializer(), body)
 				"time" -> input.json.decodeFromJsonElement(AutomationTrigger.Time.serializer(), body)
 				"interval" -> input.json.decodeFromJsonElement(AutomationTrigger.Interval.serializer(), body)
 				else -> AutomationTrigger.Unknown(kind ?: "", raw)
@@ -2725,6 +2741,7 @@ object AutomationTriggerSerializer : KSerializer<AutomationTrigger> {
 			is AutomationTrigger.Event -> tagged("event", output.json.encodeToJsonElement(AutomationTrigger.Event.serializer(), value))
 			is AutomationTrigger.Value -> tagged("value", output.json.encodeToJsonElement(AutomationTrigger.Value.serializer(), value))
 			is AutomationTrigger.Crossing -> tagged("crossing", output.json.encodeToJsonElement(AutomationTrigger.Crossing.serializer(), value))
+			is AutomationTrigger.Expression -> tagged("expression", output.json.encodeToJsonElement(AutomationTrigger.Expression.serializer(), value))
 			is AutomationTrigger.Time -> tagged("time", output.json.encodeToJsonElement(AutomationTrigger.Time.serializer(), value))
 			is AutomationTrigger.Interval -> tagged("interval", output.json.encodeToJsonElement(AutomationTrigger.Interval.serializer(), value))
 			is AutomationTrigger.Unknown -> value.raw
@@ -3114,6 +3131,8 @@ data class ConsoleAutomationPreviewResult(
 	val filled: String? = null,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val placeholder: AutomationPreviewPlaceholder? = null,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val expression: AutomationExpressionPreview? = null,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val condition: AutomationPreviewCondition? = null,
 )
@@ -5332,6 +5351,13 @@ data class ConsoleVariable(
 )
 
 @Serializable
+data class ExpressionBand(
+	val direction: String,
+	val threshold: Double,
+	val deadZone: Double,
+)
+
+@Serializable
 data class SwitchCase(
 	val values: List<String>,
 	val steps: List<FunctionStep>,
@@ -5798,6 +5824,25 @@ data class AutomationPreviewName(
 
 @Serializable
 data class AutomationPreviewPlaceholder(
+	val start: Long,
+	val end: Long,
+	val message: String,
+)
+
+@Serializable
+data class AutomationExpressionPreview(
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val shown: String? = null,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val type: String? = null,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val mismatch: Boolean? = null,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val issue: AutomationExpressionIssue? = null,
+)
+
+@Serializable
+data class AutomationExpressionIssue(
 	val start: Long,
 	val end: Long,
 	val message: String,
@@ -6311,6 +6356,7 @@ object TriggerGives {
 		"event" to listOf(TriggerGive("event", "event"), TriggerGive("source", "text")),
 		"value" to listOf(TriggerGive("value", "of_field"), TriggerGive("field", "text")),
 		"crossing" to listOf(TriggerGive("reading", "number"), TriggerGive("device", "text"), TriggerGive("measure", "text"), TriggerGive("threshold", "number")),
+		"expression" to listOf(TriggerGive("value", "of_field"), TriggerGive("threshold", "number")),
 		"time" to listOf(TriggerGive("time", "time")),
 		"interval" to listOf(TriggerGive("time", "time")),
 	)

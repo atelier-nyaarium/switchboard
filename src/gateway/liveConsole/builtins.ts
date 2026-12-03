@@ -78,6 +78,26 @@ function joined(mode: "all" | "any", held: readonly unknown[]): Record<string, u
 export const sameValue = (left: unknown, right: unknown): boolean =>
 	left === right || canonicalJson(left ?? null) === canonicalJson(right ?? null);
 
+const JSON_STEP_CHARS = 64;
+
+/** Numbers, others passed over. */
+const numbersOf = (list: unknown[], name: unknown, step: (count: number) => void): number[] => {
+	step(list.length);
+	return list.flatMap((item) => {
+		const held =
+			name === undefined
+				? item
+				: isRecord(item) && Object.hasOwn(item, name as string)
+					? item[name as string]
+					: null;
+		return typeof held === "number" && Number.isFinite(held) ? [held] : [];
+	});
+};
+
+/** None for no numbers. */
+const folded = (values: number[], pick: (a: number, b: number) => number): number | null =>
+	values.length === 0 ? null : values.reduce((a, b) => pick(a, b));
+
 export const BUILTINS: readonly Builtin[] = [
 	{
 		name: "count",
@@ -153,6 +173,67 @@ export const BUILTINS: readonly Builtin[] = [
 				const held = Object.hasOwn(item, name as string) ? item[name as string] : null;
 				return held === value || canonicalJson(held ?? null) === wanted;
 			});
+		},
+	},
+	{
+		name: "any",
+		receiver: "list",
+		params: [
+			{ name: "field", check: field, type: "Text" },
+			{ name: "value", check: any, type: "Any" },
+		],
+		returns: "Boolean",
+		description: "Whether a record's field equals value.",
+		type: () => undefined,
+		run: (receiver, [name, value], step) => {
+			const list = receiver as unknown[];
+			step(list.length);
+			return list.some(
+				(item) =>
+					isRecord(item) &&
+					sameValue(Object.hasOwn(item, name as string) ? item[name as string] : null, value),
+			);
+		},
+	},
+	{
+		name: "max",
+		receiver: "list",
+		params: [{ name: "field", check: field, type: "Text", optional: true }],
+		returns: "Number or none",
+		description: "The largest number, or the largest of that field.",
+		type: () => undefined,
+		run: (receiver, [name], step) => folded(numbersOf(receiver as unknown[], name, step), Math.max),
+	},
+	{
+		name: "min",
+		receiver: "list",
+		params: [{ name: "field", check: field, type: "Text", optional: true }],
+		returns: "Number or none",
+		description: "The smallest number, or the smallest of that field.",
+		type: () => undefined,
+		run: (receiver, [name], step) => folded(numbersOf(receiver as unknown[], name, step), Math.min),
+	},
+	{
+		name: "sum",
+		receiver: "list",
+		params: [{ name: "field", check: field, type: "Text", optional: true }],
+		returns: "Number",
+		description: "The numbers added, or that field's.",
+		type: () => undefined,
+		run: (receiver, [name], step) =>
+			numbersOf(receiver as unknown[], name, step).reduce((total, value) => total + value, 0),
+	},
+	{
+		name: "json",
+		receiver: "none",
+		params: [{ name: "x", check: any, type: "Any" }],
+		returns: "Text",
+		description: "x as JSON text.",
+		type: () => undefined,
+		run: (_receiver, [x], step) => {
+			const text = JSON.stringify(x ?? null);
+			step(Math.ceil(text.length / JSON_STEP_CHARS));
+			return text;
 		},
 	},
 	{

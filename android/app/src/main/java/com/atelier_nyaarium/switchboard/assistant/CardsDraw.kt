@@ -474,7 +474,7 @@ internal fun targetParams(draft: AutomationDraft, offer: AutomationOffer, id: St
 /** Argument scope names. */
 internal fun argNames(draft: AutomationDraft, offer: AutomationOffer, tree: String?, key: String): List<String> {
 	val params = if (tree == null) (draft.runs as? RunsHead.Points)?.pointing?.params.orEmpty() else draft.targets[tree]?.params.orEmpty()
-	val trigger = offer.names(draft.trigger.kind).map { it.name }
+	val trigger = triggerNames(offer, draft.trigger).map { it.name }
 	return (trigger + params.map { it.param.name }.filter { it.isNotBlank() } + variablesHere(draft.stepsOf(tree), key).map { it.name }).distinct()
 }
 
@@ -484,9 +484,9 @@ internal fun scopeAt(draft: AutomationDraft, key: String): FunctionPreviewScope?
 
 internal fun namesAt(draft: AutomationDraft, offer: AutomationOffer, key: String, answered: List<AutomationPreviewName>?): List<NameHere> {
 	val target = draft.treeHolding(key)?.let { draft.targets[it] }
-	if (target != null) return namesHere(offer, draft.trigger.kind, answered, target.params.map { it.param })
+	if (target != null) return namesHere(offer, draft.trigger, answered, target.params.map { it.param })
 	val pointing = draft.runsDraft() as? RunsDraft.Pointing
-	return namesHere(offer, draft.trigger.kind, answered, pointing?.wireParams().orEmpty(), pointing?.argsByName().orEmpty())
+	return namesHere(offer, draft.trigger, answered, pointing?.wireParams().orEmpty(), pointing?.argsByName().orEmpty())
 }
 
 internal sealed interface RunFunctionLine {

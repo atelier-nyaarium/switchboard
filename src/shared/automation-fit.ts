@@ -29,6 +29,10 @@ export const AUTOMATION_TRIGGER_GIVES = {
 		{ name: "measure", type: "text" },
 		{ name: "threshold", type: "number" },
 	],
+	expression: [
+		{ name: "value", type: GIVES_OF_FIELD },
+		{ name: "threshold", type: "number" },
+	],
 	time: [{ name: "time", type: "time" }],
 	interval: [{ name: "time", type: "time" }],
 } as const satisfies Record<AutomationTriggerKind, readonly { name: string; type: GivesType }[]>;
@@ -99,6 +103,19 @@ function collect(node: ConsoleNode | null, into: { names: Set<string>; eventFiel
 		if (at?.kind === "literal" && typeof at.value === "string") into.eventFields.add(at.value);
 	}
 	for (const child of childrenOf(node)) collect(child, into);
+}
+
+function idents(node: ConsoleNode | null, into: Set<string>): void {
+	if (!node) return;
+	if (node.kind === "ident") into.add(node.name);
+	for (const child of childrenOf(node)) idents(child, into);
+}
+
+/** Bare names read, none if unparsable. */
+export function namesRead(source: string): ReadonlySet<string> {
+	const into = new Set<string>();
+	for (const statement of parseConsole(source).statements) idents(statement.node, into);
+	return into;
 }
 
 /** A bare `event` prints its title. */

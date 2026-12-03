@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -102,6 +105,7 @@ internal fun TriggerSection(
 	when (val trigger = draft.trigger) {
 		is TriggerDraft.Event -> EventForm(draft, offer, sources, fields, enabled, read, edit)
 		is TriggerDraft.Crossing -> CrossingForm(trigger, offer, draft.display, enabled, edit)
+		is TriggerDraft.Expression -> ExpressionForm(trigger, offer, enabled, read, edit)
 		is TriggerDraft.Time, is TriggerDraft.Interval -> ClockForm(trigger, offer, zone, enabled, edit)
 	}
 	IssueLine(triggerHint(draft.trigger, offer).takeUnless { draft.trigger is TriggerDraft.Event })
@@ -136,34 +140,7 @@ private fun EventForm(
 		}
 	}
 	(draft.trigger as? TriggerDraft.Event)?.let { event ->
-		val misfit = quietRefused(event.coolDownMin, event.quietMin)
-		Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-			OutlinedTextField(
-				value = event.coolDownMin,
-				onValueChange = { typed -> edit { it.withEventCoolDown(typed) } },
-				label = { Text("Cool-down") },
-				placeholder = { Text("0") },
-				suffix = { Text("min") },
-				singleLine = true,
-				enabled = enabled,
-				keyboardOptions = NUMBER_KEYS,
-				modifier = Modifier.weight(1f),
-			)
-			if (offer.offersQuiet) {
-				OutlinedTextField(
-					value = event.quietMin,
-					onValueChange = { typed -> edit { it.withEventQuiet(typed) } },
-					label = { Text("Quiet period") },
-					placeholder = { Text("0") },
-					suffix = { Text("min") },
-					singleLine = true,
-					enabled = enabled,
-					isError = misfit,
-					keyboardOptions = NUMBER_KEYS,
-					modifier = Modifier.weight(1f),
-				)
-			}
-		}
+		GateRows(event.gate, offer, enabled, hold = false) { change -> edit { it.withGate(change) } }
 		IssueLine(eventTimesIssue(event))
 	}
 	var open by rememberSaveable(draft.id) { mutableStateOf(false) }
@@ -311,17 +288,79 @@ private fun CrossingForm(
 		onPick = { picked -> edit { it.onCrossing { held -> held.picked(picked, offer, display) } } },
 		enabled = enabled,
 	)
+	val onGate: ((GateDraft) -> GateDraft) -> Unit = { change -> edit { it.withGate(change) } }
+	BandFields(trigger.band, suffix, enabled, { change -> edit { it.withBand(change) } }) {
+		HoldField(trigger.gate, offer, enabled, onGate, Modifier.weight(1f))
+	}
+	GateRows(trigger.gate, offer, enabled, hold = false, onGate = onGate)
+}
+
+@Composable
+private fun ExpressionForm(
+	trigger: TriggerDraft.Expression,
+	offer: AutomationOffer,
+	enabled: Boolean,
+	read: PreviewRead,
+	edit: ((AutomationDraft) -> AutomationDraft) -> Unit,
+) {
+	val said = expressionSaidOf(trigger, read)
+	ConditionField(trigger.source, "Expression", enabled, said is ExpressionSaid.Issue) {
+		edit { it.copy(text = TextRef.TRIGGER_SOURCE) }
+	}
+	ExpressionSaidBlock(said)
+	Text("Expression type", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+	ChoiceRow(
+		choices = ExpressionType.entries,
+		picked = trigger.type,
+		labelOf = { it.label },
+		enabledOf = { enabled },
+		onPick = { type -> edit { it.onExpression { held -> held.copy(type = type) } } },
+	)
+	val onGate: ((GateDraft) -> GateDraft) -> Unit = { change -> edit { it.withGate(change) } }
+	when (trigger.type) {
+		ExpressionType.NUMBER -> BandFields(trigger.band, "", enabled, { change -> edit { it.withBand(change) } }) {
+			HoldField(trigger.gate, offer, enabled, onGate, Modifier.weight(1f))
+		}
+		ExpressionType.BOOLEAN -> Unit
+	}
+	GateRows(trigger.gate, offer, enabled, hold = trigger.type == ExpressionType.BOOLEAN, onGate = onGate)
+}
+
+/** The value line, its mismatch, or the issue. */
+@Composable
+internal fun ExpressionSaidBlock(said: ExpressionSaid?) {
+	val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+	when (said) {
+		null -> Unit
+		is ExpressionSaid.Issue -> IssueLine(said.line)
+		is ExpressionSaid.Value -> {
+			val color = if (said.mismatch != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+			Text(said.line, style = mono, color = color)
+			IssueLine(said.mismatch)
+		}
+	}
+}
+
+/** Direction, then threshold and dead zone beside `trailing`. */
+@Composable
+private fun BandFields(
+	band: BandDraft,
+	suffix: String,
+	enabled: Boolean,
+	onBand: ((BandDraft) -> BandDraft) -> Unit,
+	trailing: @Composable RowScope.() -> Unit,
+) {
 	ChoiceRow(
 		choices = DIRECTIONS,
-		picked = DIRECTIONS.find { it.first == trigger.direction },
+		picked = DIRECTIONS.find { it.first == band.direction },
 		labelOf = { it.second },
 		enabledOf = { enabled },
-		onPick = { picked -> edit { it.onCrossing { held -> held.copy(direction = picked.first) } } },
+		onPick = { picked -> onBand { it.copy(direction = picked.first) } },
 	)
 	Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 		OutlinedTextField(
-			value = trigger.threshold,
-			onValueChange = { typed -> edit { it.onCrossing { held -> held.copy(threshold = typed) } } },
+			value = band.threshold,
+			onValueChange = { typed -> onBand { it.copy(threshold = typed) } },
 			label = { Text("Threshold") },
 			suffix = { Text(suffix) },
 			singleLine = true,
@@ -330,8 +369,8 @@ private fun CrossingForm(
 			modifier = Modifier.weight(1f),
 		)
 		OutlinedTextField(
-			value = trigger.deadZone,
-			onValueChange = { typed -> edit { it.onCrossing { held -> held.copy(deadZone = typed) } } },
+			value = band.deadZone,
+			onValueChange = { typed -> onBand { it.copy(deadZone = typed) } },
 			label = { Text("Dead zone") },
 			suffix = { Text(suffix) },
 			singleLine = true,
@@ -339,46 +378,51 @@ private fun CrossingForm(
 			keyboardOptions = NUMBER_KEYS,
 			modifier = Modifier.weight(1f),
 		)
-		if (offer.offersHold) {
-			OutlinedTextField(
-				value = trigger.holdMin,
-				onValueChange = { typed -> edit { it.onCrossing { held -> held.copy(holdMin = minutesInput(typed)) } } },
-				label = { Text("Hold") },
-				placeholder = { Text("0") },
-				suffix = { Text("min") },
-				singleLine = true,
-				enabled = enabled,
-				keyboardOptions = NUMBER_KEYS,
-				modifier = Modifier.weight(1f),
-			)
+		trailing()
+	}
+}
+
+@Composable
+private fun MinutesField(value: String, label: String, enabled: Boolean, isError: Boolean, modifier: Modifier, onTyped: (String) -> Unit) {
+	OutlinedTextField(
+		value = value,
+		onValueChange = { typed -> onTyped(minutesInput(typed)) },
+		label = { Text(label) },
+		placeholder = { Text("0") },
+		suffix = { Text("min") },
+		singleLine = true,
+		enabled = enabled,
+		isError = isError,
+		keyboardOptions = NUMBER_KEYS,
+		modifier = modifier,
+	)
+}
+
+/** Drawn only where offered. */
+@Composable
+private fun HoldField(gate: GateDraft, offer: AutomationOffer, enabled: Boolean, onGate: ((GateDraft) -> GateDraft) -> Unit, modifier: Modifier) {
+	if (!offer.offersHold) return
+	MinutesField(gate.holdMin, "Hold", enabled, isError = false, modifier = modifier) { typed -> onGate { it.copy(holdMin = typed) } }
+}
+
+/** `hold` draws Hold alone first. */
+@Composable
+private fun GateRows(gate: GateDraft, offer: AutomationOffer, enabled: Boolean, hold: Boolean, onGate: ((GateDraft) -> GateDraft) -> Unit) {
+	if (hold && offer.offersHold) {
+		Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+			HoldField(gate, offer, enabled, onGate, Modifier.weight(1f))
+			Spacer(Modifier.weight(1f))
 		}
 	}
 	HorizontalDivider()
-	val misfit = quietRefused(trigger.coolDownMin, trigger.quietMin)
 	Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-		OutlinedTextField(
-			value = trigger.coolDownMin,
-			onValueChange = { typed -> edit { it.onCrossing { held -> held.copy(coolDownMin = minutesInput(typed)) } } },
-			label = { Text("Cool-down") },
-			suffix = { Text("min") },
-			singleLine = true,
-			enabled = enabled,
-			keyboardOptions = NUMBER_KEYS,
-			modifier = Modifier.weight(1f),
-		)
+		MinutesField(gate.coolDownMin, "Cool-down", enabled, isError = false, modifier = Modifier.weight(1f)) { typed ->
+			onGate { it.copy(coolDownMin = typed) }
+		}
 		if (offer.offersQuiet) {
-			OutlinedTextField(
-				value = trigger.quietMin,
-				onValueChange = { typed -> edit { it.onCrossing { held -> held.copy(quietMin = minutesInput(typed)) } } },
-				label = { Text("Quiet period") },
-				placeholder = { Text("0") },
-				suffix = { Text("min") },
-				singleLine = true,
-				enabled = enabled,
-				isError = misfit,
-				keyboardOptions = NUMBER_KEYS,
-				modifier = Modifier.weight(1f),
-			)
+			MinutesField(gate.quietMin, "Quiet period", enabled, isError = quietRefused(gate), modifier = Modifier.weight(1f)) { typed ->
+				onGate { it.copy(quietMin = typed) }
+			}
 		}
 	}
 }
@@ -462,7 +506,7 @@ private fun ClockForm(
 				)
 			}
 		}
-		is TriggerDraft.Event, is TriggerDraft.Crossing -> Unit
+		is TriggerDraft.Event, is TriggerDraft.Crossing, is TriggerDraft.Expression -> Unit
 	}
 }
 

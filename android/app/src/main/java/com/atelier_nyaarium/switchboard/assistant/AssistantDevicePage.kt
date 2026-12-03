@@ -140,7 +140,7 @@ internal fun AssistantDevicePage(repo: ChatRepository, gatewayId: String, device
 		ConfirmDialog(
 			title = "Remove ${record.name}?",
 			body = if (record.isSensor()) {
-				removeSensorLine(usesOf(gatewayId, state.gateways.listOn(gatewayId) { it.automations }) { usedBy(record.id, it) })
+				removeSensorLine(usesOf(gatewayId, state.gateways.listOn(gatewayId) { it.automations }) { usedBy(record.id, record.name, it) })
 			} else {
 				"Switchboard stops controlling it. Its own schedule stays on the device."
 			},

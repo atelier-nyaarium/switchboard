@@ -5,8 +5,8 @@ import { byPath, reached, siteAmong } from "../../shared/automation-walk.js";
 import {
 	AUTOMATION_ACTIONS_MAX,
 	type Automation,
-	AutomationActionSchema,
 	FunctionArgsSchema,
+	ResolvedActionSchema,
 } from "../../shared/schemasAutomation.js";
 import { FUNCTION_STEPS_MAX, RUN_BRANCHES_MAX } from "../../shared/schemasFunction.js";
 import { FAILURE_CODES, FAILURE_MESSAGE_MAX } from "./automationFrames.js";
@@ -54,7 +54,7 @@ export const FrameSchema = z.strictObject({
 	incarnation: z.string(),
 	revision: z.number().int().positive(),
 	/** Pinned at start. */
-	resolved: z.record(StepPathSchema, AutomationActionSchema).optional(),
+	resolved: z.record(StepPathSchema, ResolvedActionSchema).optional(),
 	/** The first failure nothing caught. */
 	failed: FailureSchema.optional(),
 	/** By its try's path: what `e` reads in that catch. */
@@ -84,7 +84,7 @@ export const FireSchema = z
 		/** Tell fields. */
 		fields: z.record(z.string(), z.string()).optional(),
 		/** Its own tells, as read at their turn. */
-		resolved: z.record(StepPathSchema, AutomationActionSchema).optional(),
+		resolved: z.record(StepPathSchema, ResolvedActionSchema).optional(),
 		/** Every step is its own tell. */
 		light: z.literal(true).optional(),
 		/** The tells the lane told, by path. */

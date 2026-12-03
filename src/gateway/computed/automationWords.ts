@@ -1,11 +1,12 @@
 // An automation's sentence, and the names its trigger reads.
 
-import type { Automation, CrossingTrigger } from "../../shared/schemasAutomation.js";
+import type { Automation, CrossingTrigger, ExpressionTrigger, ValueTrigger } from "../../shared/schemasAutomation.js";
+import { oneLine } from "../../shared/system-reminder.js";
 import type { OwnerRecord } from "../ownerRecords.js";
 import { clockSentence, isClock } from "./automationClock.js";
 import type { FireNames } from "./automationFires.js";
 import type { AutomationsDeps } from "./automations.js";
-import { crossingFieldId, crossingSide } from "./crossingBand.js";
+import { watchedOf } from "./crossingBand.js";
 
 /** A device number, in words. */
 export interface WatchedReading {
@@ -20,7 +21,7 @@ export interface WatchedReading {
 	now: () => number | null;
 }
 
-export type WordsDeps = Pick<AutomationsDeps, "fields" | "reading" | "eventSentence">;
+export type WordsDeps = Pick<AutomationsDeps, "fields" | "reading" | "eventSentence" | "expression">;
 
 export const fieldsOf = (names: FireNames): Record<string, string> =>
 	Object.fromEntries(
@@ -30,41 +31,89 @@ export const fieldsOf = (names: FireNames): Record<string, string> =>
 		}),
 	);
 
+const SOURCE_SHOWN_MAX = 60;
+const sourceShown = (source: string): string => {
+	const line = oneLine(source);
+	return line.length > SOURCE_SHOWN_MAX ? `${line.slice(0, SOURCE_SHOWN_MAX - 3)}...` : line;
+};
+
 export function createAutomationWords(deps: WordsDeps) {
+	/** A trigger's subject. */
+	const subjectOf = (trigger: ValueTrigger | CrossingTrigger | ExpressionTrigger): string => {
+		switch (trigger.kind) {
+			case "value":
+				return deps.fields.get(trigger.field)?.body.label ?? trigger.field;
+			case "crossing":
+				return deps.reading?.(trigger.device, trigger.measure)?.label ?? `${trigger.device} ${trigger.measure}`;
+			case "expression":
+				return sourceShown(trigger.source);
+			default:
+				return trigger satisfies never;
+		}
+	};
+
 	/** What the row and its events are called. */
 	const sentenceOf = (body: Automation): string => {
 		if (body.label) return body.label;
-		if (body.trigger.kind === "event") return deps.eventSentence?.(body.trigger) ?? `${body.trigger.source} event`;
-		if (body.trigger.kind === "crossing") {
-			const { device, measure, direction, threshold } = body.trigger;
-			const reading = deps.reading?.(device, measure);
-			return `${reading?.label ?? `${device} ${measure}`} goes ${direction} ${reading?.shown(threshold) ?? threshold}`;
+		const { trigger } = body;
+		switch (trigger.kind) {
+			case "event":
+				return deps.eventSentence?.(trigger) ?? `${trigger.source} event`;
+			case "crossing": {
+				const reading = deps.reading?.(trigger.device, trigger.measure);
+				const threshold = reading?.shown(trigger.threshold) ?? trigger.threshold;
+				return `${subjectOf(trigger)} goes ${trigger.direction} ${threshold}`;
+			}
+			case "expression":
+				return trigger.band
+					? `${subjectOf(trigger)} goes ${trigger.band.direction} ${trigger.band.threshold}`
+					: `${subjectOf(trigger)} becomes true`;
+			case "value":
+				return `${subjectOf(trigger)} becomes ${String(trigger.becomes)}`;
+			case "time":
+			case "interval":
+				return clockSentence(trigger);
+			default:
+				return trigger satisfies never;
 		}
-		if (isClock(body.trigger)) return clockSentence(body.trigger);
-		const field = deps.fields.get(body.trigger.field)?.body.label ?? body.trigger.field;
-		return `${field} becomes ${String(body.trigger.becomes)}`;
 	};
 
 	/** The field a trigger watches, and the value that fires it. */
 	const watched = (record: OwnerRecord<Automation>) => {
 		const { trigger } = record.body;
-		if (trigger.kind === "value") {
-			return { ...trigger, label: deps.fields.get(trigger.field)?.body.label ?? trigger.field };
-		}
-		if (trigger.kind !== "crossing") return null;
+		const found = watchedOf(record.id, trigger);
+		if (!found || trigger.kind === "event" || isClock(trigger)) return null;
+		return { field: found.field, becomes: found.becomes, label: subjectOf(trigger) };
+	};
+
+	/** Value, never a side. */
+	const expressionNames = (id: string | null, trigger: ExpressionTrigger): FireNames => {
+		const read = id === null ? undefined : deps.expression?.(id);
 		return {
-			field: crossingFieldId(record.id),
-			becomes: crossingSide(trigger),
-			coolDownSec: trigger.coolDownSec,
-			label: deps.reading?.(trigger.device, trigger.measure)?.label ?? `${trigger.device} ${trigger.measure}`,
+			value: read?.known ? { value: read.value, shown: String(read.value) } : { value: null, shown: "unread" },
+			...(trigger.band ? { threshold: { value: trigger.band.threshold } } : {}),
 		};
 	};
 
 	/** Names a fired trigger read. */
 	const namesOf = (record: OwnerRecord<Automation>, value: string | number | boolean, label: string): FireNames => {
 		const { trigger } = record.body;
-		const names = trigger.kind === "crossing" ? crossingNames(trigger) : null;
-		return names && Object.keys(names).length > 0 ? names : { value: { value }, field: { value: label } };
+		const plain: FireNames = { value: { value }, field: { value: label } };
+		switch (trigger.kind) {
+			case "expression":
+				return expressionNames(record.id, trigger);
+			case "crossing": {
+				const names = crossingNames(trigger);
+				return Object.keys(names).length > 0 ? names : plain;
+			}
+			case "value":
+			case "event":
+			case "time":
+			case "interval":
+				return plain;
+			default:
+				return trigger satisfies never;
+		}
 	};
 
 	/** Empty when no sensor reads it. */
@@ -83,5 +132,5 @@ export function createAutomationWords(deps: WordsDeps) {
 		};
 	};
 
-	return { sentenceOf, watched, namesOf, crossingNames };
+	return { sentenceOf, watched, namesOf, crossingNames, expressionNames };
 }

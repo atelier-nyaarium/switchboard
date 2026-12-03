@@ -57,6 +57,13 @@ export type TellWhen = (typeof TELL_WHEN)[number];
 export const CROSSING_DIRECTIONS = ["above", "below"] as const;
 export type CrossingDirection = (typeof CROSSING_DIRECTIONS)[number];
 
+export const EXPRESSION_TYPES = ["boolean", "number"] as const;
+export type ExpressionType = (typeof EXPRESSION_TYPES)[number];
+export const TRIGGER_SOURCE_MAX = 1_000;
+export const BAND_NEEDS_NUMBER = "a number has a band, and only a number";
+const bandFits = (trigger: { type: ExpressionType; band?: unknown }): boolean =>
+	(trigger.type === "number") === (trigger.band !== undefined);
+
 export const AutomationConditionSchema = z
 	.strictObject(AssistantRuleConditionSchema.shape)
 	.meta({ id: "AutomationCondition" });
@@ -98,6 +105,28 @@ export const AutomationTriggerSchema = z
 				quietSec: gateSec(AUTOMATION_COOL_DOWN_MAX_SEC),
 			})
 			.refine(quietFits, { message: QUIET_OVER_COOL_DOWN, path: ["quietSec"] }),
+		/** A typed expression's value. */
+		z
+			.strictObject({
+				kind: z.literal("expression"),
+				/** One console expression. */
+				source: z.string().min(1).max(TRIGGER_SOURCE_MAX),
+				type: z.enum(EXPRESSION_TYPES),
+				/** A number's threshold. */
+				band: z
+					.strictObject({
+						direction: z.enum(CROSSING_DIRECTIONS),
+						threshold: z.number(),
+						deadZone: z.number().nonnegative(),
+					})
+					.meta({ id: "ExpressionBand" })
+					.optional(),
+				coolDownSec: z.number().int().min(0).max(AUTOMATION_COOL_DOWN_MAX_SEC),
+				holdSec: gateSec(AUTOMATION_HOLD_MAX_SEC),
+				quietSec: gateSec(AUTOMATION_COOL_DOWN_MAX_SEC),
+			})
+			.refine(quietFits, { message: QUIET_OVER_COOL_DOWN, path: ["quietSec"] })
+			.refine(bandFits, { message: BAND_NEEDS_NUMBER, path: ["band"] }),
 		/** A local time on its weekdays. */
 		z.strictObject({
 			kind: z.literal("time"),
@@ -120,6 +149,7 @@ export type AutomationTrigger = z.infer<typeof AutomationTriggerSchema>;
 export type EventTrigger = Extract<AutomationTrigger, { kind: "event" }>;
 export type ValueTrigger = Extract<AutomationTrigger, { kind: "value" }>;
 export type CrossingTrigger = Extract<AutomationTrigger, { kind: "crossing" }>;
+export type ExpressionTrigger = Extract<AutomationTrigger, { kind: "expression" }>;
 export type ClockTrigger = Extract<AutomationTrigger, { kind: "time" | "interval" }>;
 
 export const AutomationActionSchema = z
@@ -295,6 +325,12 @@ export const AUTOMATION_TRIGGERS = {
 			{ name: "threshold", description: "The threshold" },
 		],
 	},
+	expression: {
+		names: [
+			{ name: "value", description: "The expression's value" },
+			{ name: "threshold", description: "A number's threshold" },
+		],
+	},
 	time: { names: TIME_NAMES },
 	interval: { names: TIME_NAMES },
 } as const satisfies Record<AutomationTriggerKind, { names: readonly AutomationTriggerName[] }>;
@@ -307,9 +343,29 @@ export const AUTOMATION_TRIGGER_NAMES: Readonly<Record<AutomationTriggerKind, re
 	event: triggerNames("event"),
 	value: triggerNames("value"),
 	crossing: triggerNames("crossing"),
+	expression: triggerNames("expression"),
 	time: triggerNames("time"),
 	interval: triggerNames("interval"),
 };
+
+/** A trigger's names, no boolean threshold. */
+export const triggerNamesOf = (trigger: AutomationTrigger): readonly string[] =>
+	trigger.kind === "expression" && !trigger.band
+		? AUTOMATION_TRIGGER_NAMES.expression.filter((name) => name !== "threshold")
+		: AUTOMATION_TRIGGER_NAMES[trigger.kind];
+
+/** A filled message's bound. */
+export const TELL_FILLED_MAX = 8_192;
+
+/** An action as a step read it: a tell's message filled. */
+export const ResolvedActionSchema = z.union([
+	z.strictObject({
+		kind: z.literal("tell_assistant"),
+		when: z.enum(TELL_WHEN),
+		message: z.string().min(1).max(TELL_FILLED_MAX).optional(),
+	}),
+	AutomationActionSchema,
+]);
 
 export const AutomationSchema = z
 	.strictObject({
@@ -669,7 +725,7 @@ export const ConsoleAutomationPreviewResultSchema = z
 			.max(16)
 			.optional(),
 		/** Text filled from `names`. */
-		filled: z.string().max(4_000).optional(),
+		filled: z.string().max(TELL_FILLED_MAX).optional(),
 		/** Why the text cannot be saved, and where. */
 		placeholder: z
 			.object({
@@ -678,6 +734,26 @@ export const ConsoleAutomationPreviewResultSchema = z
 				message: z.string().max(200),
 			})
 			.meta({ id: "AutomationPreviewPlaceholder" })
+			.optional(),
+		/** The source, read now. */
+		expression: z
+			.object({
+				/** One line. */
+				shown: z.string().max(200).optional(),
+				/** The value's type. */
+				type: z.string().max(16).optional(),
+				/** Against the declared type. */
+				mismatch: z.boolean().optional(),
+				issue: z
+					.object({
+						start: z.number().int().nonnegative(),
+						end: z.number().int().nonnegative(),
+						message: z.string().max(200),
+					})
+					.meta({ id: "AutomationExpressionIssue" })
+					.optional(),
+			})
+			.meta({ id: "AutomationExpressionPreview" })
 			.optional(),
 		/** Condition error or warning. */
 		condition: z

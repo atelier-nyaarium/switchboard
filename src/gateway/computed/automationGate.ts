@@ -29,18 +29,28 @@ export interface GateSettings {
 
 /** Null means ungated. */
 export const gateOf = (trigger: AutomationTrigger): GateSettings | null => {
-	if (trigger.kind === "event") {
-		return { holdMs: 0, coolDownMs: (trigger.coolDownSec ?? 0) * 1000, quietMs: (trigger.quietSec ?? 0) * 1000 };
+	switch (trigger.kind) {
+		case "event":
+			return {
+				holdMs: 0,
+				coolDownMs: (trigger.coolDownSec ?? 0) * 1000,
+				quietMs: (trigger.quietSec ?? 0) * 1000,
+			};
+		case "crossing":
+		case "expression":
+			return {
+				holdMs: (trigger.holdSec ?? 0) * 1000,
+				coolDownMs: trigger.coolDownSec * 1000,
+				quietMs: (trigger.quietSec ?? 0) * 1000,
+			};
+		case "value":
+			return { holdMs: 0, coolDownMs: trigger.coolDownSec * 1000, quietMs: 0 };
+		case "time":
+		case "interval":
+			return null;
+		default:
+			return trigger satisfies never;
 	}
-	if (trigger.kind === "crossing") {
-		return {
-			holdMs: (trigger.holdSec ?? 0) * 1000,
-			coolDownMs: trigger.coolDownSec * 1000,
-			quietMs: (trigger.quietSec ?? 0) * 1000,
-		};
-	}
-	if (trigger.kind === "value") return { holdMs: 0, coolDownMs: trigger.coolDownSec * 1000, quietMs: 0 };
-	return null;
 };
 
 export type GateVerdict = "pass" | "cooling" | "quiet";

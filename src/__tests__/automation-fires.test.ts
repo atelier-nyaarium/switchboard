@@ -19,7 +19,7 @@ import {
 	stepRow,
 	triggerRow,
 } from "../gateway/computed/automationLog.js";
-import { QUEUE_MAX_EVENTS, roomFor } from "../gateway/computed/automationOutbox.js";
+import { QUEUE_MAX_BYTES, QUEUE_MAX_EVENTS, roomFor } from "../gateway/computed/automationOutbox.js";
 import type { AutomationEffect } from "../gateway/computed/automationRunner.js";
 import { begun, dueAt, type Nature, RETRY_FOR_MS, recovered, type Step } from "../gateway/computed/automationSteps.js";
 
@@ -306,6 +306,26 @@ describe("room in the outbox", () => {
 
 		expect([...(room?.dropped ?? [])]).toEqual([["beta", 1]]);
 		expect(room?.events.map((event) => event.member)).not.toContain("automation:beta:500");
+	});
+});
+
+describe("room in the outbox by size", () => {
+	const sized = (owner: string, at: number, bytes: number) => ({
+		member: `automation:${owner}:${at}`,
+		at,
+		body: { title: owner, fields: { message: "x".repeat(bytes) } },
+	});
+
+	it("takes room from the automation holding the most bytes, never the one with the most entries", () => {
+		const held = [
+			...Array.from({ length: 40 }, (_, at) => sized("small", at, 100)),
+			...Array.from({ length: 34 }, (_, at) => sized("large", 500 + at, 8_000)),
+		];
+
+		const room = roomFor(held, sized("large", 999, 8_000), 1_000);
+
+		expect([...(room?.dropped ?? [])].map(([owner]) => owner)).toEqual(["large"]);
+		expect(Buffer.byteLength(JSON.stringify(room?.events))).toBeLessThanOrEqual(QUEUE_MAX_BYTES);
 	});
 });
 

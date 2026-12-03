@@ -1,4 +1,4 @@
-import { fitOf, functionReads, type TriggerGiven, triggerGiven } from "../../shared/automation-fit.js";
+import { fitOf, functionReads, namesRead, type TriggerGiven, triggerGiven } from "../../shared/automation-fit.js";
 import {
 	type Address,
 	below,
@@ -28,6 +28,8 @@ import {
 	type AutomationTrigger,
 	FUNCTION_STEP_KINDS,
 	type FunctionArg,
+	ResolvedActionSchema,
+	triggerNamesOf,
 } from "../../shared/schemasAutomation.js";
 import {
 	type AutomationIssue,
@@ -300,6 +302,26 @@ const literalArgs = (action: Record<string, unknown>): Record<string, StepArg> =
 		),
 	);
 
+const OWN_ENTITY = "automations";
+export const READS_ITSELF = "a trigger's expression cannot read automations";
+
+interface SourceIssue {
+	start: number;
+	end: number;
+	message: string;
+}
+
+/** Why a trigger's source cannot be saved, and where. */
+export function triggerSourceIssue(
+	placeholders: { expression: (source: string, names: readonly string[]) => SourceIssue | null } | undefined,
+	source: string,
+): SourceIssue | null {
+	const found = placeholders?.expression(source, []);
+	if (found) return found;
+	// Never its own state.
+	return namesRead(source).has(OWN_ENTITY) ? { start: 0, end: source.length, message: READS_ITSELF } : null;
+}
+
 /** `unread`: a function row held but not readable here. */
 export function createAutomationValidity(
 	deps: ValidityDeps,
@@ -318,6 +340,9 @@ export function createAutomationValidity(
 			return deps.fields.check(crossingField(body.trigger));
 		}
 		if (isClock(body.trigger)) return clockIssue(body.trigger);
+		if (body.trigger.kind === "expression") {
+			return triggerSourceIssue(deps.placeholders?.(), body.trigger.source)?.message ?? null;
+		}
 		const { field, becomes } = body.trigger;
 		const type = deps.fields.typeOf(field);
 		if (!type) return deps.fields.invalidOf(field) ?? "no such field";
@@ -338,6 +363,11 @@ export function createAutomationValidity(
 		}
 		if (trigger.kind === "event")
 			return triggerGiven("event", { eventFields: deps.eventFields?.(trigger.source) ?? [] });
+		if (trigger.kind === "expression") {
+			const given = triggerGiven("expression", { fieldType: trigger.type === "number" ? "number" : "text" });
+			const named = triggerNamesOf(trigger);
+			return { ...given, names: given.names.filter((held) => named.includes(held.name)) };
+		}
 		return triggerGiven(trigger.kind);
 	};
 
@@ -415,7 +445,9 @@ export function createAutomationValidity(
 			if (param.kind === "choice" && !(param.options ?? []).some((option) => option.value === value))
 				return { param: param.name, message: `${String(value)} is not one of its values` };
 		}
-		if (literalOnly && !AutomationActionSchema.safeParse(literal).success) return { message: STEP_UNFIT };
+		// A read step's text is filled.
+		const schema = names === null ? ResolvedActionSchema : AutomationActionSchema;
+		if (literalOnly && !schema.safeParse(literal).success) return { message: STEP_UNFIT };
 		return null;
 	}
 
@@ -617,7 +649,7 @@ export function createAutomationValidity(
 		if (trigger !== null) yield { at: "trigger", message: trigger };
 		const healed = body.trigger.kind === "event" ? (deps.eventWarning?.(body.trigger) ?? null) : null;
 		if (healed !== null) yield { at: "choice", message: healed };
-		const names = AUTOMATION_TRIGGER_NAMES[body.trigger.kind];
+		const names = triggerNamesOf(body.trigger);
 		const cuts: Record<Unfollowed, (id: string) => RunFunctionCut | null> = {
 			"not-expanded": () => null,
 			// Moves strip event users.
@@ -721,7 +753,7 @@ export function createAutomationValidity(
 	}
 
 	const actionStops = (body: Automation, action: LeafAction): boolean => {
-		const issue = argsIssue(action.kind, literalArgs(action), AUTOMATION_TRIGGER_NAMES[body.trigger.kind]);
+		const issue = argsIssue(action.kind, literalArgs(action), triggerNamesOf(body.trigger));
 		return issue !== null && stops(stepLevel(issue));
 	};
 
@@ -730,7 +762,7 @@ export function createAutomationValidity(
 		kind: string,
 		values: Readonly<Record<string, unknown>>,
 	): { action: LeafAction } | { refused: string } {
-		const parsed = AutomationActionSchema.safeParse({ ...values, kind });
+		const parsed = ResolvedActionSchema.safeParse({ ...values, kind });
 		if (!parsed.success || parsed.data.kind === "run_function") return { refused: STEP_UNFIT };
 		const issue = argsIssue(kind, literalArgs(parsed.data), null);
 		return issue ? { refused: issue.message } : { action: parsed.data };

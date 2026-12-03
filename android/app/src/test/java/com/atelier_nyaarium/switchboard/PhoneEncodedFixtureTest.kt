@@ -5,6 +5,8 @@ import com.atelier_nyaarium.switchboard.assistant.AutomationDraft
 import com.atelier_nyaarium.switchboard.assistant.EditContext
 import com.atelier_nyaarium.switchboard.assistant.IntervalUnit
 import com.atelier_nyaarium.switchboard.assistant.TriggerDraft
+import com.atelier_nyaarium.switchboard.assistant.BandDraft
+import com.atelier_nyaarium.switchboard.assistant.GateDraft
 import com.atelier_nyaarium.switchboard.assistant.StepDraft
 import com.atelier_nyaarium.switchboard.assistant.conditionOf
 import com.atelier_nyaarium.switchboard.assistant.offerOf
@@ -106,7 +108,7 @@ class PhoneEncodedFixtureTest {
 	/** What the editor saves, typed as an owner types it. */
 	private val edited = listOf(
 		"a crossing that switches a plug and tells with a message" to draft(
-			TriggerDraft.Crossing(SANDBOX_SENSOR, "temperature", "below", "35.6", "0.9", "10", "C"),
+			TriggerDraft.Crossing(SANDBOX_SENSOR, "temperature", BandDraft("below", "35.6", "0.9"), GateDraft(coolDownMin = "10"), "C"),
 			plugDraft(SANDBOX_DEVICE, "on"),
 			toldDraft("quietly", "It is {reading} at {device}."),
 		),

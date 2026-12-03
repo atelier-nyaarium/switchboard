@@ -30,7 +30,22 @@ class SourceAutomationsTest {
 		)
 
 		assertEquals(listOf("github-a", "github-b"), triggeredBy("github", rows).map { it.id })
-		assertEquals(listOf("outside-cold", "outside-damp"), usedBy("ce:1c", rows).map { it.id })
+		assertEquals(listOf("outside-cold", "outside-damp"), usedBy("ce:1c", "Outside", rows).map { it.id })
+	}
+
+	@Test
+	fun `an expression reads a sensor by its whole quoted id or name`() {
+		val expression = { id: String, source: String -> row(id, AutomationTrigger.Expression(source, "number", coolDownSec = 0L)) }
+		val rows = listOf(
+			expression("by-name", "sensors.value(\"Freezer\", \"temperature\")"),
+			expression("by-id", "sensors.value(\"ce:1c\", \"temperature\")"),
+			expression("longer-name", "sensors.value(\"Freezer 2\", \"temperature\")"),
+			expression("bare-word", "Freezer"),
+			row("crossing", AutomationTrigger.Crossing("ce:1c", "temperature", "below", 2.0, 0.5, 600L)),
+		)
+
+		assertEquals(listOf("by-name", "by-id", "crossing"), usedBy("ce:1c", "Freezer", rows).map { it.id })
+		assertEquals(listOf("by-id", "crossing"), usedBy("ce:1c", "", rows).map { it.id })
 	}
 
 	@Test

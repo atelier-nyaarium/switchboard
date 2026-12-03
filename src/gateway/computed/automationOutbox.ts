@@ -2,12 +2,15 @@
 
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { TELL_WHEN, type TellWhen } from "../../shared/schemasAutomation.js";
+import { TELL_FILLED_MAX, TELL_WHEN, type TellWhen } from "../../shared/schemasAutomation.js";
 
 export const QUEUE_MAX_EVENTS = 256;
-export const QUEUE_MAX_BYTES = 64 * 1024;
+export const QUEUE_MAX_BYTES = 256 * 1024;
 /** A told title or field. */
 export const TOLD_FIELD_MAX = 1_000;
+/** A told message may hold a record as JSON. */
+export const TOLD_MESSAGE_MAX = TELL_FILLED_MAX;
+export const MESSAGE_TOO_LONG = "the message was too long to tell";
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 /** Within retention. */
 export const retained = (entry: { at: number }, now: number): boolean => now - entry.at < RETENTION_MS;
@@ -48,7 +51,7 @@ export interface QueueState {
 const EventBodySchema = z.strictObject({
 	title: z.string().max(TOLD_FIELD_MAX),
 	fields: z
-		.record(z.string().max(FIELD_NAME_MAX), z.string().max(TOLD_FIELD_MAX))
+		.record(z.string().max(FIELD_NAME_MAX), z.string().max(TOLD_MESSAGE_MAX))
 		.refine((fields) => Object.keys(fields).length <= FIELDS_MAX),
 	/** Absent: quietly. */
 	when: z.enum(TELL_WHEN).optional(),
@@ -73,6 +76,8 @@ export interface AutomationOutbox {
 const queueBytes = (events: readonly QueueEntry[]) => Buffer.byteLength(JSON.stringify(events));
 
 export const clip = (text: string) => text.slice(0, TOLD_FIELD_MAX);
+/** Never cut: JSON breaks. */
+export const toldMessage = (text: string) => (text.length > TOLD_MESSAGE_MAX ? MESSAGE_TOO_LONG : text);
 
 /** The one writer of `when`. */
 const toldEntry = (member: string, when: TellWhen, title: string, fields: Record<string, string>, at: number) => ({
@@ -108,12 +113,17 @@ export function roomFor(
 	let bytes = queueBytes(entries);
 	const dropped: Dropped = new Map();
 	while (entries.length > QUEUE_MAX_EVENTS || bytes > QUEUE_MAX_BYTES) {
+		// Over bytes alone: shares are bytes.
+		const sized = entries.length <= QUEUE_MAX_EVENTS;
+		const weight = (held: QueueEntry) => (sized ? queueBytes([held]) : 1);
 		const shares = new Map<string | null, number>();
-		for (const held of owners) if (held) shares.set(held.owner, (shares.get(held.owner) ?? 0) + 1);
+		owners.forEach((held, index) => {
+			if (held) shares.set(held.owner, (shares.get(held.owner) ?? 0) + weight(entries[index] as QueueEntry));
+		});
 		let largest: { owner: string | null; count: number } | null = null;
 		for (const [held, count] of shares) {
 			const asks = asker !== null && asker.owner === held;
-			const counted = count + (asks ? 1 : 0);
+			const counted = count + (asks ? weight(entry) : 0);
 			if (!largest || counted > largest.count || (counted === largest.count && asks))
 				largest = { owner: held, count: counted };
 		}

@@ -1,6 +1,7 @@
 package com.atelier_nyaarium.switchboard
 
 import com.atelier_nyaarium.switchboard.assistant.SourceFields
+import com.atelier_nyaarium.switchboard.assistant.ExpressionType
 import com.atelier_nyaarium.switchboard.assistant.TRIGGER_EVENT
 import com.atelier_nyaarium.switchboard.assistant.UnfollowedFunction
 import com.atelier_nyaarium.switchboard.assistant.WalkAction
@@ -62,6 +63,8 @@ import com.atelier_nyaarium.switchboard.proto.AutomationPreviewCondition
 import com.atelier_nyaarium.switchboard.proto.AutomationLastRun
 import com.atelier_nyaarium.switchboard.proto.AutomationLastStep
 import com.atelier_nyaarium.switchboard.proto.AutomationPreviewPlaceholder
+import com.atelier_nyaarium.switchboard.proto.AutomationExpressionPreview
+import com.atelier_nyaarium.switchboard.proto.ExpressionBand
 import com.atelier_nyaarium.switchboard.proto.AutomationPreviewMatch
 import com.atelier_nyaarium.switchboard.proto.AutomationPreviewName
 import com.atelier_nyaarium.switchboard.proto.AutomationRow
@@ -86,6 +89,7 @@ private const val MINUTE_MS = 60_000L
 private const val HOUR_MS = 60 * MINUTE_MS
 internal const val SANDBOX_SENSOR = "ce:1c:44:06:3c:5d"
 internal const val SANDBOX_DEVICE = "aa:bb:cc:dd:ee:01"
+private const val SANDBOX_BACKLOG = "watches.result(\"Queues\").queues.max(\"backlog\")"
 
 /** Changes on first check. */
 internal const val SANDBOX_CHANGING_FUNCTION = "night-lamp"
@@ -108,6 +112,7 @@ internal val SANDBOX_SERVES = AutomationServes(
 			"measure" to "What it measures",
 			"threshold" to "The threshold",
 		),
+		trigger("expression", "value" to "The expression's value", "threshold" to "A number's threshold"),
 		trigger("time", "time" to "The time it came round"),
 		trigger("interval", "time" to "The time it came round"),
 	),
@@ -275,6 +280,22 @@ internal class SandboxAutomationGateway(
 		return AutomationRow(id, 4L, automation, sentence, lastRanAt = ranAgoMs?.let { now() - it })
 	}
 
+	private fun backlog(): AutomationRow {
+		val automation = Automation(
+			enabled = true,
+			trigger = AutomationTrigger.Expression(
+				source = SANDBOX_BACKLOG,
+				type = "number",
+				band = ExpressionBand("above", 500.0, 50.0),
+				coolDownSec = 3_600L,
+				holdSec = 900L,
+				quietSec = 600L,
+			),
+			actions = listOf(AutomationAction.TellAssistant("now")),
+		)
+		return AutomationRow("queue-backlog", 1L, automation, "$SANDBOX_BACKLOG goes above 500")
+	}
+
 	private fun evening(): AutomationRow {
 		val automation = Automation(
 			enabled = true,
@@ -426,6 +447,7 @@ internal class SandboxAutomationGateway(
 					sentence = "Outside thermometer temperature goes below 35.6 °F",
 				),
 				crossing("outside-hot", "above", 30.0, enabled = false, ranAgoMs = null, sentence = "Outside thermometer temperature goes above 86.0 °F"),
+				backlog(),
 				evening(),
 				pointing(
 					"warm-room",
@@ -861,8 +883,23 @@ internal class SandboxAutomationGateway(
 			AutomationPreviewName("measure", "Temperature"),
 			AutomationPreviewName("threshold", "${trigger.threshold} °C"),
 		)
+		is AutomationTrigger.Expression -> listOfNotNull(
+			AutomationPreviewName("value", sandboxExpression(trigger).shown),
+			trigger.band?.let { AutomationPreviewName("threshold", "${it.threshold}") },
+		)
 		is AutomationTrigger.Time, is AutomationTrigger.Interval -> listOf(AutomationPreviewName("time", "18:00"))
 		is AutomationTrigger.Value, is AutomationTrigger.Unknown -> emptyList()
+	}
+
+	/** Canned: text for "severity", else 12. */
+	private fun sandboxExpression(trigger: AutomationTrigger.Expression): AutomationExpressionPreview {
+		val got = if ("severity" in trigger.source) "Text" else "Number"
+		val declared = ExpressionType.entries.find { it.wire == trigger.type }?.label
+		return AutomationExpressionPreview(
+			shown = if (got == "Text") "\"ok\"" else "12",
+			type = got,
+			mismatch = (got != declared).takeIf { it },
+		)
 	}
 
 	/** First unknown placeholder. */
@@ -922,6 +959,7 @@ internal class SandboxAutomationGateway(
 			names = names,
 			filled = filled,
 			placeholder = placeholder,
+			expression = (trigger as? AutomationTrigger.Expression)?.let(::sandboxExpression),
 			condition = ask.condition?.let { sandboxCondition(it, names) },
 		)
 	}

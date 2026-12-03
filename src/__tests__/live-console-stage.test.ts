@@ -616,6 +616,10 @@ describe("live console read-only fence", () => {
 			devices.flushReadings();
 			expect({ files: filesOf(dataDir), snapshot }).toEqual(before);
 			expect(hostOps).toEqual(["bleListen"]);
+			// Silent sensor has no value.
+			clock += 31 * 60_000;
+			const silent = await stage.answer("host", EVERY_MEMBER["sensors.value"] as string);
+			expect(silent.kind).toBe("error");
 		} finally {
 			await devices.close();
 		}

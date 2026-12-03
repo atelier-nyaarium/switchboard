@@ -324,7 +324,7 @@ internal data class ScriptSignature(val name: String?, val params: List<String>,
 internal fun scriptSignature(draft: AutomationDraft, tree: String?, offer: AutomationOffer): ScriptSignature {
 	val name = if (tree == null) (draft.runs as? RunsHead.Points)?.pointing?.name else draft.targets[tree]?.name
 	val params = draft.wireParamsOf(tree).map { "${it.name}: ${it.type.replaceFirstChar { first -> first.uppercase() }}" }
-	val given = offer.names(draft.trigger.kind).map { it.name }
+	val given = triggerNames(offer, draft.trigger).map { it.name }
 	return ScriptSignature(name?.takeIf { it.isNotBlank() }, params, given)
 }
 

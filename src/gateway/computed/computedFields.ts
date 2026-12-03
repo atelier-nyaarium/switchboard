@@ -92,6 +92,10 @@ export interface ComputedFieldsDeps {
 	derived?: () => readonly DerivedField[];
 }
 
+const TRIGGER_ONLY = "only an automation's own trigger reads its expression";
+const readsTrigger = (field: ComputedField): boolean =>
+	field.nodes.some((node) => node.kind === "field" && node.ref.source === "expression");
+
 const computedRefs = (field: ComputedField) =>
 	field.nodes.flatMap((node) => (node.kind === "field" && node.ref.source === "computed" ? [node.ref.id] : []));
 
@@ -163,7 +167,10 @@ export function createComputedFields(deps: ComputedFieldsDeps) {
 		kinds: { [COMPUTED_KIND]: ComputedFieldSchema },
 		max: COMPUTED_FIELDS_MAX,
 		newIncarnation: deps.newIncarnation,
-		refusal: (candidate, others) => resolve([...others, candidate], reader()).invalid.get(candidate.id) ?? null,
+		refusal: (candidate, others) =>
+			readsTrigger(candidate.body)
+				? { path: ["nodes"], message: TRIGGER_ONLY, code: "invalid_ref" }
+				: (resolve([...others, candidate], reader()).invalid.get(candidate.id) ?? null),
 		label: "computed fields",
 	});
 

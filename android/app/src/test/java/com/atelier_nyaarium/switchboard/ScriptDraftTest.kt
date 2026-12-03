@@ -321,7 +321,8 @@ class ScriptDraftTest {
 		val draft = opened(listOf(plugStep("on"))).startedScript(null, "a").typedScript(null, "x(")
 		val asked = scriptParseOp(draft, null, draft.offered())!!
 		val broken = draft.parsedInto(null, asked, issues, draft.offered())
-		val moved = broken.copy(trigger = (broken.trigger as com.atelier_nyaarium.switchboard.assistant.TriggerDraft.Crossing).copy(threshold = "31"))
+		val crossing = broken.trigger as com.atelier_nyaarium.switchboard.assistant.TriggerDraft.Crossing
+		val moved = broken.copy(trigger = crossing.copy(band = crossing.band.copy(threshold = "31")))
 		val stale = moved.parsedInto(null, asked, steps(plugStep("off")), moved.offered())
 
 		assertEquals(moved, stale)

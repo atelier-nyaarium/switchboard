@@ -47,7 +47,7 @@ internal fun previewRead(ops: AutomationOps, gatewayId: String, ask: ConsoleOp.A
 		val asked = ask ?: return@LaunchedEffect
 		delay(PREVIEW_DEBOUNCE_MS)
 		val answer = ops.preview(gatewayId, asked)
-		read = PreviewRead(answer, failed = answer == null)
+		read = PreviewRead(answer, failed = answer == null, asked = asked)
 	}
 	return read
 }
@@ -129,7 +129,7 @@ internal fun AutomationEditorPage(
 	val trigger = askedTrigger(draft, fields, sources, offer)
 	val pointing = draft.runsDraft() as? RunsDraft.Pointing
 	val previewScope = functionPreviewScopeOf(draft.runsDraft())
-	val triggerRead = previewRead(ops, gatewayId, previewAsk(trigger, null, previewScope))
+	val triggerRead = previewRead(ops, gatewayId, previewAsk(previewTrigger(draft, fields, sources, offer), null, previewScope))
 	var confirmingDelete by remember(key) { mutableStateOf(false) }
 	var asking by remember(key) { mutableStateOf<AutomationSaid.Confirm?>(null) }
 	var askingErrors by remember(key) { mutableStateOf<ErrorsAsk?>(null) }
@@ -155,6 +155,27 @@ internal fun AutomationEditorPage(
 	val runs = runsView(draft, fields, offer, rows, said, check, drawn)
 
 	val ref = draft.text
+	ref?.let { triggerSourceAt(draft, it) }?.let { expression ->
+		val consoles by repo.liveConsoleOps.state.collectAsState()
+		val console = consoles[gatewayId]
+		LaunchedEffect(gatewayId) { repo.command { liveConsoleOps.open(gatewayId) } }
+		val shown = expressionSaidOf(expression, triggerRead)
+		TextPageEditor(
+			title = "Expression",
+			value = expression.source,
+			max = Protocol.Wire.TRIGGER_SOURCE_MAX,
+			names = emptyList(),
+			mode = TextMode.EXPRESSION,
+			issueOf = { text -> sourceSpan(text, shown) },
+			description = sourceDescription(console?.description),
+			ids = console?.ids,
+			shapes = emptyMap(),
+			enabled = can.edit,
+			onChange = { text -> edit { it.onExpression { held -> held.copy(source = text) } } },
+			onBack = { edit { it.copy(text = null) } },
+		) { ExpressionSaidBlock(shown) }
+		return
+	}
 	val textOf = ref?.let { textParam(draft, it, offer) }
 	val shownText = ref?.let { textAt(draft, it, offer) }
 	val shownCondition = ref?.let { conditionAt(draft, it) }

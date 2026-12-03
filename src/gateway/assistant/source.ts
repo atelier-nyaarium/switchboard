@@ -9,6 +9,8 @@ export { SOURCE_ID_RE } from "../../shared/schemasAutomation.js";
 /** Per poll. A source pages past it. */
 export const MAX_POLL_EVENTS = 500;
 const MAX_FIELDS = 32;
+/** A told field's bound. */
+const FIELD_VALUE_MAX = 8_192;
 
 export const SourceEventSchema = z.strictObject({
 	/** The source's own id, as its actions take it. */
@@ -18,7 +20,7 @@ export const SourceEventSchema = z.strictObject({
 	title: z.string().max(1_000),
 	/** Rule match fields, by name. */
 	fields: z
-		.record(z.string().max(64), z.string().max(1_000))
+		.record(z.string().max(64), z.string().max(FIELD_VALUE_MAX))
 		.refine((fields) => Object.keys(fields).length <= MAX_FIELDS, `at most ${MAX_FIELDS} fields`),
 	url: z.string().max(2_000).optional(),
 	/** Set by a source that decides for itself. */

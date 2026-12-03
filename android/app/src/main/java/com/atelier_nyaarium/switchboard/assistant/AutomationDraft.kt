@@ -22,6 +22,7 @@ import com.atelier_nyaarium.switchboard.proto.AutomationTrigger
 import com.atelier_nyaarium.switchboard.proto.ConsoleAutomationPreviewResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleOp
 import com.atelier_nyaarium.switchboard.proto.Protocol
+import com.atelier_nyaarium.switchboard.proto.Protocol.Wire.GivenType
 
 internal sealed interface AutomationSlot {
 	data class Held(val id: String) : AutomationSlot
@@ -135,9 +136,26 @@ internal data class AutomationDraft(
 
 	fun withSource(source: String): AutomationDraft = onEvent { it.copy(source = source, conditions = emptyList()) }
 
-	fun withEventCoolDown(typed: String): AutomationDraft = onEvent { it.copy(coolDownMin = minutesInput(typed)) }
+	/** A clock has no gate. */
+	fun withGate(change: (GateDraft) -> GateDraft): AutomationDraft = copy(
+		trigger = when (val held = trigger) {
+			is TriggerDraft.Event -> held.copy(gate = change(held.gate))
+			is TriggerDraft.Crossing -> held.copy(gate = change(held.gate))
+			is TriggerDraft.Expression -> held.copy(gate = change(held.gate))
+			is TriggerDraft.Time, is TriggerDraft.Interval -> held
+		},
+	)
 
-	fun withEventQuiet(typed: String): AutomationDraft = onEvent { it.copy(quietMin = minutesInput(typed)) }
+	fun withBand(change: (BandDraft) -> BandDraft): AutomationDraft = copy(
+		trigger = when (val held = trigger) {
+			is TriggerDraft.Crossing -> held.copy(band = change(held.band))
+			is TriggerDraft.Expression -> held.copy(band = change(held.band))
+			is TriggerDraft.Event, is TriggerDraft.Time, is TriggerDraft.Interval -> held
+		},
+	)
+
+	fun onExpression(change: (TriggerDraft.Expression) -> TriggerDraft.Expression): AutomationDraft =
+		(trigger as? TriggerDraft.Expression)?.let { copy(trigger = change(it)) } ?: this
 
 	/** A kind swapped away comes back as it was left. */
 	fun swapped(kinds: Set<String>, fresh: () -> TriggerDraft?): AutomationDraft {
@@ -335,8 +353,13 @@ internal fun fieldsOf(draft: AutomationDraft, sources: List<AssistantSource>): S
 internal fun fittingAutomation(draft: AutomationDraft, offer: AutomationOffer): Automation? = draft.toAutomation(offer)
 
 /** What its trigger gives a function. */
-internal fun givenOf(draft: AutomationDraft, fields: SourceFields): TriggerGiven =
-	triggerGiven(draft.trigger.kind, eventFields = fields.specs.map { it.field })
+internal fun givenOf(draft: AutomationDraft, fields: SourceFields): TriggerGiven {
+	val trigger = draft.trigger
+	val type = (trigger as? TriggerDraft.Expression)?.let { if (it.type == ExpressionType.NUMBER) GivenType.NUMBER else GivenType.TEXT }
+	val given = triggerGiven(trigger.kind, fieldType = type, eventFields = fields.specs.map { it.field })
+	val lacked = namesLacked(trigger)
+	return given.copy(names = given.names.filterNot { it.name in lacked })
+}
 
 /** A crossing's measure; null otherwise. */
 internal fun measureOf(draft: AutomationDraft): String? = (draft.trigger as? TriggerDraft.Crossing)?.measure?.takeIf { it.isNotBlank() }
@@ -383,6 +406,17 @@ internal fun askedTrigger(
 	draft.builtTrigger(offer)?.takeIf {
 		triggerOffered(draft, sources, offer) && draft.conditions.all(fields::fits)
 	}
+
+/** The trigger's own preview. */
+internal fun previewTrigger(
+	draft: AutomationDraft,
+	fields: SourceFields,
+	sources: List<AssistantSource>,
+	offer: AutomationOffer,
+): AutomationTrigger? = when (val trigger = draft.trigger) {
+	is TriggerDraft.Expression -> expressionAsk(trigger, offer)
+	is TriggerDraft.Event, is TriggerDraft.Crossing, is TriggerDraft.Time, is TriggerDraft.Interval -> askedTrigger(draft, fields, sources, offer)
+}
 
 internal fun openedDraft(
 	slot: AutomationSlot,

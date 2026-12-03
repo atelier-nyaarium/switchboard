@@ -84,7 +84,7 @@ internal fun flowSheet(graph: FlowGraph, facts: FlowFactsMap, rows: List<Automat
 				rows.firstOrNull { it.id == id }?.let { SheetUser(id, it.sentence) }
 			},
 		)
-		is FlowKey.Source, is FlowKey.Sensor, is FlowKey.Field, FlowKey.Schedule, is FlowKey.Trigger,
+		is FlowKey.Source, is FlowKey.Sensor, is FlowKey.Expression, is FlowKey.Field, FlowKey.Schedule, is FlowKey.Trigger,
 		is FlowKey.Plug, is FlowKey.Named, FlowKey.Assistant, FlowKey.Ifttt, is FlowKey.Other -> FlowSheet.OfThing(
 			label = node.label,
 			touches = graph.lines.indices

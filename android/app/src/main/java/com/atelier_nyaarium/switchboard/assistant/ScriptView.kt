@@ -246,7 +246,7 @@ internal fun ScriptEditorPage(
 		title = "Script",
 		value = typed.text,
 		max = Protocol.Wire.SCRIPT_SOURCE_MAX,
-		names = scriptNamesHere(namesHere(offer, draft.trigger.kind, null, scriptParamsOf(draft, tree)), typed.names),
+		names = scriptNamesHere(namesHere(offer, draft.trigger, null, scriptParamsOf(draft, tree)), typed.names),
 		mode = TextMode.SCRIPT,
 		issueOf = { text -> markedIssue(issues)?.takeIf { text == typed.text }?.let { it.start.toInt().coerceAtMost(text.length) until maxOf(it.end.toInt(), it.start.toInt() + 1).coerceAtMost(text.length) } },
 		description = vocabulary?.description,

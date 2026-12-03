@@ -580,6 +580,6 @@ class StepCardsTest {
 		assertEquals("Retry for is 1 to 60 minutes", settingsIssue(draft.copy(retryForMin = "90")))
 		assertNull(draft.copy(retryForMin = "90").toAutomation(FN_OFFER))
 		assertEquals(null, draft.copy(retryForMin = "").toAutomation(FN_OFFER)?.retryForMin)
-		assertEquals(null, (draft.withEventCoolDown("").toAutomation(FN_OFFER)?.trigger as AutomationTrigger.Event).coolDownSec)
+		assertEquals(null, (draft.withGate { it.copy(coolDownMin = "") }.toAutomation(FN_OFFER)?.trigger as AutomationTrigger.Event).coolDownSec)
 	}
 }
