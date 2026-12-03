@@ -106,7 +106,6 @@ private fun UsesSection(repo: ChatRepository, state: ChatState, gatewayId: Strin
 				verticalArrangement = Arrangement.spacedBy(2.dp),
 			) {
 				Text(row.sentence, style = MaterialTheme.typography.bodyLarge, color = if (on) Color.Unspecified else dim)
-				Text(doesText(row.automation, context.served), style = MaterialTheme.typography.bodySmall, color = dim)
 				row.invalid?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 			}
 		}

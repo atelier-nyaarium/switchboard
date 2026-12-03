@@ -161,6 +161,7 @@ object Protocol {
 		const val AUTOMATION_ACTIONS_MAX: Int = 256
 		const val AUTOMATION_INTERVAL_MAX_MIN: Int = 10080
 		const val AUTOMATION_COOL_DOWN_MAX_SEC: Int = 86400
+		const val AUTOMATION_LABEL_MAX: Int = 80
 		const val RETRY_FOR_MIN_DEFAULT: Int = 10
 		const val RETRY_FOR_MIN_MIN: Int = 1
 		const val RETRY_FOR_MIN_MAX: Int = 60
@@ -5764,7 +5765,8 @@ data class AutomationPreviewMatch(
 @Serializable
 data class AutomationPreviewName(
 	val name: String,
-	val shown: String,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val shown: String? = null,
 )
 
 @Serializable

@@ -85,8 +85,12 @@ class TextPageRulesTest {
 
 		assertEquals(crossing, untyped.map { it.name })
 		assertEquals(listOf(true, true, true, true), untyped.map { it.description.isNotEmpty() && it.shown == null })
+		// Absent shown: description alone.
+		assertEquals(listOf("The reading now"), untyped.take(1).map { it.says })
+		assertEquals(listOf("The reading now"), namesHere(offer, "crossing", listOf(AutomationPreviewName("reading"))).take(1).map { it.says })
 		assertEquals(crossing, answered.map { it.name })
 		assertEquals(listOf("1.8 °C", null, null, null), answered.map { it.shown })
+		assertEquals("The reading now · 1.8 °C", answered.first { it.name == "reading" }.says)
 		assertEquals(listOf("time"), namesHere(offer, "time", null).map { it.name })
 		assertEquals(emptyList<Any>(), namesHere(offer.copy(triggers = emptyList()), "crossing", null))
 	}

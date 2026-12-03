@@ -6,6 +6,7 @@ import com.atelier_nyaarium.switchboard.assistant.AutomationSaid
 import com.atelier_nyaarium.switchboard.assistant.EditContext
 import com.atelier_nyaarium.switchboard.assistant.PointMode
 import com.atelier_nyaarium.switchboard.assistant.RunsIssue
+import com.atelier_nyaarium.switchboard.assistant.RunsNote
 import com.atelier_nyaarium.switchboard.assistant.SaidAt
 import com.atelier_nyaarium.switchboard.assistant.StepDraft
 import com.atelier_nyaarium.switchboard.assistant.draftRunsIssue
@@ -157,7 +158,7 @@ class FunctionDraftTest {
 		val waiting = runsView(picked, none, serving.offer, listOf(plain))!!
 
 		assertEquals(listOf(ValueSource.Unset, ValueSource.Unset), waiting.values.map { it.source })
-		assertEquals(com.atelier_nyaarium.switchboard.assistant.RunsNote.Unset("lamp"), waiting.note)
+		assertEquals(listOf(RunsNote.Unset("lamp"), RunsNote.Unset("times")), waiting.values.map { it.note })
 		// Unset args save.
 		assertNull((written(functionSaveOf(picked, none, serving.offer, confirmed = false)!!.automation).single() as AutomationAction.RunFunction).args)
 		val set = picked.withFunctionArg(paramKey(picked, "lamp"), SANDBOX_DEVICE).withFunctionArg(paramKey(picked, "times"), "3")

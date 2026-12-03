@@ -78,47 +78,49 @@ Router's record names. That Gateway feeds it events. The session decides what to
       when it runs next. New opens the editor on
       a Gateway a new automation can start on, asking which when there are several
       (`newAutomationGateways`). A row opens the editor where its Gateway holds its trigger, and an
-      action this build cannot draw is kept as sent; an event automation's opens only in the home's
-      group (`AutomationGroup.edits`).
-    - **The editor:** When shows "Event arrives", "Value crosses" and "Time comes", each selectable
+      action this build cannot draw is drawn unsupported and saved as sent; an event automation's opens only in the home's
+      group (`opensIn`).
+    - **The editor:** When shows "Event", "Crossing" and "Schedule", each selectable
       where the Gateway offers it (`offersChoice`).
       - **An event** takes a Source, the conditions, an optional Cool-down, and "Would have matched
         N of the last M" from `automation_preview`, a fold that opens to the matches. A condition is
-        a Field, a Test and its values as chips: a choice field adds from a menu that omits the
+        a Field, an Operator and its values as chips: a choice field adds from a menu that omits the
         values it holds, a text field adds typed chips and refuses one already listed, case aside
-        (`valueAddOf`, `valueRefusal`). With more than one value the test reads as its list label
+        (`valueAddOf`, `valueRefusal`). With more than one value the operator reads as its list label
         ("is any of"). A second chip and "does not contain" are offered only where the Gateway
-        answers `serves.conditions` (`servedTests`, `valuesMax`).
-      - **A crossing** takes a Value from the numbers the Gateway's sensors read, "Goes below" or
+        answers `serves.conditions` (`servedOperators`, `valuesMax`).
+      - **A crossing** takes a Reading from the numbers the Gateway's sensors read, "Goes below" or
         "Goes above", a Threshold and a Dead zone in the owner's unit, and a Cool-down in minutes.
       - **A clock** is "At a time" (a time picked on a clock, in the phone's zone, and the weekdays)
-        or "Every" (a count of minutes, hours or days). Every automation also takes a "Keep trying"
+        or "Every" (a count of minutes, hours or days). Every automation also takes a "Retry for"
         in minutes, blank for the Gateway's ten.
       - **Runs** is a list of cards (`cardsDraw` in `assistant/CardsDraw.kt`): an action, an If with
-        its Condition and its two sides ("Otherwise" for the second), a Switch, a Try with "If it
-        fails", a Wait, "Stop here" and a Note. A card draws everything it owns inside its border:
+        its Condition and its two sides ("Else" for the second), a Switch, a Try with its Catch, a
+        Wait, a Return, a Variable, a Parallel, a Start task, an Await task, a Throw, a Comment and
+        a Run function; a step no card can draw shows its title, script line and an "Edit in
+        script". A card draws everything it owns inside its border:
         its fields, each side's label and chips, the side's steps indented as cards of their own, and
-        "+ Case", "+ Else if", DEFAULT or ELSE (`cardBlocks` groups the rows by depth). Each list
+        "+ Case", "+ Branch", "+ Else if", DEFAULT or ELSE (`cardBlocks` groups the rows by depth). Each list
         ends in "+ Add step", which offers the Gateway's actions and then the statements it runs
         (`statementsOffered`). A condition's values and a case's values are the same outlined chip
         with an X, a tap anywhere on it removing it (`ValueChip`), and a case's + is `AddChip`. An
         issue line drawn on its own starts with a capital (`issueText`). A card has its remove and a
         move menu (`moveChoices`, read when it opens): up or down its own list, into the end of each
-        side of the card above it, named as the card draws it ("Into Otherwise above", "Into If it
-        fails above", "Into CASE Mention above"; labels that repeat are numbered, "Into Else if 2
+        side of the card above it, named as the card draws it ("Into Else above", "Into Catch
+        above", "Into CASE Mention above"; labels that repeat are numbered, "Into Else if 2
         above"), and out of the card drawing it, landing right after that card. A move that would
         not land, or would turn a card into an else-if link or a link into a card (`linkKeys`), is
         not offered. A card shows how the last
         run went on it while the editor shows what is stored (`lastRunShown`). A
         body holding a statement the Gateway does not run opens read-only. With no name, cards that
         are all plain actions save flat, anything else as an unnamed function. Where the Gateway
-        serves functions, the Runs block (`runsView`) also offers "Run a function" and draws a
-        pointer with its values, who else runs it and what an edit reaches (`docs/fields.md`,
+        serves functions, the Runs block (`runsView`) also offers "Run function" and draws a
+        pointer with its arguments, who else runs it and what an edit reaches (`docs/fields.md`,
         Functions).
       - **An else-if chain:** an If offers "+ Else if", which puts a fresh If in the last link's
         else, holding what that else held (`withElseIf`). An If whose else is exactly one If is drawn
         as one flat card (`chainOf`): "If" once in its header, then a branch per link with its
-        Expression and body, a later link removable (`withoutLink`), and ELSE last. The stored form
+        Condition and body, a later link removable (`withoutLink`), and ELSE last. The stored form
         stays a chain of `if` in `else`, and each edit names its link's own key, so an untouched
         chain writes back byte for byte.
       - **A Switch** draws its Subject, then one CASE branch per case labelled by its value chips,
@@ -130,30 +132,31 @@ Router's record names. That Gateway feeds it events. The session decides what to
         a warning, drawn before the check answers; the check's issues for a case are not drawn again
         on the card. The case the last run took is marked on its branch, its card and its script line
         (`scriptLines`).
-      - **A Call card** picks a named function (less any whose calls reach back to this one) or "New
-        function", and draws one row per value the function declares: typed by its type, or a name
-        read where the call runs, with Clear; a value the trigger gives reads "from the trigger"
+      - **A Run function card** (`assistant/RunFunctionCards.kt`) picks a named function (less any
+        whose runs reach back to this one) or "New
+        function", and draws one row per parameter the function declares: typed by its type, or a name
+        read where the run happens, with Clear; a parameter the trigger gives reads "from the trigger"
         instead. "Open its steps" shows that function's cards on a page of their own, edited inside
         the automation's edit, under the other automations those edits reach. Save sends each
-        function the automation still calls and that changed, and the automation's page names one
-        that needs attention. The card says "A step in it needs attention." when its function, or
-        one it calls, holds a refusal, a problem or an error the check found (`callLine`), and "It
-        changed elsewhere." with Reload when its function was edited elsewhere since it was opened.
-      - **The action cards** are "Tell the assistant" with Now or Quietly and a Message; "Switch a
-        plug" with the plug and On, Off or Toggle; "Send to IFTTT" with an event name and three
-        values. A dangerous action says "Asks once when saved", and the save asks "Run without
-        asking?" before it sends again.
+        function the automation still runs and that changed, and the automation's page names one
+        that needs attention. The card says its issue counts ("2 errors · 1 warning") when its function, or
+        one it runs, holds a refusal, a problem or an error the check found (`runFunctionLine`), and "This
+        function changed elsewhere." with Reload when its function was edited elsewhere since it was opened.
+      - **The action cards** are "Tell the assistant" with Now or Quietly and a Message; "Set device"
+        with the device and On, Off or Toggle; "Send to IFTTT" with an event name and three
+        values. A confirming action says "Asks for confirmation when saved", and the save asks "Confirm what it does", naming each one, with Allow before it sends again.
       - **A text page:** a Message or an IFTTT value opens on its own page when tapped
-        (`HoleTextEditor`): the text with each hole coloured as the Console colours an expression, a
+        (`TextPageEditor`): the text with each placeholder coloured as the Console colours an expression, a
         count against its cap, "Names here" with the trigger's names from its Gateway's row, each with
         its description and, once the preview has answered, what it holds (`namesHere`), then the
-        Console's entities, and the Console's hint and completions above the keyboard for the hole
-        under the cursor. Its back arrow returns to the automation with the text kept. An If's
+        Console's entities, and the Console's hint and completions above the keyboard for the placeholder
+        under the cursor. Its back arrow returns to the automation with the text as typed. An If's
         Condition opens the same page in expression mode (`TextMode.EXPRESSION`): one expression, bare
-        names, and under it "True right now", "False right now" or why it cannot tell, from
-        `automation_preview`'s `condition` (`conditionAsk`). A Switch's Subject opens it too, with no
-        preview (`subjectAt`). Any text that holds a hole shows the Gateway's filled form in a box
-        labelled Preview, or the hole it refused, on both pages.
+        names, and under it the issue a save would refuse or the warning that the newest event makes
+        it neither true nor false, from `automation_preview`'s `condition` (`conditionAsk`); no
+        preview of the value itself. A Switch's Subject, a Variable's Value and an Await's Task open
+        it too, as expressions with no preview (`expressionAt`). Any text that holds a placeholder shows the Gateway's filled form in a box
+        labelled Preview, or the placeholder it refused, on both pages.
       - **The menu:** Delete sits in the top bar's menu and asks first, as every record page's
         removal does (`RemoveMenu`); "Run now" sits above it for a saved automation with nothing
         changed, and the Gateway's answer is drawn under Runs (`automation_run`). Back on a changed
@@ -167,13 +170,14 @@ Router's record names. That Gateway feeds it events. The session decides what to
       error colour, a warning in the outline tone, and what no card holds under the Runs block.
       Before the check answers, a card's own hint with no cause is drawn in the outline tone.
       Issues never disable Save, and a save that lands with them says so (`savedIssuesLine`). Save
-      waits only on what the phone cannot write (`runsIssue`): no steps, a Call with no function, an
-      action the Gateway does not offer, a value removed under a step, a cleared shared name, a bad
-      value name.
+      waits only on what the phone cannot write (`runsIssue`): no steps, a Run function with no
+      function, an
+      action the Gateway does not offer, a variable or task name it cannot write, a cleared shared name, a bad
+      parameter name.
     - **A function that changed elsewhere** shows a line and Reload in the Runs block and disables
       Save. Reload reads the Gateway's function again (`AutomationOps.reloadFunction`,
       `reloadedFunction`): its steps and revision replace the draft's, the automation's own
-      settings stay, a typed value carries to the value of the same name and type, and a line says
+      settings stay, a typed argument carries to the parameter of the same name and type, and a line says
       when step edits were dropped. `docs/fields.md` (The save op) holds the Gateway's side.
     - **`AutomationOps`** follows `PolicyOps`: the list per Gateway, nothing durable on the phone, a
       fenced toggle per row, and the editor's edit session (`EditorSessions`), so Back loses no
@@ -557,7 +561,7 @@ cannot rewrite what sorts its own events.
   takes every event. The other triggers and the actions are in `docs/fields.md`. `tell_assistant`
   takes `when`: `now` wakes, `quietly` leaves the event in the inbox. A tell with a `message` is
   told through the automations' outbox as its own event, so the lane decides a wake only from tells
-  with none. A condition is a field the source declares, a test and its value: one string, or a
+  with none. A condition is a field the source declares, an operator and its value: one string, or a
   list of up to `CONDITION_VALUES_MAX` (256). `valuesOf` is the one read of either shape, on both
   runtimes, and the phone writes through `conditionOf`.
 - **Every match fires:** an event that does not say how it tells asks its source's armed event
@@ -569,15 +573,15 @@ cannot rewrite what sorts its own events.
   choice list (`enumeration`) carries value and label pairs, takes `is` and `is_not`, and compares
   the exact value; labels are display only. Text takes `is`, `is_not`, `contains` and
   `contains_not`, case ignored. `is` and `contains` hold for any of the values, `is_not` and
-  `contains_not` for none of them. A missing field fails every test on it, the negative ones
-  included. A number or bytes field takes no tests, and a kind the phone does not know is shown
+  `contains_not` for none of them. A missing field fails every operator on it, the negative ones
+  included. A number or bytes field takes no operators, and a kind the phone does not know is shown
   but never offered (`docs/fields.md`).
 - **The stored form:** `canonicalConditions` trims each value of ASCII whitespace at its edges
   (`trimRuleValue`), drops a blank and an exact repeat of an earlier value, and stores one
   value left as a string, none as blank. The phone's `conditionOf` writes the same form, pinned by
   the vectors.
-- **One check:** `conditionsIssue` in `schemasAssistantRules.ts` names an undeclared field, a test
-  its kind does not take and a blank value; each reads the automation `unarmed`. `eventIssue` adds
+- **One check:** `conditionsIssue` in `schemasAssistantRules.ts` names an undeclared field, an
+  operator its kind does not take and a blank value; each reads the automation `inactive`. `eventIssue` adds
   that this Gateway holds the source and that the source does not tell its own events. A choice
   value its field no longer offers is a warning (`conditionsWarning`, `eventWarning`, the `choice`
   issue): the automation stays armed and that value matches nothing.
@@ -591,16 +595,16 @@ cannot rewrite what sorts its own events.
   `tests/fixtures/assistant-rules/vectors.json` pins the parse, the fit, the warning and the stored
   form on both runtimes, and its `matches` the matching in TypeScript alone.
 - **The Gateway writes each row's sentence:** from the trigger, the source's `brief` then each
-  condition as field label, test and option labels joined by ", ", the test's list label with more
+  condition as field label, operator and option labels joined by ", ", the operator's list label with more
   than one value ("GitHub: reason is any of review requested, mention"), or "every event" when
-  there are none (`eventSentence`). `TEST_LABELS` and `LIST_TEST_LABELS` live in `field-types.ts`
+  there are none (`eventSentence`). `OPERATOR_LABELS` and `LIST_OPERATOR_LABELS` live in `field-types.ts`
   and are generated into `FieldTypes`. Nothing stores it.
 - **No drop, no ping:** GitHub threads are cleared at GitHub through `source/github_done`, and the
   agent alone decides what is worth telling the owner.
 - **Ops:** `automation_list` answers each row with its revision, sentence, `invalid`, `errors`,
   `lastRanAt` and a clock's `nextRunAt`, and `serves`, what this Gateway's automations can hold,
-  `serves.conditions` naming the tests a condition takes and how many values. A move whose event
-  automations hold a list or a test a destination lacks is refused on the phone (`carryRefusal`,
+  `serves.conditions` naming the operators a condition takes and how many values. A move whose event
+  automations hold a list or an operator a destination lacks is refused on the phone (`carryRefusal`,
   `ConditionsNotServed`). `automation_put` carries the whole record at the revision it read, 0 to
   add, and answers a refusal with the held row; `automation_delete` carries the revision it read.
   `automation_preview` runs an event trigger over the source's live first page: how many of the
@@ -612,9 +616,10 @@ cannot rewrite what sorts its own events.
   effect rather than repeating it.
 - **Before a save:** `automation_preview` answers an event trigger's matches as above, and for any
   trigger its names as they stand now (`names`; an event's are its newest match's). Sent a `text`,
-  it answers the text filled from those names (`filled`) or the hole that cannot be kept (`hole`).
+  it answers the text filled from those names (`filled`) or the placeholder a save would refuse
+  (`placeholder`).
   `automation_list` answers `serves`: the trigger kinds, each action's catalogue row (kind, label,
-  `danger`, `home` and its parameters), the numbers its sensors read and its switches. The phone's
+  `confirm`, `home` and its parameters), the numbers its sensors read and its devices. The phone's
   editor offers and draws exactly that.
 - **`lastRanAt`:** a value automation's last fire, the last time an effect of it ran, or the last
   time an event automation's wake landed. The lane reports the events whose wake committed
@@ -628,14 +633,14 @@ cannot rewrite what sorts its own events.
   `FlowMapView.kt`): Automations shows as a List or a Map, the choice kept on the phone, one band
   per Gateway in the List's order. Each band's graph is derived from that Gateway's listing alone:
   `flowGraph` reads what starts each automation, then the walk (`reached`) for what it points at,
-  calls and acts on, so a named function is one node every automation that reaches it leads to,
-  an unnamed one stays in its automation's pill, and a device a step names by a value is followed
-  to the literal its pointer or call gives. `flowFacts` maps the last runs onto it by step path
+  runs and acts on, so a named function is one node every automation that reaches it leads to,
+  an unnamed one stays in its automation's pill, and a device a step names by an argument is followed
+  to the literal its pointer or run gives. `flowFacts` maps the last runs onto it by step path
   (how its newest part ended, whether it happened or is happening, where a failure nothing caught
   began, whether it runs only on failure), and colour, pattern and weight are each one `when` over
   a fact, as the key ruled. A step inside a switch case draws its own line per case, labelled by
   the case's values or "default" (`FlowCase`), shared by every automation that reaches that
-  function. A plug is `FlowKey.Plug`. Tapping selects and dims what is outside its reach, and the
+  function. A device is `FlowKey.Plug`. Tapping selects and dims what is outside its reach, and the
   card under the band says what was tapped; Replay plays the selected automation's last run by its step times
   (a beat a step when it has none), each long gap shortened.
 

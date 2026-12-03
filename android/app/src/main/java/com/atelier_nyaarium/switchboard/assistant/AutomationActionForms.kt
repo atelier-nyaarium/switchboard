@@ -144,9 +144,7 @@ private fun TemplateField(
 internal fun TextPreviewBlock(value: String, preview: TextPreview, refused: AutomationSaid.Placeholder?) {
 	val dim = MaterialTheme.colorScheme.onSurfaceVariant
 	when (preview) {
-		TextPreview.Plain -> Unit
-		TextPreview.Asking -> Text("Checking", style = MaterialTheme.typography.bodySmall, color = dim)
-		TextPreview.Unread -> Text("Could not preview this text.", style = MaterialTheme.typography.bodySmall, color = dim)
+		TextPreview.Plain, TextPreview.Asking, TextPreview.Unread -> Unit
 		is TextPreview.Filled -> Card(Modifier.fillMaxWidth()) {
 			Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
 				Text("Preview", style = MaterialTheme.typography.labelSmall, color = dim)

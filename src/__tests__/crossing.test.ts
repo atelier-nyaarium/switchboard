@@ -220,7 +220,7 @@ describe("a crossing", () => {
 			text: "Set {degrees}",
 			params: [{ name: "degrees", type: "text" }],
 		});
-		expect(unset.names?.at(-1)).toEqual({ name: "degrees", shown: "not set" });
+		expect(unset.names?.at(-1)).toEqual({ name: "degrees" });
 		expect(unset.filled).toBe((await PLACEHOLDERS.fill("Set {degrees}", {})).text);
 	});
 
@@ -308,6 +308,8 @@ describe("a crossing", () => {
 		);
 
 		expect(preview.condition).toEqual({});
+		// Nothing held: no shown.
+		expect(preview.names).toEqual([{ name: "event" }, { name: "source" }]);
 	});
 
 	it("keeps the names and the fill beside a condition", async () => {

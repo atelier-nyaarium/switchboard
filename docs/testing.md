@@ -274,7 +274,7 @@ which is not a Gateway that could not be read.
 
 | case | Gateway | behavior |
 |---|---|---|
-| a function changes under its editor | full | the automation at 23:00 runs "Night lamp" (`SANDBOX_MOVING_FUNCTION`); the first check asked about it moves that function once, so the editor shows the changed line and Reload, and a reload draws the new steps |
+| a function changes under its editor | full | the automation at 23:00 runs "Night lamp" (`SANDBOX_CHANGING_FUNCTION`); the first check asked about it moves that function once, so the editor shows the changed line and Reload, and a reload draws the new steps |
 
 **What it cannot show.** The sandbox answers after a round trip rather than at once, which is what
 makes a screen keyed on its own load visible here, but it is still one process with no socket: a

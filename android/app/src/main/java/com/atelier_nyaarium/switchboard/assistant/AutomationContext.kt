@@ -11,7 +11,6 @@ import com.atelier_nyaarium.switchboard.ListEmpty
 import com.atelier_nyaarium.switchboard.Lookup
 import com.atelier_nyaarium.switchboard.editStanding
 import com.atelier_nyaarium.switchboard.proto.AssistantSource
-import com.atelier_nyaarium.switchboard.proto.Automation
 import com.atelier_nyaarium.switchboard.proto.AutomationConditionServes
 import com.atelier_nyaarium.switchboard.proto.AutomationFunctionServes
 import com.atelier_nyaarium.switchboard.proto.AutomationRow
@@ -162,12 +161,4 @@ internal fun functionsServedBy(listing: AutomationListing?): FunctionsServed = w
 	is ListAnswer.Listed -> listing.serves?.functions?.let { FunctionsServed.Serves(it, listing.serves?.conditions) } ?: FunctionsServed.None
 	ListAnswer.NotServed -> FunctionsServed.None
 	ListAnswer.Unreachable, null -> FunctionsServed.Unreachable
-}
-
-/** Unknown names kinds raw. */
-internal fun doesText(automation: Automation, served: Served): String = when (served) {
-	is Served.Known -> written(automation).joinToString(" · ") { action ->
-		doesLine(actionDraftOf(action, served.offer), kindOf(action), served.offer)
-	}
-	is Served.Unknown -> written(automation).joinToString(" · ") { action -> kindOf(action) }
 }

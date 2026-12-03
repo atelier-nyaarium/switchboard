@@ -228,23 +228,3 @@ internal fun withReference(action: ActionDraft, param: String, reference: Functi
 	is ActionDraft.Filled -> action.copy(values = action.values + (param to ""), references = action.references + (param to reference))
 	is ActionDraft.Unsupported -> action
 }
-
-/** A flat row's text. */
-internal fun doesLine(action: ActionDraft, kind: String, offer: AutomationOffer): String =
-	actionLineOf(action, kind, offer) + if (homeOnly(kind, offer)) " (only where the assistant lives)" else ""
-
-/** Its label, then what its choices, device and words are set to. */
-private fun actionLineOf(action: ActionDraft, kind: String, offer: AutomationOffer): String {
-	val draft = action as? ActionDraft.Filled ?: return offer.labelOf(kind)
-	val row = offer.action(draft.kind) ?: return draft.kind
-	val set = row.params.mapNotNull { param ->
-		val value = draft.values[param.name].orEmpty()
-		when (param.paramKind) {
-			ActionParamKind.CHOICE -> param.options.find { it.value == value }?.label
-			ActionParamKind.DEVICE -> offer.devices.find { it.device == value }?.name
-			ActionParamKind.WORD -> value.takeIf { it.isNotBlank() }
-			ActionParamKind.TEXT, ActionParamKind.FUNCTION, ActionParamKind.ARGS, null -> null
-		}
-	}
-	return if (set.isEmpty()) row.label else "${row.label}: ${set.joinToString(", ")}"
-}

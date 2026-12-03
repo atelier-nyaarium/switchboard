@@ -47,13 +47,14 @@ export async function previewAutomation(
 	const listed = AUTOMATION_TRIGGER_NAMES[trigger.kind]
 		.flatMap((name) => {
 			const held = names?.[name];
-			return held ? [{ name, shown: shownOf(held) }] : [{ name, shown: "nothing yet" }];
+			return held ? [{ name, shown: shownOf(held) }] : [{ name }];
 		})
 		.concat(
-			params.map((param) => ({
-				name: param.name,
-				shown: paramNames[param.name] ? shownOf(paramNames[param.name]) : "not set",
-			})),
+			params.map((param) =>
+				paramNames[param.name]
+					? { name: param.name, shown: shownOf(paramNames[param.name]) }
+					: { name: param.name },
+			),
 		);
 	const placeholders = deps.placeholders();
 	const scope = placeholderNames(AUTOMATION_TRIGGER_NAMES[trigger.kind], params);

@@ -353,6 +353,10 @@ internal fun AutomationDraft.plusFunctionParam(): AutomationDraft = when (val he
 	RunsHead.Unnamed, is RunsHead.Unlisted -> this
 }
 
+/** The key just added. */
+internal fun addedParamKey(draft: AutomationDraft): String? =
+	(draft.runs as? RunsHead.Points)?.pointing?.params?.lastOrNull()?.key
+
 internal fun AutomationDraft.withFunctionArg(key: String, text: String): AutomationDraft = when (val head = runs) {
 	is RunsHead.Points -> copy(runs = RunsHead.Points(head.pointing.copy(args = head.pointing.args + (key to text))))
 	is RunsHead.Unnamed, is RunsHead.Unlisted -> this

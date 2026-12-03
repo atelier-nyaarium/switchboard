@@ -244,6 +244,8 @@ internal data class AutomationDraft(
 	val scripted: Boolean = false,
 	/** Open script page. */
 	val scriptPage: ScriptPage? = null,
+	/** Blank names none. */
+	val label: String = "",
 ) {
 	fun runsDraft(): RunsDraft = runsOf(runs, steps)
 
@@ -455,7 +457,7 @@ internal data class AutomationDraft(
 	fun automationOf(trigger: AutomationTrigger, actions: List<AutomationAction>): Automation? {
 		if (settingsIssue(this) != null) return null
 		return Automation(
-			label = original?.label,
+			label = label.trim().takeIf { it.isNotEmpty() },
 			enabled = enabled,
 			trigger = trigger,
 			actions = actions,
@@ -469,6 +471,7 @@ internal data class AutomationDraft(
 			enabled != opened.enabled ||
 			runs != opened.runs ||
 			retryForMin != opened.retryForMin ||
+			label != opened.label ||
 			script?.unread() == true ||
 			callees.values.any { it.holdsWork() }
 }
@@ -595,6 +598,7 @@ internal fun automationDraftOf(row: AutomationRow, context: EditContext, display
 		original = row.automation,
 		display = display,
 		retryForMin = row.automation.retryForMin?.toString().orEmpty(),
+		label = row.automation.label.orEmpty(),
 	)
 	// Functions only where served.
 	val functions = offer.functions ?: return draft

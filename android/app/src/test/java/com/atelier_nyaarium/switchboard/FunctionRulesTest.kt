@@ -1,6 +1,7 @@
 package com.atelier_nyaarium.switchboard
 
 import com.atelier_nyaarium.switchboard.assistant.ActionDraft
+import com.atelier_nyaarium.switchboard.assistant.AutomationDraft
 import com.atelier_nyaarium.switchboard.assistant.FunctionLine
 import com.atelier_nyaarium.switchboard.assistant.FunctionParamDraft
 import com.atelier_nyaarium.switchboard.assistant.FunctionParamReference
@@ -21,19 +22,33 @@ import com.atelier_nyaarium.switchboard.assistant.TypeWord
 import com.atelier_nyaarium.switchboard.assistant.ValueIssue
 import com.atelier_nyaarium.switchboard.assistant.ValueSource
 import com.atelier_nyaarium.switchboard.assistant.automationDeleteTakes
+import com.atelier_nyaarium.switchboard.assistant.automationDraftOf
 import com.atelier_nyaarium.switchboard.assistant.functionLine
 import com.atelier_nyaarium.switchboard.assistant.offerOf
-import com.atelier_nyaarium.switchboard.assistant.unnamedLine
+import com.atelier_nyaarium.switchboard.assistant.paramTable
+import com.atelier_nyaarium.switchboard.assistant.ParamArg
+import com.atelier_nyaarium.switchboard.assistant.ParamLine
+import com.atelier_nyaarium.switchboard.assistant.ParamRow
+import com.atelier_nyaarium.switchboard.assistant.ParamTable
 import com.atelier_nyaarium.switchboard.assistant.pickerChoices
 import com.atelier_nyaarium.switchboard.assistant.pointedAt
+import com.atelier_nyaarium.switchboard.assistant.pointedTo
+import com.atelier_nyaarium.switchboard.assistant.plusFunctionParam
 import com.atelier_nyaarium.switchboard.assistant.reachLine
 import com.atelier_nyaarium.switchboard.assistant.RunsNote
 import com.atelier_nyaarium.switchboard.assistant.runsIssue
-import com.atelier_nyaarium.switchboard.assistant.runsNote
+import com.atelier_nyaarium.switchboard.assistant.runsView
 import com.atelier_nyaarium.switchboard.assistant.saveAnswerOf
 import com.atelier_nyaarium.switchboard.assistant.triggerGiven
 import com.atelier_nyaarium.switchboard.assistant.valueIssue
+import com.atelier_nyaarium.switchboard.assistant.valueNote
 import com.atelier_nyaarium.switchboard.assistant.valueRows
+import com.atelier_nyaarium.switchboard.assistant.argsByName
+import com.atelier_nyaarium.switchboard.assistant.wireParams
+import com.atelier_nyaarium.switchboard.assistant.withFunctionArg
+import com.atelier_nyaarium.switchboard.assistant.withFunctionName
+import com.atelier_nyaarium.switchboard.assistant.EditContext
+import com.atelier_nyaarium.switchboard.assistant.SourceFields
 import com.atelier_nyaarium.switchboard.proto.Automation
 import com.atelier_nyaarium.switchboard.proto.AutomationAction
 import com.atelier_nyaarium.switchboard.proto.AutomationFunction
@@ -45,7 +60,6 @@ import com.atelier_nyaarium.switchboard.proto.ConsoleAutomationSaveResult
 import com.atelier_nyaarium.switchboard.proto.FunctionParam
 import com.atelier_nyaarium.switchboard.proto.FunctionReads
 import com.atelier_nyaarium.switchboard.proto.FunctionStep
-import com.atelier_nyaarium.switchboard.proto.SwitchCase
 import com.atelier_nyaarium.switchboard.proto.Protocol.Wire.AutomationSaveRecord
 import com.atelier_nyaarium.switchboard.proto.Protocol.Wire.AutomationSaveRefusalCode
 import com.atelier_nyaarium.switchboard.proto.Protocol.Wire.GivenType
@@ -180,7 +194,9 @@ class FunctionRulesTest {
 		val offer = offerOf(SANDBOX_SERVES, away = false, functions = listOf(blink, tooWarm, frost))
 		val pointing = pointedAt(RunsDraft.Flat(emptyList()), "mine", blink, offer)
 		fun issue(runs: RunsDraft) = runsIssue(runs, "mine", given, offer)
-		fun note(runs: RunsDraft) = runsNote(runs, given, offer)
+		fun note(runs: RunsDraft) = (runs as? RunsDraft.Pointing)?.let { pointed ->
+			valueRows(pointed.wireParams(), given, pointed.argsByName(), measure = null).map { row -> row.param?.let { valueNote(it, row.source, offer) } }
+		}
 		val mistyped = pointing.copy(args = argsByName(pointing, mapOf("lamp" to SANDBOX_DEVICE, "times" to "two")))
 		val set = pointing.copy(args = argsByName(pointing, mapOf("lamp" to SANDBOX_DEVICE, "times" to "3")))
 
@@ -189,12 +205,78 @@ class FunctionRulesTest {
 		val unknown = StepDraft.Action("unknown", ActionDraft.Unsupported(AutomationAction.Unknown("chime", buildJsonObject { put("kind", "chime") })))
 		assertEquals(RunsIssue.NotAStep("unknown"), issue(RunsDraft.Pointing("new", 0L, "Chime", emptyList(), listOf(unknown), emptyMap(), AutomationAction.RunFunction(function = "new"), PointMode.NEW, null)))
 		assertEquals(listOf<RunsIssue?>(null, null, null), listOf(pointing, mistyped, set).map(::issue))
-		assertEquals(listOf(RunsNote.Unset("lamp"), RunsNote.BadValue("times", ValueIssue.NOT_A_NUMBER), null), listOf(pointing, mistyped, set).map(::note))
+		assertEquals(
+			listOf(
+				listOf(RunsNote.Unset("lamp"), RunsNote.Unset("times")),
+				listOf(null, RunsNote.BadValue("times", ValueIssue.NOT_A_NUMBER)),
+				listOf(null, null),
+			),
+			listOf(pointing, mistyped, set).map(::note),
+		)
 		// Clearing a shared name waits for Make unique.
 		val shared = pointedAt(RunsDraft.Flat(emptyList()), "mine", tooWarm, offer).copy(name = "")
 		assertEquals(RunsIssue.SharedName(2), issue(shared))
 		assertNull(issue(shared.copy(mode = PointMode.UNIQUE)))
 		assertNull(runsIssue(pointedAt(RunsDraft.Flat(emptyList()), "outside", frost, offer).copy(name = ""), "outside", given, offer))
+	}
+
+	@Test
+	fun theRunsBlockLaysItsParametersOutAsOneTable() {
+		val warm = functionRow(
+			"warm",
+			"Warm up",
+			listOf("mine"),
+			params = listOf(FunctionParam("room", "device"), FunctionParam("degrees", "number")),
+			reads = FunctionReads(listOf("reading"), emptyList()),
+		)
+		val readsIt = functionRow("reads-it", "Reads it", listOf("mine"), params = listOf(FunctionParam("reading", "number")), reads = FunctionReads(listOf("reading"), emptyList()))
+		val bare = functionRow("bare", "Bare", listOf("mine"), reads = FunctionReads(listOf("reading"), emptyList()))
+		val offer = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warm, readsIt, bare))
+		val none = SourceFields(emptyList())
+		fun pointed(fn: AutomationFunctionRow): AutomationDraft =
+			automationDraftOf(automationRow("mine", "My room above 26 °C", listOf(AutomationAction.TellAssistant("now"))), EditContext(offer, emptyList()))!!.pointedTo(fn, offer)
+		fun arg(draft: AutomationDraft, name: String, text: String): AutomationDraft =
+			draft.withFunctionArg((draft.runsDraft() as RunsDraft.Pointing).params.single { it.param.name == name }.key, text)
+
+		// Named: params, then a read.
+		val table = paramTable(runsView(arg(arg(pointed(warm), "room", SANDBOX_DEVICE), "degrees", "21"), none, offer, emptyList())!!)
+		assertEquals(listOf(true, true), listOf(table.header, table.add))
+		assertEquals(listOf("room", "degrees", "reading"), table.rows.map { it.name })
+		assertEquals(listOf(true, true, false), table.rows.map { it is ParamRow.Param })
+		assertEquals(listOf(ParamArg.Own(SANDBOX_DEVICE), ParamArg.Own("21")), table.rows.take(2).map { (it as ParamRow.Param).arg })
+		assertEquals(TypeWord.Measure("temperature"), (table.rows[2] as ParamRow.Given).type)
+		assertEquals(listOf(null, null), table.rows.take(2).map { (it as ParamRow.Param).line })
+
+		// Param the trigger gives.
+		val given = paramTable(runsView(pointed(readsIt), none, offer, emptyList())!!)
+		assertEquals(listOf(ParamArg.FromTrigger), given.rows.map { (it as ParamRow.Param).arg })
+		assertEquals(listOf(TypeWord.Measure("temperature")), given.rows.map { (it as ParamRow.Param).type })
+		assertEquals(0, given.rows.count { it is ParamRow.Given })
+
+		// Unnamed, empty: head alone.
+		val cleared = runsView(pointed(bare).withFunctionName(""), none, offer, emptyList())!!
+		assertEquals(true, canAddParam(cleared))
+		assertEquals(ParamTable(false, emptyList(), false), paramTable(cleared))
+		val flat = runsView(automationDraftOf(automationRow("flat", "s", listOf(AutomationAction.DeviceSet(SANDBOX_DEVICE, "on"))), EditContext(offer, emptyList()))!!, none, offer, emptyList())!!
+		assertEquals(ParamTable(false, emptyList(), false), paramTable(flat))
+
+		// Unnamed, still holding parameters.
+		val older = offer.copy(functions = offer.functions?.let { it.copy(served = it.served.copy(unnamed = null)) })
+		val held = runsView(pointed(warm).withFunctionName(""), none, older, emptyList())!!
+		val heldTable = paramTable(held)
+		assertEquals(listOf(true, false), listOf(heldTable.header, heldTable.add))
+		assertEquals(listOf("room", "degrees", "reading"), heldTable.rows.map { it.name })
+		assertEquals(RunsIssue.NameWithParams, held.issue)
+
+		// Blank name: issue under row.
+		val blank = runsView(arg(arg(pointed(warm), "room", SANDBOX_DEVICE), "degrees", "21").plusFunctionParam(), none, offer, emptyList())!!
+		val blankTable = paramTable(blank)
+		val blankRow = blankTable.rows[2] as ParamRow.Param
+		assertEquals("", blankRow.name)
+		assertEquals(ParamLine.Issue(ParamIssue.EMPTY), blankRow.line)
+		assertEquals(null, blank.values.last().note)
+		assertEquals(null, blank.issue)
+		assertEquals(listOf(null, null), blankTable.rows.take(2).map { (it as ParamRow.Param).line })
 	}
 
 	@Test
@@ -228,26 +310,6 @@ class FunctionRulesTest {
 	}
 
 	@Test
-	fun anUnnamedLineReadsActionStepsAsFlatRowsAndSteeringCardsByWhatTheyReach() {
-		val tell = FunctionStep.Action(action = "tell_assistant", args = JsonObject(mapOf("when" to literal("now"))))
-		val steps = listOf(
-			FunctionStep.Switch(
-				subject = "event.kind",
-				cases = listOf(SwitchCase(listOf("a"), listOf(plugStep("on"), tell))),
-				default = listOf(plugStep("on")),
-			),
-			FunctionStep.Parallel(listOf(plugStep("off"))),
-			FunctionStep.Try(emptyList(), emptyList()),
-			tell,
-		)
-
-		assertEquals(
-			"Switch → Set device: Desk lamp, On; Tell the assistant: Now · Parallel → Set device: Desk lamp, Off · Try · Tell the assistant: Now",
-			unnamedLine(steps, FN_OFFER),
-		)
-	}
-
-	@Test
 	fun theListNamesEachRowsFunctionAndCountsOnlyAShared() {
 		val functions = listOf(tooWarm, frost)
 
@@ -258,10 +320,8 @@ class FunctionRulesTest {
 		assertEquals(FunctionLine.Named("Frost warning", null), functionLine(rows[2], functions, FN_OFFER))
 		assertNull(functionLine(rows[3], functions, FN_OFFER))
 		assertEquals(FunctionLine.Unlisted, functionLine(rows[4], functions, FN_OFFER))
-		assertEquals(
-			FunctionLine.Unnamed("If → Set device: Desk lamp, On · Set device: Desk lamp, Off"),
-			functionLine(pointing, functions + own, FN_OFFER),
-		)
+		// Unnamed draws no line.
+		assertNull(functionLine(pointing, functions + own, FN_OFFER))
 		assertEquals(listOf("Downstairs thermometer above 26 °C"), reachLine(tooWarm, "mine", rows))
 		assertEquals("Frost warning", automationDeleteTakes(rows[2], functions))
 		assertNull(automationDeleteTakes(rows[0], functions))

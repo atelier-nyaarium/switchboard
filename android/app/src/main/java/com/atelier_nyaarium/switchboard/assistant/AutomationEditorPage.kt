@@ -277,6 +277,14 @@ internal fun AutomationEditorPage(
 		},
 		scrollState = editorScroll,
 	) {
+		OutlinedTextField(
+			value = draft.label,
+			onValueChange = { typed -> edit { it.copy(label = typed.take(Protocol.Wire.AUTOMATION_LABEL_MAX)) } },
+			label = { Text("Name") },
+			singleLine = true,
+			enabled = can.edit,
+			modifier = Modifier.fillMaxWidth(),
+		)
 		Text("When", style = MaterialTheme.typography.labelLarge)
 		TriggerSection(draft, offer, sources, fields, zone, can.edit, triggerRead, edit)
 
@@ -285,7 +293,7 @@ internal fun AutomationEditorPage(
 		runShown(runState, open.opening)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 		droppedLine(droppedEdits(draft, offer))?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 		runs?.let {
-			RunsBlock(it, offer, can.edit, edit) { reloadable(draft.runsDraft())?.let(reload) }
+			RunsBlock(draft, it, offer, can.edit, edit) { reloadable(draft.runsDraft())?.let(reload) }
 		}
 		if (holdsUnserved(draft.steps, offer)) {
 			Text("This Gateway cannot run some of these steps.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

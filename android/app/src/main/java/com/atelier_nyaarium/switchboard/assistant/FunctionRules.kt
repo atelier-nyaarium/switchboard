@@ -52,6 +52,8 @@ internal data class ValueRow(
 	val param: FunctionParam? = null,
 	val index: Int? = null,
 	val issue: ParamIssue? = null,
+	/** Its argument's note. */
+	val note: RunsNote? = null,
 	/** A save's refusal here. */
 	val refused: String? = null,
 	val key: String? = null,
@@ -213,19 +215,14 @@ internal fun runsIssue(runs: RunsDraft, selfId: String, given: TriggerGiven, off
 		is RunsDraft.Pointing -> if (runs.steps.isEmpty()) RunsIssue.NoSteps else pointingIssue(runs, selfId, given, offer)
 	}
 
-/** Named-function argument guidance. */
-internal fun runsNote(runs: RunsDraft, given: TriggerGiven, offer: AutomationOffer): RunsNote? {
-	val pointing = runs as? RunsDraft.Pointing ?: return null
-	if (pointing.name.isBlank()) return null
-	for (row in valueRows(pointing.wireParams(), given, pointing.argsByName(), measure = null)) {
-		val param = row.param ?: continue
-		when (val source = row.source) {
-			ValueSource.FromTrigger, is ValueSource.Mismatch -> Unit
-			ValueSource.Unset -> return RunsNote.Unset(param.name)
-			is ValueSource.Set -> valueIssue(param, source.text, offer)?.let { return RunsNote.BadValue(param.name, it) }
-		}
+/** Its argument's note. */
+internal fun valueNote(param: FunctionParam, source: ValueSource, offer: AutomationOffer): RunsNote? {
+	if (param.name.isBlank()) return null
+	return when (source) {
+		ValueSource.Unset -> RunsNote.Unset(param.name)
+		is ValueSource.Set -> valueIssue(param, source.text, offer)?.let { RunsNote.BadValue(param.name, it) }
+		ValueSource.FromTrigger, is ValueSource.Mismatch -> null
 	}
-	return null
 }
 
 private fun pointingIssue(
@@ -269,8 +266,6 @@ internal data class RunsView(
 	val changed: Boolean = false,
 	/** Named, or unnamed where held. */
 	val paramsAllowed: Boolean = false,
-	/** Pre-check guidance. */
-	val note: RunsNote? = null,
 	val issues: List<CardIssue> = emptyList(),
 ) {
 	/** No empty header. */
@@ -280,9 +275,90 @@ internal data class RunsView(
 internal fun canAddParam(view: RunsView): Boolean =
 	!view.unlisted && view.paramsAllowed && view.values.count { it.param != null } < Protocol.Wire.FUNCTION_PARAMS_MAX
 
-/** Empty bodies stay cardless. */
+/** Parameters as one table. */
+internal data class ParamTable(
+	/** False: the head alone. */
+	val header: Boolean,
+	val rows: List<ParamRow>,
+	/** "+ Add parameter" shows. */
+	val add: Boolean,
+)
+
+/** One table row. */
+internal sealed interface ParamRow {
+	/** Its name cell. */
+	val name: String
+
+	/** Its type cell. */
+	val type: TypeWord
+
+	/** A declared parameter. */
+	data class Param(
+		override val name: String,
+		override val type: TypeWord,
+		/** The Argument column. */
+		val arg: ParamArg,
+		val param: FunctionParam,
+		/** Its edit line's key. */
+		val key: String,
+		/** Issue first, note second. */
+		val line: ParamLine?,
+		/** A save's refusal here. */
+		val refused: String?,
+	) : ParamRow
+
+	/** A trigger-given read. */
+	data class Given(override val name: String, override val type: TypeWord) : ParamRow
+}
+
+/** The Argument column. */
+internal sealed interface ParamArg {
+	data object FromTrigger : ParamArg
+
+	/** The type-mismatch line. */
+	data class Mismatch(val gets: GivenType, val wants: String) : ParamArg
+
+	/** This automation's own value. */
+	data class Own(val text: String) : ParamArg
+}
+
+/** A row's one line. */
+internal sealed interface ParamLine {
+	data class Issue(val issue: ParamIssue) : ParamLine
+
+	data class Note(val note: RunsNote) : ParamLine
+}
+
+/** Table or head alone. */
+internal fun paramTable(view: RunsView): ParamTable {
+	val table = view.name.isNotBlank() || view.values.any { it.param != null }
+	if (!table) return ParamTable(false, emptyList(), false)
+	val params = view.values.mapNotNull { value ->
+		val param = value.param ?: return@mapNotNull null
+		ParamRow.Param(
+			value.name,
+			value.type,
+			arg = when (val source = value.source) {
+				ValueSource.FromTrigger -> ParamArg.FromTrigger
+				is ValueSource.Mismatch -> ParamArg.Mismatch(source.gets, source.wants)
+				ValueSource.Unset -> ParamArg.Own("")
+				is ValueSource.Set -> ParamArg.Own(source.text)
+			},
+			param = param,
+			key = value.key.orEmpty(),
+			line = value.issue?.let(ParamLine::Issue) ?: value.note?.let(ParamLine::Note),
+			refused = value.refused,
+		)
+	}
+	val given = view.values.mapNotNull { value ->
+		ParamRow.Given(value.name, value.type).takeIf { value.param == null && value.source == ValueSource.FromTrigger }
+	}
+	return ParamTable(true, params + given, add = canAddParam(view))
+}
+
+/** Rows draw their own. */
 private fun blockIssue(issue: RunsIssue?): RunsIssue? = when (issue) {
-	null, RunsIssue.NoSteps -> null
+	null, RunsIssue.NoSteps, is RunsIssue.BadParam -> null
 	is RunsIssue.NotAStep,
 	is RunsIssue.NeedsName,
 	is RunsIssue.InCallee,
@@ -306,7 +382,6 @@ internal fun runsView(
 ): RunsView? {
 	val functions = offer.functions ?: return null
 	val issue = blockIssue(draftRunsIssue(draft, fields, offer))
-	val note = runsNote(draft.runsDraft(), givenOf(draft, fields), offer).takeIf { drawn == null }
 	val issues = drawn?.rest.orEmpty()
 	return when (val runs = draft.runsDraft()) {
 		is RunsDraft.Flat -> RunsView("", true, null, emptyList(), emptyList(), unique = false, makeUnique = false, unlisted = false, issue = issue, issues = issues)
@@ -323,6 +398,7 @@ internal fun runsView(
 				values = valueRows(runs.wireParams(), givenOf(draft, fields), runs.argsByName(), measureOf(draft), reads).map { value ->
 					val at = SaidAt.Value(value.name)
 					value.copy(
+						note = value.param?.let { valueNote(it, value.source, offer) }?.takeIf { drawn == null },
 						refused = refusedField(said, at, saidText(draft, at)),
 						key = value.index?.let { runs.params.getOrNull(it)?.key },
 					)
@@ -335,7 +411,6 @@ internal fun runsView(
 				invalid = row?.invalid,
 				changed = changedFor(said, runs),
 				paramsAllowed = runs.name.isNotBlank() || unnamedServed(offer),
-				note = note,
 				issues = issues,
 			)
 		}
@@ -349,30 +424,15 @@ internal sealed interface FunctionLine {
 
 	/** Its function is not listed. */
 	data object Unlisted : FunctionLine
-
-	/** An unnamed function. */
-	data class Unnamed(val does: String) : FunctionLine
 }
 
-/** Null for an automation with its own steps. */
+/** Null draws no line. */
 internal fun functionLine(row: AutomationRow, functions: List<AutomationFunctionRow>?, offer: AutomationOffer): FunctionLine? {
 	val pointer = pointerOf(row.automation) ?: return null
 	val held = functions?.firstOrNull { it.id == pointer } ?: return FunctionLine.Unlisted
-	if (held.function.name.isBlank()) return FunctionLine.Unnamed(unnamedLine(written(held.function), offer))
+	if (held.function.name.isBlank()) return null
 	return FunctionLine.Named(held.function.name, usersCount(held))
 }
-
-/** Line naming reached actions. */
-internal fun unnamedLine(steps: List<FunctionStep>, offer: AutomationOffer): String = steps.joinToString(" · ") { step ->
-	actionText(step, offer) ?: run {
-		val label = cardLabel(treeOf(step, offer), offer)
-		val reached = stepsUnder(step).mapNotNull { actionText(it, offer) }.distinct()
-		if (reached.isEmpty()) label else "$label → ${reached.joinToString("; ")}"
-	}
-}
-
-private fun actionText(step: FunctionStep, offer: AutomationOffer): String? =
-	(step as? FunctionStep.Action)?.let { doesLine(stepDraftOf(it, offer), it.action, offer) }
 
 internal const val SCRIPT_ERRORS_LINE = "Its script has errors. It will not run."
 
@@ -389,7 +449,7 @@ internal fun rowScriptErrors(row: AutomationRow, served: Served): Boolean {
 	return rows.any { it.id in reached && written(it.function).singleOrNull() is FunctionStep.Unparsed }
 }
 
-/** Null where functions are not served or it runs its own steps. */
+/** Null where nothing draws. */
 internal fun rowFunction(row: AutomationRow, served: Served): FunctionLine? = when (served) {
 	is Served.Known -> served.offer.functions?.let { functionLine(row, it.rows, served.offer) }
 	is Served.Unknown -> null

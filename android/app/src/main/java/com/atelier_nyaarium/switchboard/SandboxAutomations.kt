@@ -887,7 +887,7 @@ internal class SandboxAutomationGateway(
 				when (part) {
 					is ConsoleStringPart.Text -> part.value
 					is ConsoleStringPart.Escape -> part.value
-					is ConsoleStringPart.Placeholder -> names.first { it.name == part.name() }.shown
+					is ConsoleStringPart.Placeholder -> names.first { it.name == part.name() }.shown.orEmpty()
 				}
 			}
 		}

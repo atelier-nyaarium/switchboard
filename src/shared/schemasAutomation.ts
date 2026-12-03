@@ -36,6 +36,8 @@ export const AUTOMATION_COOL_DOWN_MAX_SEC = 86_400;
 export const RETRY_FOR_MIN_DEFAULT = 10;
 export const RETRY_FOR_MIN_MIN = 1;
 export const RETRY_FOR_MIN_MAX = 60;
+/** A record's name. */
+export const AUTOMATION_LABEL_MAX = 80;
 
 /** Number in the stored unit. */
 export const FunctionArgSchema = z.union([z.string().max(STEP_TEXT_MAX), z.number().finite()]);
@@ -298,7 +300,7 @@ export const AUTOMATION_TRIGGER_NAMES: Readonly<Record<AutomationTriggerKind, re
 export const AutomationSchema = z
 	.strictObject({
 		/** Replaces the row's sentence; a sealed payload holds null. */
-		label: z.string().min(1).max(80).nullish(),
+		label: z.string().min(1).max(AUTOMATION_LABEL_MAX).nullish(),
 		enabled: z.boolean(),
 		trigger: AutomationTriggerSchema,
 		actions: walked(z.array(AutomationActionSchema).min(1).max(AUTOMATION_ACTIONS_MAX)),
@@ -634,7 +636,7 @@ export const ConsoleAutomationPreviewResultSchema = z
 		names: z
 			.array(
 				z
-					.object({ name: z.string().max(32), shown: z.string().max(200) })
+					.object({ name: z.string().max(32), shown: z.string().max(200).optional() })
 					.meta({ id: "AutomationPreviewName" }),
 			)
 			.max(16)

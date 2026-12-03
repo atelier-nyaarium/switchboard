@@ -5,12 +5,10 @@ import com.atelier_nyaarium.switchboard.assistant.ActionOffer
 import com.atelier_nyaarium.switchboard.assistant.EditContext
 import com.atelier_nyaarium.switchboard.assistant.ParamOffer
 import com.atelier_nyaarium.switchboard.assistant.StepDraft
-import com.atelier_nyaarium.switchboard.assistant.actionDraftOf
 import com.atelier_nyaarium.switchboard.assistant.actionOf
 import com.atelier_nyaarium.switchboard.assistant.addableActions
 import com.atelier_nyaarium.switchboard.assistant.automationDraftOf
 import com.atelier_nyaarium.switchboard.assistant.canRemove
-import com.atelier_nyaarium.switchboard.assistant.doesLine
 import com.atelier_nyaarium.switchboard.assistant.editable
 import com.atelier_nyaarium.switchboard.assistant.kindOf
 import com.atelier_nyaarium.switchboard.assistant.offerOf
@@ -71,7 +69,8 @@ class UnreadableActionKindTest {
 		val card = draft.steps.single() as StepDraft.Action
 
 		assertTrue(card.action is ActionDraft.Unsupported)
-		assertEquals("Run a function", doesLine(actionDraftOf(unread, served), kindOf(unread), served))
+		// Still titled by its row.
+		assertEquals("Run a function", served.labelOf(kindOf(unread)))
 		assertTrue(editable(alone, served))
 		assertTrue(addableActions(served, draft.steps).none { it.kind == kind })
 		// The only action stays while its Gateway still offers it.

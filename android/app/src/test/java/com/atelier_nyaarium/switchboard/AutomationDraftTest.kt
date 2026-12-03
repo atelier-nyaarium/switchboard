@@ -28,7 +28,6 @@ import com.atelier_nyaarium.switchboard.assistant.actionFields
 import com.atelier_nyaarium.switchboard.assistant.ParamOffer
 import com.atelier_nyaarium.switchboard.assistant.actionHint
 import com.atelier_nyaarium.switchboard.assistant.actionIssue
-import com.atelier_nyaarium.switchboard.assistant.doesLine
 import com.atelier_nyaarium.switchboard.assistant.kindOf
 import com.atelier_nyaarium.switchboard.assistant.actionOf
 import com.atelier_nyaarium.switchboard.assistant.actionOfferOf
@@ -47,7 +46,6 @@ import com.atelier_nyaarium.switchboard.assistant.confirmBody
 import com.atelier_nyaarium.switchboard.assistant.coolDownSecOf
 import com.atelier_nyaarium.switchboard.assistant.coolDownTyped
 import com.atelier_nyaarium.switchboard.assistant.crossingSuffix
-import com.atelier_nyaarium.switchboard.assistant.doesText
 import com.atelier_nyaarium.switchboard.assistant.editable
 import com.atelier_nyaarium.switchboard.assistant.fittingAutomation
 import com.atelier_nyaarium.switchboard.assistant.freshAction
@@ -366,6 +364,16 @@ class AutomationDraftTest {
 		assertEquals(true, opened.withAction(opened.steps[0].key, quietly).changedFrom(opened))
 		assertEquals(true, opened.withCondition(fields).changedFrom(opened))
 		assertEquals(true, opened.withSource("other").changedFrom(opened))
+		assertEquals(true, opened.copy(label = "Named").changedFrom(opened))
+	}
+
+	@Test
+	fun aNameSavesTrimmedAndNoneWhenBlankAndAStoredOneOpensInTheField() {
+		val opened = automationDraftOf(row("a", event().copy(label = "Kept")), HERE)!!
+
+		assertEquals("Kept", opened.label)
+		assertEquals("Front door", opened.copy(label = "  Front door  ").toAutomation(TELL_ONLY)!!.label)
+		assertNull(opened.copy(label = "   ").toAutomation(TELL_ONLY)!!.label)
 	}
 
 	@Test
@@ -376,14 +384,7 @@ class AutomationDraftTest {
 			row("c", alert),
 			row("d", event(), lastRanAt = 9L, nextRunAt = 20L),
 		)
-		val lamp = event().copy(actions = listOf(AutomationAction.DeviceSet(PLUG, "on"), AutomationAction.IftttTrigger("door")))
 
-		val tellOnly = Served.Known(TELL_ONLY)
-		assertEquals("Tell the assistant: Now", doesText(event(), tellOnly))
-		assertEquals("switch_plug · Tell the assistant: Quietly", doesText(event().copy(actions = listOf(future, AutomationAction.TellAssistant("quietly"))), tellOnly))
-		assertEquals("Set device: Desk lamp, On · Send to IFTTT: door", doesText(lamp, Served.Known(FULL)))
-		assertEquals("device_set · ifttt_trigger", doesText(lamp, tellOnly))
-		assertEquals("tell_assistant", doesText(event(), Served.Unknown(ListEmpty.Reading)))
 		assertEquals(
 			listOf("Never ran", "Ran 9 ago", "Never ran", "Next at 20"),
 			rows.map { ranText(it, { at -> "$at ago" }, { at -> "at $at" }) },
@@ -596,11 +597,6 @@ class AutomationPartsTest {
 		val leftBehind = Automation(enabled = true, trigger = crossing, actions = listOf(AutomationAction.DeviceSet(PLUG, "on"), AutomationAction.TellAssistant("now")))
 		assertEquals(leftBehind, automationDraftOf(row("a", leftBehind), EditContext(away, emptyList()))!!.toAutomation(away))
 		assertEquals(
-			listOf("Set device: Desk lamp, On", "Tell the assistant: Now (only where the assistant lives)"),
-			doesText(leftBehind, Served.Known(away)).split(" · "),
-		)
-		assertEquals("Set device: Desk lamp, On · Tell the assistant: Now", doesText(leftBehind, Served.Known(FULL)))
-		assertEquals(
 			emptyList<ActionOffer>(),
 			addableActions(FULL, List(Protocol.Wire.AUTOMATION_ACTIONS_MAX) { index -> StepDraft.Action("action-$index", toldDraft("now")) }),
 		)
@@ -758,8 +754,6 @@ class AutomationPartsTest {
 		assertEquals(listOf(false, false), issues(plugDraft(PLUG, "toggle")))
 		assertEquals(listOf(true, true), issues(withValue(told, "message", "x".repeat(1_001))))
 		assertEquals(listOf(true, true), issues(withValue(told, "when", "later")))
-		val toggle = AutomationAction.DeviceSet(PLUG, "toggle")
-		assertEquals("Set device: Desk lamp, Toggle", doesLine(actionDraftOf(toggle, FULL), kindOf(toggle), FULL))
 		assertEquals(iftttDraft("door", "open", "now"), withValue(door, "value2", "now"))
 		assertEquals("Each time it runs, it will send to IFTTT.", confirmBody(listOf("Send to IFTTT")))
 	}
@@ -784,7 +778,8 @@ class AutomationPartsTest {
 		assertEquals(listOf(true, true, true, false), offer.actions.map { it.drawable })
 		assertEquals(listOf(true, true, true, false), drafts.map { it is ActionDraft.Filled })
 		assertEquals(ActionDraft.Unsupported(called), drafts.last())
-		assertEquals("Run function", doesLine(drafts.last(), kindOf(called), offer))
+		// Still titled by its row.
+		assertEquals("Run function", offer.labelOf(kindOf(called)))
 		assertEquals(listOf("tell_assistant", "device_set", "ifttt_trigger"), addableActions(offer, emptyList()).map { it.kind })
 		assertEquals(stored, drafts.map { actionOf(it, offer) })
 		assertEquals(SANDBOX_SERVES.actions, served.actions)

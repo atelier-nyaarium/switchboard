@@ -419,16 +419,9 @@ private fun ClockForm(
 @Composable
 private fun MatchesFold(preview: ConsoleAutomationPreviewResult?, failed: Boolean, open: Boolean, onToggle: () -> Unit) {
 	val dim = MaterialTheme.colorScheme.onSurfaceVariant
-	if (failed) {
-		Text("Could not check recent events.", style = MaterialTheme.typography.bodySmall, color = dim)
-		return
-	}
+	if (failed) return
 	val shown = preview ?: return
-	val head = previewHead(shown)
-	if (head == null) {
-		Text("No recent events.", style = MaterialTheme.typography.bodySmall, color = dim)
-		return
-	}
+	val head = previewHead(shown) ?: return
 	FoldRow(head, open, onToggle)
 	if (open) {
 		for (match in shown.matches) {

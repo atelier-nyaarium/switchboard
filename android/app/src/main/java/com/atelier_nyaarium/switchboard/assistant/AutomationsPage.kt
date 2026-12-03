@@ -105,10 +105,9 @@ private fun AutomationRowView(
 		Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
 			Text(row.sentence, style = MaterialTheme.typography.bodyLarge)
 			when (val function = rowFunction(row, served)) {
-				null -> Text(doesText(row.automation, served), style = MaterialTheme.typography.bodySmall, color = dim)
 				is FunctionLine.Named -> FunctionName(function.name, function.count)
 				FunctionLine.Unlisted -> Text(FUNCTION_UNLISTED, style = MaterialTheme.typography.bodySmall, color = dim)
-				is FunctionLine.Unnamed -> Text(function.does, style = MaterialTheme.typography.bodySmall, color = dim)
+				null -> Unit
 			}
 			if (rowScriptErrors(row, served)) Text(SCRIPT_ERRORS_LINE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 			rowErrorsLine(row)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }

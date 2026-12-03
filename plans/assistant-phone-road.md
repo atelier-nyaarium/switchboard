@@ -1665,6 +1665,41 @@ A: "Uses", written out: "No automation uses this sensor.", "2 automations use it
 
 > A. And go ahead and implement now. then come back later when all renamed for stuff we missed
 
+## Question 136 - Does a row summarize its steps?
+
+Q: A row read "If → Tell the assistant: Now", or "Tell the assistant: Now" for a simple automation.
+A: No row summarizes its steps. A row shows its name, a named function's `ƒ name`, and the run line.
+
+> *If arrow Tell* needs to go. That's such a wasted and pointless nothing. what does that even mean?
+>
+> yeah. names will make it clear what happens.
+
+## Question 137 - How is an automation named?
+
+Q: Rows show a generated sentence ("GitHub: every event").
+A: The editor has a Name field. A row shows the name; a blank name falls back to the generated sentence.
+
+> We need to stop autogenerating names and have a name entry for the automation. Or perhaps autogen names if created automatically without the name filled (or just user chose not to name it).
+
+## Question 138 - What does a place with nothing to show say?
+
+Q: "· nothing yet" beside a name, "Could not check recent events.", "No recent events."
+A: Nothing. Where there is nothing to show, nothing is drawn.
+
+> Remove "* nothing yet". If there's nothing to show, just don't show anything.
+> To that similar effect, maybe also remove "Could not check blah". Just show nothing if there isn't any samples in all cases.
+
+## Question 139 - How is a function's parameter editor laid out?
+
+Q: Today a parameter's name, type, this automation's value, its remove and the trigger's rows sit in one pile. One table, a signature with a values list, or a card per parameter?
+A: One table under the function's name: columns "Parameter", "Type", "Argument". One row per parameter; a row the trigger fills reads "from the trigger" in the Argument column; tapping a row's name opens its rename, type and remove line; "+ Add parameter" is the last row. An unnamed function shows no parameter rows. Mockup: Designer card "A: one table".
+
+> That whole editor for the function params is near impossible to make heads or tails of. Let's try some new layout and styles to it.
+>
+> "this automation gives" is that returns? Looks like a parameter values assignment. Rename that column to like Parameter or Return Value or whatever it is.
+>
+> A is good
+
 # Plan
 
 ## Phase 2.5 - Integrations
