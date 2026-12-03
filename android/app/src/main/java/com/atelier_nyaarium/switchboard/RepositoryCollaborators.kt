@@ -248,6 +248,16 @@ internal class ChatRepositoryDeviceHost(
 	override fun names(gatewayId: String): Boolean = repo.state.value.gateways.has(gatewayId)
 }
 
+internal class ChatRepositoryRadioHost(
+	private val repo: ChatRepository,
+	override val generation: ProvisionFence,
+) : RadioHost {
+	private val sandbox by lazy { SandboxRadioGateway() }
+
+	override val gateway: RadioGateway? get() =
+		if (isSandbox) sandbox else repo.clientOrNull()?.let(::ConsoleRadioGateway)
+}
+
 internal class ChatRepositoryMcpHost(
 	private val repo: ChatRepository,
 	override val generation: ProvisionFence,

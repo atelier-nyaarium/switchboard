@@ -62,6 +62,7 @@ import type { GatewaySpawnPoints, TeamInfo } from "../../shared/types.js";
 import type { WorkspaceOp, WorkspaceOpResult } from "../../shared/workspace-op.js";
 import type { LiveConsoleOwner } from "../compose/composeLiveConsole.js";
 import type { DeliverToOwner } from "../consolePushOps.js";
+import type { RadioConsole } from "../devices/radioRepair.js";
 import type { RoutineRun } from "../launchRecords.js";
 import type { McpConsole } from "../mcp/mcpService.js";
 import type { SessionCuts } from "../sessionCuts.js";
@@ -192,6 +193,7 @@ export interface ConsoleHandlerDeps {
 	automations?: AutomationConsoleHandlers;
 	devices?: DeviceConsole;
 	mcp?: McpConsole;
+	radio?: RadioConsole;
 	liveConsole?: LiveConsoleOwner;
 }
 

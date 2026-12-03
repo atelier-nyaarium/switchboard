@@ -48,6 +48,7 @@ import type { GatewayDeps, GatewayGraph } from "./compose/gatewayTypes.js";
 import type { Automations } from "./computed/automations.js";
 import type { ComputedFields } from "./computed/computedFields.js";
 import type { ExpressionInputs } from "./computed/expressionInputs.js";
+import { createRadioRepair, type RadioRepair } from "./devices/radioRepair.js";
 import { createThresholdConversion, type ThresholdConversion } from "./devices/thresholdConversion.js";
 import { fireAndForget } from "./fireAndForget.js";
 import type { McpService } from "./mcp/mcpService.js";
@@ -85,6 +86,7 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 	let vault: VaultStage | undefined;
 	let devices: DeviceStage | undefined;
 	let mcp: McpService | undefined;
+	let radio: RadioRepair | undefined;
 	let fields: ComputedFields | undefined;
 	let automations: Automations | undefined;
 	let expressions: ExpressionInputs | undefined;
@@ -257,7 +259,6 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 			mcp?.tick();
 			thresholdConversion?.run();
 			automations?.tick();
-			automations?.watchSensors();
 			automations?.sweepFunctions();
 			vault?.tick();
 		},
@@ -468,6 +469,7 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 		ingestDeviceAdvert: (mac, advert, at) => {
 			devices?.ingestGatewayAdvert(mac, advert, at);
 		},
+		radioRepair: (frame) => void radio?.onFrame(frame),
 		onSessionConfirmed: awareness.workflowWatch.sessionConfirmed,
 	});
 	routes = composeRoutes({
@@ -632,9 +634,6 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 			temperatureUnit: () => assistant.temperatureUnit(),
 			placeholders: (unit) => (unit ? liveConsole.placeholdersIn(unit) : liveConsole.placeholders),
 			timers: bootstrap.ambient,
-			sensorsHeard: () => devices?.sensorsHeard() ?? [],
-			watchHealth: () => mcp?.health(),
-			gatewayName: bootstrap.localGatewayId,
 		},
 		offers: () => devices?.automationOffers() ?? { numbers: [], devices: [] },
 		connections: () => mcp?.catalogue() ?? [],
@@ -659,6 +658,25 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 		onLanded: () => expressions?.refresh(),
 	});
 	mcp = mcpService;
+	const radioRepair = openDurable(bootstrap.dataDir, "radio-repair", (stored) =>
+		createRadioRepair({
+			store: stored,
+			vault: {
+				grant: (serviceId, entryIds) => {
+					if (!vault) return false;
+					vault.setServiceGrants(serviceId, entryIds);
+					const held = vault.serviceGrants(serviceId);
+					return held.length === entryIds.length && entryIds.every((entryId) => held.includes(entryId));
+				},
+				read: async (serviceId, entryId) =>
+					vault
+						? vault.readForService(serviceId, entryId)
+						: { kind: "unready", reason: "the vault is not composed yet" },
+			},
+			relayToHost: (op) => host.relayToHost(op),
+		}),
+	);
+	radio = radioRepair;
 	assistant.registerSource(createOutboxSource(automations.outbox));
 	assistant.bindAutomations(automations);
 	thresholdConversion = openDurable(bootstrap.dataDir, "sensor-thresholds", (stored) =>
@@ -713,6 +731,7 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 		sessionClosed,
 		devices: requireDevices(),
 		mcp: mcpService,
+		radio: radioRepair,
 		liveConsole,
 		workspacePlane: websockets.workspacePlane,
 		sessionControl: websockets.sessionControl,

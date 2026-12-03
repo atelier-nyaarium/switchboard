@@ -10,7 +10,6 @@ import { HeldLastRunSchema, type LastRuns, settledRuns } from "./automationLastR
 import { type Log, type LogRow, logged, readLog, triggerRow } from "./automationLog.js";
 import { QUEUE_MAX_EVENTS, QueueEntrySchema, type QueueState, retained } from "./automationOutbox.js";
 import { clamped, NATURES } from "./automationSteps.js";
-import { NO_SILENCES, type Silences, SilencesSchema } from "./sensorSilence.js";
 
 /** Ids may be prototype keys. */
 export const own = <T>(held: Record<string, T>, id: string): T | undefined =>
@@ -52,8 +51,6 @@ export interface State {
 	fired: string[];
 	/** Each clock's last slot handled. */
 	slots: Record<string, Slot>;
-	/** Sensor silences told. */
-	silences: Silences;
 	/** Each body a held fire fired with, by `versionKey`. */
 	versions: Record<string, Automation>;
 	/** By `frameKey`. */
@@ -102,7 +99,6 @@ const EMPTY: State = {
 	fires: [],
 	fired: [],
 	slots: {},
-	silences: NO_SILENCES,
 	versions: {},
 	functionVersions: {},
 	unusedFunctions: {},
@@ -121,7 +117,6 @@ const LooseStateSchema = z.object({
 	fires: z.array(z.unknown()).catch([]),
 	fired: z.array(z.string()).catch([]),
 	slots: z.record(z.string(), z.unknown()).catch({}),
-	silences: SilencesSchema.catch(NO_SILENCES),
 	versions: z.record(z.string(), z.unknown()).catch({}),
 	functionVersions: z.record(z.string(), z.unknown()).catch({}),
 	unusedFunctions: z.record(z.string(), z.number()).catch({}),
@@ -207,7 +202,6 @@ export function restore(raw: unknown, now: number): Decoded<State> {
 				return parsed.success ? [[id, parsed.data]] : [];
 			}),
 		),
-		silences: loose.silences,
 		// An unreadable one leaves its fires unpinned.
 		versions: readable(loose.versions, AutomationSchema),
 		functionVersions: readable(loose.functionVersions, FunctionSchema),

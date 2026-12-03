@@ -21,6 +21,13 @@ const MAX_ADDRESSES = HOST_BLE_SCAN_MAX_DEVICES;
 const MAX_MANUFACTURERS = 32;
 const MAX_MANUFACTURER_BYTES = 64;
 const MAX_SERVICES = 64;
+export const FROZEN_MS = 180_000;
+const JUDGE_MS = { scan: 60_000, adapter: 90_000, frozen: 120_000, service: 120_000 } as const;
+const REST_MS = 3_600_000;
+const REST_MAX_MS = 86_400_000;
+const POWER_CALL_MS = 10_000;
+const DEBT_LAPSE_MS = 60_000;
+const ADVERT_PROPERTIES = ["RSSI", "ManufacturerData", "ServiceData"];
 const MATCH_RULES = [
 	"type='signal',sender='org.bluez',interface='org.freedesktop.DBus.ObjectManager',member='InterfacesAdded',path='/'",
 	"type='signal',sender='org.bluez',interface='org.freedesktop.DBus.ObjectManager',member='InterfacesRemoved',path='/'",
@@ -94,13 +101,94 @@ export class BluezNoRadioError extends Error {
 	}
 }
 
+export type RepairStep = "scan" | "adapter" | "service";
+export type RepairEvent =
+	| { event: "repaired"; by: RepairStep; silentMs: number }
+	| { event: "frozen"; silentMs: number };
+
+type Rung = RepairStep | "frozen" | null;
+
+interface Watch {
+	rung: Rung;
+	lastStep: RepairStep | null;
+	stepAt: number;
+	lastHeard: number | null;
+	onSince: number;
+	episodeStart: number | null;
+	notBefore: number;
+	restMs: number;
+}
+
+type WatchedState = "closed" | "unheld" | "down" | "unpowered" | "idle" | "on";
+/** An off this module sent: unknown, landed, or none. */
+type PowerDebt = "none" | "sent" | "landed";
+
 export interface BluezCoordinator {
 	hold(filter?: DiscoveryFilter): DiscoveryHold;
 	onObservation(listener: (observation: BluezObservation) => void): () => void;
+	onRepair(listener: (event: RepairEvent) => void): () => void;
+	/** The host restarted bluetoothd. */
+	serviceRestarted(): void;
 	scan(windowMs?: number): Promise<HostBleScanResult>;
 	/** Fresh observations only. */
 	listen(windowMs: number): Promise<HostBleScanResult>;
-	close(): void;
+	/** Never rejects. */
+	close(): Promise<void>;
+}
+
+/** When the current rung is judged. */
+function judgedAt(watch: Watch): number {
+	if (watch.rung === null) {
+		const quietFrom = Math.max(watch.lastHeard ?? watch.onSince, watch.onSince);
+		return Math.max(quietFrom + FROZEN_MS, watch.notBefore);
+	}
+	return Math.max(watch.onSince, watch.stepAt) + JUDGE_MS[watch.rung];
+}
+
+/** What follows a rung judged silent. */
+function rungAfter(rung: Rung): "scan" | "adapter" | "frozen" | "rest" {
+	switch (rung) {
+		case null:
+			return "scan";
+		case "scan":
+			return "adapter";
+		case "adapter":
+			return "frozen";
+		default:
+			return "rest";
+	}
+}
+
+/** What losing the watch does to the ladder. */
+function ladderAfter(state: WatchedState, rung: Rung, powerDebt: PowerDebt): "keep" | "reset" | "service" {
+	switch (state) {
+		case "closed":
+		case "unheld":
+			return "reset";
+		case "down":
+			// A drop after frozen is the service restarting.
+			if (rung === "frozen") return "service";
+			return rung === "service" ? "keep" : "reset";
+		case "unpowered":
+			return powerDebt === "none" ? "reset" : "keep";
+		default:
+			return "keep";
+	}
+}
+
+/** Whether a device change is an advert. */
+function carriesAdvert(changed: Map<DbusValue, DbusValue>): boolean {
+	return ADVERT_PROPERTIES.some((name) => changed.has(name));
+}
+
+/** The completed step a heard signal credits. */
+function creditFor(watch: Watch): RepairStep | null {
+	const inFlight = (watch.rung === "scan" || watch.rung === "adapter") && watch.lastStep !== watch.rung;
+	return inFlight ? null : watch.lastStep;
+}
+
+function silentFor(watch: Watch, now: number): number {
+	return now - Math.max(watch.lastHeard ?? Number.NEGATIVE_INFINITY, watch.episodeStart ?? now);
 }
 
 function mapOf(value: DbusValue | undefined): Map<DbusValue, DbusValue> {
@@ -314,6 +402,22 @@ export function createBluezCoordinator(options: BluezCoordinatorOptions = {}): B
 	let stableTimer: { epoch: number; scheduled: Scheduled } | null = null;
 	let lastFailure: DiscoveryReady | null = null;
 	let failureCount = 0;
+	const repairListeners = new Set<(event: RepairEvent) => void>();
+	const watch: Watch = {
+		rung: null,
+		lastStep: null,
+		stepAt: 0,
+		lastHeard: null,
+		onSince: 0,
+		episodeStart: null,
+		notBefore: Number.NEGATIVE_INFINITY,
+		restMs: REST_MS,
+	};
+	let watchOn = false;
+	let watchTimer: { at: number; scheduled: Scheduled } | null = null;
+	let repairAction: "stop" | "power" | null = null;
+	let powerDebt: PowerDebt = "none";
+	let debtLapse: Scheduled | null = null;
 
 	function cancelRetry(): void {
 		retryTimer?.cancel();
@@ -349,7 +453,9 @@ export function createBluezCoordinator(options: BluezCoordinatorOptions = {}): B
 		return lastFailure;
 	}
 
+	// Every link change ends here or in markDirty.
 	function settleReady(): void {
+		followWatch();
 		for (const waiter of readyWaiters) {
 			const result = readiness(waiter.token);
 			if (result) waiter.finish(result);
@@ -357,10 +463,135 @@ export function createBluezCoordinator(options: BluezCoordinatorOptions = {}): B
 	}
 
 	function markDirty(): void {
+		followWatch();
 		dirty = true;
 		if (running || isClosed()) return;
 		running = true;
 		void runLoop();
+	}
+
+	function watchedState(): WatchedState {
+		if (link.phase === "closed") return "closed";
+		if (holds.size === 0) return "unheld";
+		if (link.phase === "down") return "down";
+		if (!link.powered) return "unpowered";
+		return link.discovery === "on" ? "on" : "idle";
+	}
+
+	function followWatch(): void {
+		const now = clock.now();
+		const state = watchedState();
+		const effect = ladderAfter(state, watch.rung, powerDebt);
+		if (effect === "reset") resetLadder();
+		else if (effect === "service") takeService(now);
+		const on = state === "on";
+		if (on && !watchOn) {
+			watch.onSince = now;
+			watch.episodeStart ??= now;
+		}
+		watchOn = on;
+		armWatch(now);
+	}
+
+	function resetLadder(): void {
+		watch.rung = null;
+		watch.lastStep = null;
+		watch.episodeStart = null;
+		repairAction = null;
+	}
+
+	function takeService(now: number): void {
+		watch.rung = "service";
+		watch.lastStep = "service";
+		watch.stepAt = now;
+		repairAction = null;
+	}
+
+	function cancelWatch(): void {
+		watchTimer?.scheduled.cancel();
+		watchTimer = null;
+	}
+
+	function armWatch(now: number): void {
+		const due = watchOn && !isClosed() ? judgedAt(watch) : null;
+		if (due === null) {
+			cancelWatch();
+			return;
+		}
+		// A later due rechecks when the earlier timer fires.
+		if (watchTimer && watchTimer.at <= due) return;
+		cancelWatch();
+		const entry = { at: due, scheduled: { cancel: () => {} } as Scheduled };
+		entry.scheduled.cancel = clock.schedule(Math.max(0, due - now), () => {
+			if (watchTimer !== entry) return;
+			watchTimer = null;
+			watchElapsed();
+		});
+		watchTimer = entry;
+	}
+
+	function watchElapsed(): void {
+		if (!watchOn || isClosed()) return;
+		const now = clock.now();
+		if (now >= judgedAt(watch)) climbLadder(now);
+		armWatch(now);
+	}
+
+	function climbLadder(now: number): void {
+		const next = rungAfter(watch.rung);
+		if (next === "rest") {
+			watch.rung = null;
+			watch.notBefore = now + watch.restMs;
+			watch.restMs = Math.min(watch.restMs * 2, REST_MAX_MS);
+			return;
+		}
+		if (next === "frozen") {
+			enterFrozen(now);
+			return;
+		}
+		if (next === "scan") watch.lastStep = null;
+		watch.rung = next;
+		watch.stepAt = now;
+		repairAction = next === "scan" ? "stop" : "power";
+		markDirty();
+	}
+
+	function enterFrozen(now: number): void {
+		watch.rung = "frozen";
+		watch.stepAt = now;
+		repairAction = null;
+		emitRepair({ event: "frozen", silentMs: silentFor(watch, now) });
+	}
+
+	function heard(): void {
+		const now = clock.now();
+		const by = creditFor(watch);
+		const silentMs = silentFor(watch, now);
+		watch.lastHeard = now;
+		watch.rung = null;
+		watch.lastStep = null;
+		watch.notBefore = Number.NEGATIVE_INFINITY;
+		watch.restMs = REST_MS;
+		repairAction = null;
+		if (by) emitRepair({ event: "repaired", by, silentMs });
+		armWatch(now);
+	}
+
+	function emitRepair(event: RepairEvent): void {
+		for (const listener of repairListeners) {
+			try {
+				listener(event);
+			} catch {}
+		}
+	}
+
+	function serviceRestarted(): void {
+		if (isClosed()) return;
+		const resting = watch.rung === null && watch.lastStep !== null;
+		if (watch.rung !== "frozen" && watch.rung !== "service" && !resting) return;
+		const now = clock.now();
+		takeService(now);
+		armWatch(now);
 	}
 
 	async function runLoop(): Promise<void> {
@@ -472,6 +703,24 @@ export function createBluezCoordinator(options: BluezCoordinatorOptions = {}): B
 		cancelRetry();
 		link = { phase: "down", failures: failureCount };
 		lastFailure = null;
+	}
+
+	function observePowered(powered: boolean): void {
+		if (powerDebt === "none") return;
+		// A stray true before a late off also clears it.
+		powerDebt = powered ? "none" : "landed";
+	}
+
+	function openDebt(): void {
+		powerDebt = "sent";
+		debtLapse?.cancel();
+		const entry: Scheduled = { cancel: () => {} };
+		entry.cancel = clock.schedule(DEBT_LAPSE_MS, () => {
+			if (debtLapse !== entry) return;
+			debtLapse = null;
+			if (powerDebt === "sent" && link.phase === "up" && link.powered) powerDebt = "none";
+		});
+		debtLapse = entry;
 	}
 
 	function failureResult(error: unknown): DiscoveryReady {
@@ -586,6 +835,7 @@ export function createBluezCoordinator(options: BluezCoordinatorOptions = {}): B
 				powered = unwrap(mapOf(properties).get("Powered")) === true;
 			}
 			if (!adapter) throw new BluezNoRadioError();
+			observePowered(powered);
 			link = {
 				phase: "up",
 				epoch: nextEpoch++,
@@ -649,6 +899,7 @@ export function createBluezCoordinator(options: BluezCoordinatorOptions = {}): B
 			if (typeof path !== "string") return;
 			const device = mapOf(message.body?.[1]).get(DEVICE);
 			if (device === undefined) return;
+			heard();
 			const props = new Map<string, DbusValue>();
 			for (const [name, value] of mapOf(device)) if (typeof name === "string") props.set(name, value);
 			rememberProperties(link.devices, path, props);
@@ -671,6 +922,7 @@ export function createBluezCoordinator(options: BluezCoordinatorOptions = {}): B
 			const changed = mapOf(message.body[1]);
 			if (!changed.has("Powered")) return;
 			const powered = unwrap(changed.get("Powered")) === true;
+			observePowered(powered);
 			cancelRetry();
 			link = { ...link, powered, discovery: "off", filter: null };
 			lastFailure = null;
@@ -679,6 +931,8 @@ export function createBluezCoordinator(options: BluezCoordinatorOptions = {}): B
 			return;
 		}
 		if (message.body?.[0] !== DEVICE || !message.path) return;
+		const changed = mapOf(message.body[1]);
+		if (carriesAdvert(changed)) heard();
 		let props = link.devices.get(message.path);
 		if (!props) {
 			props = new Map();
@@ -686,16 +940,130 @@ export function createBluezCoordinator(options: BluezCoordinatorOptions = {}): B
 			if (mac) props.set("Address", variant("s", mac));
 			rememberProperties(link.devices, message.path, props);
 		}
-		for (const [name, value] of mapOf(message.body[1])) if (typeof name === "string") props.set(name, value);
+		for (const [name, value] of changed) if (typeof name === "string") props.set(name, value);
 		if (Array.isArray(message.body[2])) {
 			for (const name of message.body[2]) if (typeof name === "string") props.delete(name);
 		}
 		observe(message.path, props);
 	}
 
+	/** True when discovery is known stopped. */
+	async function stopDiscovery(snapshot: UpLink): Promise<boolean> {
+		const active = client;
+		if (!active) {
+			failureCount++;
+			link = { ...snapshot, discovery: "unknown" };
+			scheduleRetry(failureCount);
+			settleReady();
+			return false;
+		}
+		try {
+			await call(active, "StopDiscovery", snapshot.adapter, ADAPTER);
+			if (link !== snapshot || isClosed()) return true;
+			link = { ...snapshot, discovery: "off" };
+			settleReady();
+			markDirty();
+			return true;
+		} catch (error) {
+			const stopped = dbusErrorIsNoDiscoveryStarted(error);
+			if (link !== snapshot || isClosed()) return stopped;
+			if (stopped) {
+				link = { ...snapshot, discovery: "off" };
+				markDirty();
+				return true;
+			}
+			failedOperation(snapshot, error, true, false);
+			return false;
+		}
+	}
+
+	function setPowered(active: DbusClient, adapter: string, powered: boolean): Promise<DbusMessage> {
+		return active.call({
+			destination: BLUEZ_NAME,
+			path: adapter,
+			interface: PROPERTIES,
+			member: "Set",
+			bodySignature: "ssv",
+			body: [ADAPTER, "Powered", variant("b", powered)],
+			timeoutMs: POWER_CALL_MS,
+		});
+	}
+
+	// Power signals replace the link mid-cycle.
+	function sameEpoch(snapshot: UpLink): boolean {
+		return link.phase === "up" && link.epoch === snapshot.epoch;
+	}
+
+	/** Power on, settling the debt when the off had landed. */
+	async function powerOn(active: DbusClient, adapter: string): Promise<boolean> {
+		try {
+			await setPowered(active, adapter, true);
+		} catch {
+			return false;
+		}
+		if (powerDebt === "landed") powerDebt = "none";
+		return true;
+	}
+
+	function owePower(): void {
+		failureCount++;
+		scheduleRetry(failureCount);
+	}
+
+	async function cyclePower(snapshot: UpLink): Promise<void> {
+		const active = client;
+		if (!active) {
+			failedOperation(snapshot, new DbusConnectionError(new Error("client unavailable")), false, false);
+			return;
+		}
+		openDebt();
+		let off = true;
+		try {
+			await setPowered(active, snapshot.adapter, false);
+			if (powerDebt === "sent") powerDebt = "landed";
+			if (watch.rung === "adapter") watch.lastStep = "adapter";
+		} catch (error) {
+			off = false;
+			// A refusal changed nothing. A timeout may land later.
+			if (error instanceof DbusCallError && powerDebt === "sent") powerDebt = "none";
+		}
+		if (isClosed() || !sameEpoch(snapshot)) return;
+		const restored = await powerOn(active, snapshot.adapter);
+		if (isClosed() || !sameEpoch(snapshot)) return;
+		const current = link as UpLink;
+		if (off) link = { ...current, powered: restored || current.powered, discovery: "off", filter: null };
+		if ((!off || !restored) && watch.rung === "adapter") enterFrozen(clock.now());
+		if (!restored && powerDebt !== "none") owePower();
+		settleReady();
+		markDirty();
+	}
+
+	async function restorePower(snapshot: UpLink): Promise<void> {
+		const active = client;
+		if (!active) {
+			owePower();
+			return;
+		}
+		const restored = await powerOn(active, snapshot.adapter);
+		if (isClosed() || !sameEpoch(snapshot)) return;
+		if (!restored) {
+			owePower();
+			return;
+		}
+		link = { ...(link as UpLink), powered: true, discovery: "off", filter: null };
+		settleReady();
+		markDirty();
+	}
+
 	async function reconcileOnce(): Promise<void> {
 		const current = link;
 		if (current.phase === "closed") return;
+		if (current.phase === "up" && !current.powered && powerDebt !== "none") {
+			if (retryTimer) return;
+			retryReady = false;
+			await restorePower(current);
+			return;
+		}
 		if (current.phase === "down" && holds.size === 0) {
 			cancelRetry();
 			return;
@@ -719,29 +1087,17 @@ export function createBluezCoordinator(options: BluezCoordinatorOptions = {}): B
 		if (!current.powered) return;
 		if (holds.size === 0) {
 			if (current.discovery === "off") return;
-			const snapshot = current;
-			const active = client;
-			if (!active) {
-				failureCount++;
-				link = { ...snapshot, discovery: "unknown" };
-				scheduleRetry(failureCount);
-				return;
-			}
-			try {
-				await call(active, "StopDiscovery", snapshot.adapter, ADAPTER);
-				if (link !== snapshot || isClosed()) return;
-				link = { ...snapshot, discovery: "off" };
-				settleReady();
-				markDirty();
-			} catch (error) {
-				if (link !== snapshot || isClosed()) return;
-				if (dbusErrorIsNoDiscoveryStarted(error)) {
-					link = { ...snapshot, discovery: "off" };
-					markDirty();
-					return;
-				}
-				failedOperation(snapshot, error, true, false);
-			}
+			await stopDiscovery(current);
+			return;
+		}
+		if (repairAction === "power") {
+			repairAction = null;
+			await cyclePower(current);
+			return;
+		}
+		if (repairAction === "stop" && current.discovery === "on") {
+			repairAction = null;
+			if ((await stopDiscovery(current)) && watch.rung === "scan") watch.lastStep = "scan";
 			return;
 		}
 		const desired = unionFilters(holds.values());
@@ -889,17 +1245,35 @@ export function createBluezCoordinator(options: BluezCoordinatorOptions = {}): B
 		return HostBleScanResultSchema.parse({ devices });
 	}
 
-	function close(): void {
-		if (isClosed()) return;
+	let closing: Promise<void> | null = null;
+
+	function close(): Promise<void> {
+		if (closing) return closing;
+		const adapter = link.phase === "up" ? link.adapter : null;
 		link = { phase: "closed" };
 		cancelRetry();
 		cancelStable();
+		cancelWatch();
+		debtLapse?.cancel();
+		debtLapse = null;
 		settleReady();
 		const active = client;
-		if (active) removeClient(active, true);
+		closing = Promise.resolve();
+		if (active && adapter && powerDebt !== "none") {
+			// Best effort.
+			removeClient(active, false);
+			closing = setPowered(active, adapter, true)
+				.then(
+					() => active.close(),
+					() => active.close(),
+				)
+				.catch(() => {});
+		} else if (active) removeClient(active, true);
 		holds.clear();
 		observationListeners.clear();
+		repairListeners.clear();
 		for (const finish of [...windows]) finish();
+		return closing;
 	}
 
 	return {
@@ -908,6 +1282,11 @@ export function createBluezCoordinator(options: BluezCoordinatorOptions = {}): B
 			observationListeners.add(listener);
 			return () => observationListeners.delete(listener);
 		},
+		onRepair: (listener) => {
+			repairListeners.add(listener);
+			return () => repairListeners.delete(listener);
+		},
+		serviceRestarted,
 		scan,
 		listen,
 		close,

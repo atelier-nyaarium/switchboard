@@ -31,6 +31,7 @@ import {
 	TaskBoardVersionSchema,
 	TeamInfoSchema,
 } from "./schemasPresence.js";
+import { RADIO_CONSOLE_RESULTS } from "./schemasRadio.js";
 import {
 	ConsoleRoutineDeleteResultSchema,
 	ConsoleRoutineListResultSchema,
@@ -411,6 +412,7 @@ export const ConsoleOpResultSchema = z.union([
 	ConsoleSessionCutStartResultSchema,
 	...Object.values(DEVICE_CONSOLE_RESULTS),
 	...Object.values(MCP_CONSOLE_RESULTS),
+	...Object.values(RADIO_CONSOLE_RESULTS),
 	ConsoleDescribeResultSchema,
 	ConsoleIdsSchema,
 	ConsoleEvalResultSchema,

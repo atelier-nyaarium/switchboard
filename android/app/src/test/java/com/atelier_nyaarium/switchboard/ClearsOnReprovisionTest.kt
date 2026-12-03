@@ -58,6 +58,7 @@ class ClearsOnReprovisionTest {
 				"routineOps",
 				"policyOps",
 				"mcpOps",
+				"radioSettingsOps",
 				"composedRequests",
 				"windowOps",
 				"symbolViews",

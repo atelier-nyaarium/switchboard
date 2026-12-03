@@ -3,7 +3,6 @@ import { type Fire, stepKey } from "../gateway/computed/automationFires.js";
 import { createPass, type PassInput, type PassPorts } from "../gateway/computed/automationPass.js";
 import type { AutomationEffect } from "../gateway/computed/automationRunner.js";
 import type { State } from "../gateway/computed/automationState.js";
-import { NO_SILENCES } from "../gateway/computed/sensorSilence.js";
 import { AutomationSchema } from "../shared/schemasAutomation.js";
 
 const action: AutomationEffect = { kind: "device_set", device: "plug", verb: "on" };
@@ -57,7 +56,6 @@ const stateOf = (fire: Fire): State => ({
 	fires: [fire],
 	fired: [],
 	slots: {},
-	silences: NO_SILENCES,
 	versions: {},
 	functionVersions: {},
 	unusedFunctions: {},

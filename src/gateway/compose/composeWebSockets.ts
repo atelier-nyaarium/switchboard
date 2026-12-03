@@ -5,6 +5,7 @@ import type { Ambient } from "../../shared/ambient.js";
 import type { Advert } from "../../shared/ble-recognition.js";
 import type { ClaudeTurnResultFrame } from "../../shared/host-op.js";
 import type { DeviceAdvertFrame } from "../../shared/schemasDeviceBluetooth.js";
+import type { RadioRepairFrame } from "../../shared/schemasRadio.js";
 import { pushesBaseline, readsOwnState } from "../../shared/session-harness.js";
 import { ChannelDeliveryCoordinator, type ChannelDeliveryObserver } from "../channelDelivery.js";
 import { createSessionControlPlane, type SessionControlPlane } from "../sessionControlPlane.js";
@@ -47,6 +48,8 @@ export interface WebSocketsStageDeps {
 	retireStaging?: (blobIds: string[]) => void;
 	observer: ChannelDeliveryObserver;
 	ingestDeviceAdvert?: (mac: string, advert: Advert, at: number) => void;
+	/** From the live daemon alone. */
+	radioRepair?: (frame: RadioRepairFrame) => void;
 	onSessionConfirmed?: (team: string) => void;
 }
 
@@ -222,6 +225,9 @@ export function composeWebSockets(deps: WebSocketsStageDeps): WebSocketsStage {
 			ingestDeviceAdvertFromCurrentHost(host, frame, socket, (mac, advert, at) =>
 				deps.ingestDeviceAdvert?.(mac, advert, at),
 			);
+		},
+		onRadioRepair: (frame, socket) => {
+			if (host.readLiveness().socket === socket) deps.radioRepair?.(frame);
 		},
 		sessionStore: sessions.sessionStore,
 		auth: sessions.sessionAuthority,

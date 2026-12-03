@@ -102,16 +102,6 @@ export type McpCalled =
 	| { ok: false; failure: McpFailure; sent: boolean }
 	| { ok: false; sent: false; refused: string };
 
-/** How a watch stands, for a told silence. */
-export interface WatchHealth {
-	id: string;
-	name: string;
-	/** Its last answer. */
-	answeredAt?: number;
-	failingSince?: number;
-	failure?: McpFailure;
-}
-
 const REFUSALS: Partial<Record<Extract<OwnerCause, string>, McpRefusal>> = {
 	newer_build: "newer_build",
 	moved: "changed",
@@ -452,11 +442,6 @@ export function createMcpService(deps: McpServiceDeps) {
 				reason: failure ? `it failed: ${failure.code}` : landed ? "its result is too old" : "not read yet",
 			};
 		},
-		health: (): WatchHealth[] =>
-			watches().map((record) => {
-				const { landed, failure, failingSince } = polledOf(record);
-				return { id: record.id, name: record.body.name, answeredAt: landed?.at, failure, failingSince };
-			}),
 		stop: (): void => {
 			stopped = true;
 		},

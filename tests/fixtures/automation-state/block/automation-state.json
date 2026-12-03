@@ -91,10 +91,6 @@
 			"at": 4600000
 		}
 	},
-	"silences": {
-		"told": {},
-		"recovered": {}
-	},
 	"versions": {
 		"warm:inc-4:1": {
 			"enabled": true,

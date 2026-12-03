@@ -69,6 +69,7 @@ export interface RouterFramesStageDeps {
 	automations: import("../console/consoleTypes.js").AutomationConsoleHandlers;
 	devices: Pick<DeviceStage, "console">;
 	mcp: Pick<McpService, "console">;
+	radio: Pick<import("../devices/radioRepair.js").RadioRepair, "console">;
 	liveConsole: Pick<import("./composeLiveConsole.js").LiveConsoleStage, "console">;
 	workspacePlane: Pick<import("../workspacePlane.js").WorkspacePlane, "ask">;
 	sessionControl: Pick<import("../sessionControlPlane.js").SessionControlPlane, "ask">;
@@ -206,6 +207,7 @@ export function composeRouterFrames(deps: RouterFramesStageDeps): RouterFramesSt
 			cuts: deps.cuts,
 			devices: deps.devices.console,
 			mcp: deps.mcp.console,
+			radio: deps.radio.console,
 			workspaceAsk: deps.workspacePlane.ask,
 			sessionControlAsk: deps.sessionControl.ask,
 			workspaceChanged: (team, change) =>

@@ -26,6 +26,8 @@ const SLOW_HOST_OP_MS: Partial<Record<HostOp["kind"], number>> = {
 	// Reads and writes a whole session file.
 	sessionCut: 150_000,
 	bleListen: CONSOLE_LISTEN_MAX_S * 1000 + CONSOLE_LISTEN_MARGIN_MS,
+	// Outlasts the daemon's own bound.
+	restartBluetooth: 45_000,
 };
 export const PRESENCE_PEEK_MS = 2_000;
 const WATCH_PUSH_MS = 2_000;

@@ -68,7 +68,6 @@
 		"fan-on": { "revision": 1, "incarnation": "inc-fan-on", "at": 5600000 },
 		"warm": { "revision": 1, "incarnation": "inc-warm", "at": 5600000 }
 	},
-	"silences": { "told": {}, "recovered": {} },
 	"versions": {
 		"fan-on:inc-fan-on:1": {
 			"enabled": true,

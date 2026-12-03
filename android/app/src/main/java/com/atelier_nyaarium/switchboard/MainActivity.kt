@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
@@ -870,8 +871,15 @@ fun App(
 				onQueue = { openQueueRequest.value = true },
 				viewActions = { view ->
 					when {
-						view == RootView.SOURCES && home != null ->
-							Button(onClick = hapticClick { nav = nav.push(ShellPage.Add) }) { Text("Add") }
+						view == RootView.SOURCES -> {
+							if (home != null) Button(onClick = hapticClick { nav = nav.push(ShellPage.Add) }) { Text("Add") }
+							androidx.compose.material3.IconButton(onClick = hapticClick { nav = nav.push(ShellPage.SourcesSettings) }) {
+								androidx.compose.material3.Icon(
+									androidx.compose.material.icons.Icons.Default.Settings,
+									contentDescription = "Settings",
+								)
+							}
+						}
 						view == RootView.AUTOMATIONS ->
 							NewOnGatewayButton(newAutomations, "New automation") { gatewayId ->
 								val slot = com.atelier_nyaarium.switchboard.assistant.AutomationSlot.New()

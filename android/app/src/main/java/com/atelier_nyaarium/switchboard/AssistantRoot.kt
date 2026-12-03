@@ -135,6 +135,9 @@ internal sealed interface ShellPage {
 	data class Connection(val gatewayId: String, val connectionId: String, val fresh: Boolean = false) : ShellPage
 
 	data class Watch(val gatewayId: String, val watchId: String) : ShellPage
+
+	/** The Sources view's gear. */
+	data object SourcesSettings : ShellPage
 }
 
 /** The assistant's own pages, not a Sources or Automations child. */
@@ -144,7 +147,7 @@ internal val ShellPage.own: Boolean
 
 /** Only answers unwind pages. Null closes it. */
 internal fun ShellPage.resolved(state: ChatState, devices: (String) -> DeviceListView? = { null }): ShellPage? = when (this) {
-	ShellPage.Settings, ShellPage.Location, ShellPage.Features, ShellPage.Safety, ShellPage.Add -> this
+	ShellPage.Settings, ShellPage.Location, ShellPage.Features, ShellPage.Safety, ShellPage.Add, ShellPage.SourcesSettings -> this
 	is ShellPage.Entry -> when {
 		assistantLeft(state, gatewayId) -> null
 		catalogued(integrationId) == null -> ShellPage.Add
@@ -210,6 +213,7 @@ internal fun pageWords(page: ShellPage): List<String> = when (page) {
 	is ShellPage.SourceAutomations -> listOf(PAGE_SOURCE_AUTOMATIONS, page.gatewayId, page.sourceId)
 	is ShellPage.Connection -> listOf(if (page.fresh) PAGE_NEW_CONNECTION else PAGE_CONNECTION, page.gatewayId, page.connectionId)
 	is ShellPage.Watch -> listOf(PAGE_WATCH, page.gatewayId, page.watchId)
+	ShellPage.SourcesSettings -> listOf(PAGE_SOURCES_SETTINGS)
 }
 
 internal fun pageOf(words: List<String>): ShellPage? {
@@ -221,6 +225,7 @@ internal fun pageOf(words: List<String>): ShellPage? {
 		PAGE_FEATURES -> ShellPage.Features
 		PAGE_SAFETY -> ShellPage.Safety
 		PAGE_ADD -> ShellPage.Add
+		PAGE_SOURCES_SETTINGS -> ShellPage.SourcesSettings
 		PAGE_ENTRY -> if (gatewayId != null && named != null) ShellPage.Entry(gatewayId, named) else null
 		PAGE_SETUP -> if (gatewayId != null && named != null) ShellPage.Setup(gatewayId, named) else null
 		PAGE_DEVICE -> if (gatewayId != null && named != null) ShellPage.Device(gatewayId, named) else null
@@ -249,6 +254,7 @@ private const val PAGE_SOURCE_AUTOMATIONS = "source-automations"
 private const val PAGE_CONNECTION = "mcp-connection"
 private const val PAGE_NEW_CONNECTION = "mcp-new"
 private const val PAGE_WATCH = "mcp-watch"
+private const val PAGE_SOURCES_SETTINGS = "sources-settings"
 
 /** A thread found to be the assistant's leaves the tabs. */
 internal fun ChatState.withoutAssistantTabs(): ChatState {

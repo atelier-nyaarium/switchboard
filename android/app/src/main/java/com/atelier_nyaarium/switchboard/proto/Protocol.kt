@@ -461,6 +461,8 @@ object Protocol {
 			const val MCP_WATCH_PUT: String = "mcp_watch_put"
 			const val MCP_WATCH_REMOVE: String = "mcp_watch_remove"
 			const val MCP_WATCH_READ: String = "mcp_watch_read"
+			const val RADIO_SETTINGS: String = "radio_settings"
+			const val RADIO_SETTINGS_PUT: String = "radio_settings_put"
 			const val CONSOLE_DESCRIBE: String = "console_describe"
 			const val CONSOLE_IDS: String = "console_ids"
 			const val CONSOLE_EVAL: String = "console_eval"
@@ -1612,6 +1614,19 @@ sealed class ConsoleOp {
 	) : ConsoleOp()
 
 	@Serializable
+	@SerialName("radio_settings")
+	data object RadioSettings : ConsoleOp()
+
+	@Serializable
+	@SerialName("radio_settings_put")
+	data class RadioSettingsPut(
+		val restart: Boolean,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val entryId: String? = null,
+		val baseRevision: Long,
+	) : ConsoleOp()
+
+	@Serializable
 	@SerialName("console_describe")
 	data class ConsoleDescribe(
 		@EncodeDefault(EncodeDefault.Mode.NEVER)
@@ -2707,6 +2722,24 @@ data class ConsoleMcpWatchReadResult(
 	val row: McpWatchRow? = null,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val result: JsonElement? = null,
+)
+
+@Serializable
+data class ConsoleRadioSettingsResult(
+	val restart: Boolean,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val entryId: String? = null,
+	val revision: Long,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val last: RadioLastRepair? = null,
+)
+
+@Serializable
+data class ConsoleRadioSettingsPutResult(
+	val stored: Boolean,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val refusal: String? = null,
+	val settings: ConsoleRadioSettingsResult,
 )
 
 @Serializable
@@ -5825,6 +5858,16 @@ data class McpTool(
 	val inputSchema: JsonElement? = null,
 	val readOnly: Boolean,
 	val destructive: Boolean,
+)
+
+@Serializable
+data class RadioLastRepair(
+	val at: Long,
+	val event: String,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val by: String? = null,
+	val silentMs: Long,
+	val outcome: String,
 )
 
 @Serializable

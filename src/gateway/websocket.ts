@@ -6,6 +6,7 @@ import { type LaunchFailure, LaunchFailureSchema } from "../shared/launch-notice
 import { OP_LEDGER_PROTOCOL, WsRegisterSchema } from "../shared/schemas.js";
 import { DeviceAdvertFrameSchema } from "../shared/schemasDeviceBluetooth.js";
 import { ContainerListSchema, DerivedPresenceSchema, HarnessSpawnsSchema } from "../shared/schemasPresence.js";
+import { RadioRepairFrameSchema } from "../shared/schemasRadio.js";
 import { WakeResultFrameSchema, WakeStageFrameSchema } from "../shared/schemasWake.js";
 import {
 	parseSessionControlResult,
@@ -65,6 +66,7 @@ export function createWebSocketHandlers({
 	onClaudeTurnResult,
 	onPresenceDerive,
 	onDeviceAdvert,
+	onRadioRepair,
 	onRestartPending,
 	sessionStore,
 	auth,
@@ -581,6 +583,12 @@ export function createWebSocketHandlers({
 			const frame = DeviceAdvertFrameSchema.safeParse(msg);
 			if (frame.success) onDeviceAdvert?.(frame.data, ws);
 			else console.warn("[ws] device_advert refused");
+		}
+
+		if (msg.type === "radio_repair" && ws.data.teamName === "host") {
+			const frame = RadioRepairFrameSchema.safeParse(msg);
+			if (frame.success) onRadioRepair?.(frame.data, ws);
+			else console.warn("[ws] radio_repair refused");
 		}
 
 		ws.data.missedPings = 0;

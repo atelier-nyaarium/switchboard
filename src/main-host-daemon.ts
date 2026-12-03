@@ -19,10 +19,16 @@ process.on("uncaughtException", (err) => {
 	process.exit(1);
 });
 // SIGHUP is tmux kill-session.
+let stopping = false;
+/** Past the adapter's own power call. */
+const STOP_WAIT_MS = 12_000;
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
 	process.on(signal, () => {
-		stopHostDaemon();
-		process.exit(0);
+		// A second signal exits at once.
+		if (stopping) process.exit(0);
+		stopping = true;
+		setTimeout(() => process.exit(0), STOP_WAIT_MS).unref();
+		void stopHostDaemon().finally(() => process.exit(0));
 	});
 }
 

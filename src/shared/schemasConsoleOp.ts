@@ -28,6 +28,7 @@ import { CONSOLE_LIMIT_MAX, ConsoleVariablesSchema } from "./schemasLiveConsole.
 import { MCP_CONSOLE_OP_KINDS, MCP_CONSOLE_REQUESTS } from "./schemasMcp.js";
 import { PhoneCapabilityAnswerSchema } from "./schemasPhoneCapabilities.js";
 import { AuthorizationPolicySchema } from "./schemasPolicy.js";
+import { RADIO_CONSOLE_OP_KINDS, RADIO_CONSOLE_REQUESTS } from "./schemasRadio.js";
 import { RoutineSchema } from "./schemasRoutine.js";
 import { RunbookFireTargetSchema, RunbookSchema } from "./schemasRunbook.js";
 import { SCRIPT_CONTEXT, SCRIPT_TEXT_SCHEMA, ScriptPlaceRequestSchema } from "./schemasScript.js";
@@ -347,6 +348,7 @@ export const ConsoleOpSchema = z
 		}),
 		...DEVICE_CONSOLE_REQUESTS,
 		...MCP_CONSOLE_REQUESTS,
+		...RADIO_CONSOLE_REQUESTS,
 		z.object({
 			kind: z.literal("console_describe"),
 			/** A script's vocabulary: doing members beside what a host reads. */
@@ -511,6 +513,7 @@ export const VALUE_OP_KINDS = new Set([
 	"policy_enable",
 	...DEVICE_CONSOLE_OP_KINDS,
 	...MCP_CONSOLE_OP_KINDS,
+	...RADIO_CONSOLE_OP_KINDS,
 	"console_describe",
 	"console_ids",
 	"console_eval",

@@ -6,6 +6,7 @@ import type { ClaudeTurnResultFrame } from "../shared/host-op.js";
 import type { HostSpawnState } from "../shared/host-spawn.js";
 import type { DeviceAdvertFrame } from "../shared/schemasDeviceBluetooth.js";
 import type { DerivedPresence } from "../shared/schemasPresence.js";
+import type { RadioRepairFrame } from "../shared/schemasRadio.js";
 import type { SessionControlResult } from "../shared/session-control.js";
 import type { HarnessWord, SessionHarness } from "../shared/session-harness.js";
 import type { SessionStore } from "../shared/session-store.js";
@@ -55,6 +56,7 @@ export interface WebSocketDeps {
 	onPickResolved?: (team: string, harness: SessionHarness, sessionId?: string) => void;
 	onPresenceDerive?: (team: string, derived: DerivedPresence | undefined) => void;
 	onDeviceAdvert?: (frame: DeviceAdvertFrame, socket: object) => void;
+	onRadioRepair?: (frame: RadioRepairFrame, socket: object) => void;
 	/** A session's pane waits on a restart to apply an installed update. */
 	onRestartPending?: (team: string, pending: boolean) => void;
 	onVirtualPeerEvicted?: (conversationId: string) => void;

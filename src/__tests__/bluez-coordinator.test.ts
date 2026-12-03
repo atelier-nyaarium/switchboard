@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { type BluezClock, createBluezCoordinator } from "../mcp/devcontainer/bluetooth/bluez.js";
+import {
+	type BluezClock,
+	createBluezCoordinator,
+	FROZEN_MS,
+	type RepairEvent,
+} from "../mcp/devcontainer/bluetooth/bluez.js";
 import { DbusClient, type DbusTransport } from "../mcp/devcontainer/bluetooth/dbusClient.js";
 import {
 	type DbusMessage,
@@ -118,6 +123,14 @@ class FakeTransport implements DbusTransport {
 	busUnavailable = false;
 	startInProgress = false;
 	powerOnWithManagedReply = false;
+	refusePower = false;
+	deferPower = false;
+	dropAfterOff = false;
+	lateOff = false;
+	landOff: (() => void) | null = null;
+	failStop = false;
+	invalidateOnStop = false;
+	readonly powerSets: boolean[] = [];
 
 	async connect(): Promise<void> {
 		this.connectStarted?.();
@@ -164,7 +177,11 @@ class FakeTransport implements DbusTransport {
 		release?.();
 	}
 
-	releaseStarts(): void {
+	get ended(): boolean {
+		return this.closed;
+	}
+
+	releaseDeferred(): void {
 		for (const release of this.deferred.splice(0)) release();
 	}
 
@@ -193,12 +210,49 @@ class FakeTransport implements DbusTransport {
 			return;
 		}
 		if (member === "StopDiscovery" && this.ignoreStop) return;
+		if (member === "StopDiscovery" && this.failStop) {
+			this.replyError(message, "org.bluez.Error.Failed", "Failed");
+			return;
+		}
+		if (member === "StopDiscovery" && this.invalidateOnStop) this.signal(rssiInvalidated());
 		if (member === "StartDiscovery" && this.deferStart) {
 			this.deferred.push(() => this.reply(message));
 			return;
 		}
 		if (member === "Hello") {
 			this.reply(message, [":1.7"], "s");
+			return;
+		}
+		if (member === "Set" && message.body?.[1] === "Powered") {
+			const powered = (message.body[2] as { value: DbusValue }).value === true;
+			this.powerSets.push(powered);
+			if (this.refusePower) {
+				this.replyError(message, "org.bluez.Error.Failed", "Failed");
+				return;
+			}
+			const apply = () => {
+				if (this.powered === powered) return;
+				this.powered = powered;
+				this.signal(powerChange(powered));
+			};
+			if (!powered && this.lateOff) {
+				this.lateOff = false;
+				this.landOff = apply;
+				return;
+			}
+			if (this.deferPower) {
+				this.deferred.push(() => {
+					apply();
+					this.reply(message);
+				});
+				return;
+			}
+			apply();
+			this.reply(message);
+			if (!powered && this.dropAfterOff) {
+				this.dropAfterOff = false;
+				this.signal(ownerGone());
+			}
 			return;
 		}
 		if (member === "GetManagedObjects") {
@@ -260,6 +314,44 @@ function join(left: Uint8Array, right: Uint8Array): Uint8Array {
 	return result;
 }
 
+function powerChange(powered: boolean): Omit<DbusMessage, "type" | "serial"> {
+	return {
+		path: ADAPTER,
+		interface: "org.freedesktop.DBus.Properties",
+		member: "PropertiesChanged",
+		bodySignature: "sa{sv}as",
+		body: ["org.bluez.Adapter1", new Map([["Powered", variant("b", powered)]]), []],
+	};
+}
+
+function deviceChange(
+	changed: Map<string, DbusValue> = new Map([["RSSI", variant("n", -50)]]),
+	invalidated: string[] = [],
+	path = DEVICE_PATH,
+): Omit<DbusMessage, "type" | "serial"> {
+	return {
+		path,
+		interface: "org.freedesktop.DBus.Properties",
+		member: "PropertiesChanged",
+		bodySignature: "sa{sv}as",
+		body: ["org.bluez.Device1", changed, invalidated],
+	};
+}
+
+function rssiInvalidated(): Omit<DbusMessage, "type" | "serial"> {
+	return deviceChange(new Map(), ["RSSI"]);
+}
+
+function ownerGone(): Omit<DbusMessage, "type" | "serial"> {
+	return {
+		path: "/org/freedesktop/DBus",
+		interface: "org.freedesktop.DBus",
+		member: "NameOwnerChanged",
+		bodySignature: "sss",
+		body: ["org.bluez", ":1.2", ""],
+	};
+}
+
 function setup(
 	options: {
 		noAdapter?: boolean;
@@ -267,6 +359,7 @@ function setup(
 		busUnavailable?: boolean;
 		powered?: boolean;
 		powerOnWithManagedReply?: boolean;
+		refusePower?: boolean;
 	} = {},
 ) {
 	const clock = new FakeClock();
@@ -280,6 +373,7 @@ function setup(
 			bus.busUnavailable = options.busUnavailable ?? false;
 			bus.powered = options.powered ?? true;
 			bus.powerOnWithManagedReply = options.powerOnWithManagedReply ?? false;
+			bus.refusePower = options.refusePower ?? false;
 			buses.push(bus);
 			return new DbusClient(bus);
 		},
@@ -598,7 +692,7 @@ describe("BlueZ coordinator", () => {
 			bodySignature: "sss",
 			body: ["org.bluez", ":1.3", ""],
 		});
-		firstBus!.releaseStarts();
+		firstBus!.releaseDeferred();
 		await settle();
 		await clock.advance(250);
 		await settle();
@@ -687,5 +781,284 @@ describe("BlueZ coordinator", () => {
 		await settle();
 		expect(bus.calls).toEqual([]);
 		expect(clock.pending).toBe(0);
+	});
+});
+
+describe("BlueZ watchdog", () => {
+	const MINUTE = 60_000;
+	const HOUR = 60 * MINUTE;
+
+	async function watched(options: NonNullable<Parameters<typeof setup>[0]> = {}) {
+		const world = setup(options);
+		const events: RepairEvent[] = [];
+		world.coordinator.onRepair((event) => events.push(event));
+		const hold = world.coordinator.hold();
+		expect(await ready(hold)).toBe("discovering");
+		return { ...world, events, hold, options };
+	}
+
+	it("restarts the scan after three silent minutes, then reports it repaired", async () => {
+		const { clock, buses, coordinator, events } = await watched();
+		await clock.advance(FROZEN_MS - 1);
+		expect(buses[0].stopCount).toBe(0);
+		await clock.advance(1);
+		expect(buses[0].stopCount).toBe(1);
+		expect(buses[0].startCount).toBe(2);
+		buses[0].signal(deviceChange());
+		expect(events).toEqual([{ event: "repaired", by: "scan", silentMs: FROZEN_MS }]);
+		coordinator.close();
+	});
+
+	it("power cycles the adapter when the scan restart heard nothing", async () => {
+		const { clock, buses, coordinator, events } = await watched();
+		await clock.advance(FROZEN_MS + MINUTE - 1);
+		expect(buses[0].powerSets).toEqual([]);
+		await clock.advance(1);
+		expect(buses[0].powerSets).toEqual([false, true]);
+		expect(buses[0].startCount).toBe(3);
+		buses[0].signal(deviceChange());
+		expect(events).toEqual([{ event: "repaired", by: "adapter", silentMs: FROZEN_MS + MINUTE }]);
+		coordinator.close();
+	});
+
+	for (const order of ["restart first", "drop first"] as const) {
+		it(`reports frozen once, then repaired by a service restart (${order})`, async () => {
+			const { clock, buses, coordinator, events } = await watched();
+			const frozenAt = FROZEN_MS + MINUTE + 90_000;
+			await clock.advance(frozenAt);
+			expect(events).toEqual([{ event: "frozen", silentMs: frozenAt }]);
+			if (order === "restart first") coordinator.serviceRestarted();
+			buses[0].signal(ownerGone());
+			await settle();
+			if (order === "drop first") coordinator.serviceRestarted();
+			await clock.advance(1_000);
+			expect(buses).toHaveLength(2);
+			expect(buses[1].startCount).toBe(1);
+			await clock.advance(MINUTE);
+			expect(events).toHaveLength(1);
+			buses[1].signal(deviceChange());
+			expect(events[1]).toEqual({ event: "repaired", by: "service", silentMs: frozenAt + 1_000 + MINUTE });
+			coordinator.close();
+		});
+	}
+
+	it("rests an hour after a spent ladder, doubling, until something is heard", async () => {
+		const { clock, buses, coordinator, events } = await watched();
+		const ladder = MINUTE + 90_000 + 120_000;
+		await clock.advance(FROZEN_MS + ladder);
+		expect(buses[0].stopCount).toBe(1);
+		await clock.advance(HOUR - 1);
+		expect(buses[0].stopCount).toBe(1);
+		await clock.advance(1);
+		expect(buses[0].stopCount).toBe(2);
+		await clock.advance(ladder);
+		expect(events.map((event) => event.event)).toEqual(["frozen", "frozen"]);
+		await clock.advance(2 * HOUR - 1);
+		expect(buses[0].stopCount).toBe(2);
+		await clock.advance(1);
+		expect(buses[0].stopCount).toBe(3);
+		buses[0].signal(deviceChange());
+		expect(events.at(-1)).toMatchObject({ event: "repaired", by: "scan" });
+		await clock.advance(FROZEN_MS);
+		expect(buses[0].stopCount).toBe(4);
+		await clock.advance(ladder + HOUR - 1);
+		expect(buses[0].stopCount).toBe(4);
+		await clock.advance(1);
+		expect(buses[0].stopCount).toBe(5);
+		coordinator.close();
+	});
+
+	it("reports frozen at once when the power cycle is refused", async () => {
+		const { clock, buses, coordinator, events } = await watched({ refusePower: true });
+		await clock.advance(FROZEN_MS + MINUTE);
+		expect(buses[0].powerSets).toEqual([false, true]);
+		expect(events).toEqual([{ event: "frozen", silentMs: FROZEN_MS + MINUTE }]);
+		coordinator.close();
+	});
+
+	it("takes no step without a hold, a link, or power", async () => {
+		const scenarios: Record<string, (world: Awaited<ReturnType<typeof watched>>) => void> = {
+			unheld: ({ hold }) => hold.release(),
+			down: ({ buses, options }) => {
+				options.busUnavailable = true;
+				buses[0].signal(ownerGone());
+			},
+			unpowered: ({ buses }) => buses[0].signal(powerChange(false)),
+		};
+		for (const [name, disrupt] of Object.entries(scenarios)) {
+			const world = await watched();
+			disrupt(world);
+			await settle();
+			const stops = world.buses[0].stopCount;
+			await world.clock.advance(10 * MINUTE);
+			expect({
+				name,
+				stops: world.buses[0].stopCount,
+				sets: world.buses[0].powerSets,
+				events: world.events,
+			}).toEqual({ name, stops, sets: [], events: [] });
+			world.coordinator.close();
+		}
+	});
+
+	it("takes no step while a signal arrives every two minutes", async () => {
+		const { clock, buses, coordinator, events } = await watched();
+		for (let index = 0; index < 10; index++) {
+			await clock.advance(2 * MINUTE);
+			buses[0].signal(deviceChange());
+		}
+		expect(buses[0].stopCount).toBe(0);
+		expect(buses[0].powerSets).toEqual([]);
+		expect(events).toEqual([]);
+		coordinator.close();
+	});
+
+	it("stops the ladder when the last hold is released", async () => {
+		const { clock, buses, coordinator, events, hold } = await watched();
+		await clock.advance(FROZEN_MS);
+		expect(buses[0].stopCount).toBe(1);
+		hold.release();
+		await settle();
+		expect(buses[0].stopCount).toBe(2);
+		await clock.advance(24 * HOUR);
+		buses[0].signal(deviceChange());
+		expect(buses[0].stopCount).toBe(2);
+		expect(buses[0].powerSets).toEqual([]);
+		expect(events).toEqual([]);
+		coordinator.close();
+	});
+
+	it("counts only adverts as heard", async () => {
+		const quiet = {
+			invalidated: rssiInvalidated(),
+			connected: deviceChange(new Map([["Connected", variant("b", false)]])),
+		};
+		for (const [name, signal] of Object.entries(quiet)) {
+			const { clock, buses, coordinator, events } = await watched();
+			buses[0].invalidateOnStop = true;
+			await clock.advance(FROZEN_MS);
+			buses[0].signal(signal);
+			await clock.advance(MINUTE);
+			expect({ name, events, sets: buses[0].powerSets }).toEqual({ name, events: [], sets: [false, true] });
+			coordinator.close();
+		}
+		const { clock, buses, coordinator, events } = await watched();
+		await clock.advance(FROZEN_MS);
+		buses[0].signal(deviceChange(undefined, [], "/org/bluez/hci0/dev_AA_BB_CC_DD_EE_02"));
+		expect(events).toEqual([{ event: "repaired", by: "scan", silentMs: FROZEN_MS }]);
+		coordinator.close();
+	});
+
+	it("credits no scan whose stop failed", async () => {
+		const { clock, buses, coordinator, events } = await watched();
+		buses[0].failStop = true;
+		await clock.advance(FROZEN_MS);
+		expect(buses[0].stopCount).toBe(1);
+		await clock.advance(1_000);
+		buses[0].signal(deviceChange());
+		expect(events).toEqual([]);
+		coordinator.close();
+	});
+
+	it("powers the adapter back on after a drop between the off and the on", async () => {
+		const { clock, buses, coordinator, options } = await watched();
+		buses[0].dropAfterOff = true;
+		options.powered = false;
+		await clock.advance(FROZEN_MS + MINUTE);
+		expect(buses[0].powerSets).toEqual([false]);
+		await clock.advance(1_000);
+		expect(buses).toHaveLength(2);
+		expect(buses[1].powerSets).toEqual([true]);
+		expect(buses[1].powered).toBe(true);
+		coordinator.close();
+	});
+
+	it("powers the adapter back on when closed mid-cycle, and says when it is done", async () => {
+		const { clock, buses, coordinator } = await watched();
+		buses[0].deferPower = true;
+		await clock.advance(FROZEN_MS + MINUTE);
+		expect(buses[0].powerSets).toEqual([false]);
+		let done = false;
+		const closing = coordinator.close().then(() => {
+			done = true;
+		});
+		await settle();
+		expect(done).toBe(false);
+		expect(buses[0].ended).toBe(false);
+		buses[0].releaseDeferred();
+		await closing;
+		expect(buses[0].powerSets).toEqual([false, true]);
+		expect(buses[0].powered).toBe(true);
+		expect(buses[0].ended).toBe(true);
+	});
+
+	it("closes at once when no power-on is owed", async () => {
+		const { buses, coordinator } = await watched();
+		await expect(coordinator.close()).resolves.toBeUndefined();
+		expect(buses[0].ended).toBe(true);
+	});
+
+	it("credits nothing heard while a step's call is unresolved", async () => {
+		const { clock, buses, coordinator, events } = await watched();
+		buses[0].deferPower = true;
+		await clock.advance(FROZEN_MS + MINUTE);
+		buses[0].signal(deviceChange());
+		buses[0].deferPower = false;
+		buses[0].releaseDeferred();
+		await settle();
+		await clock.advance(2 * MINUTE);
+		expect(events).toEqual([]);
+		expect(buses[0].powered).toBe(true);
+		coordinator.close();
+	});
+
+	it("lets a timed out off lapse, then leaves the owner's power-off alone", async () => {
+		vi.useFakeTimers();
+		try {
+			const { clock, buses, coordinator } = await watched();
+			buses[0].lateOff = true;
+			await clock.advance(FROZEN_MS + MINUTE);
+			await vi.advanceTimersByTimeAsync(10_001);
+			await clock.advance(MINUTE);
+			buses[0].powered = false;
+			buses[0].signal(powerChange(false));
+			await clock.advance(10 * MINUTE);
+			expect(buses[0].powerSets).toEqual([false, true]);
+			expect(buses[0].powered).toBe(false);
+			coordinator.close();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("powers the adapter back on when a timed out off lands late", async () => {
+		vi.useFakeTimers();
+		try {
+			const { clock, buses, coordinator } = await watched();
+			buses[0].lateOff = true;
+			await clock.advance(FROZEN_MS + MINUTE);
+			await vi.advanceTimersByTimeAsync(10_001);
+			await settle();
+			expect(buses[0].powered).toBe(true);
+			buses[0].landOff?.();
+			await settle();
+			expect(buses[0].powered).toBe(true);
+			expect(buses[0].powerSets).toEqual([false, true, true]);
+			coordinator.close();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("leaves an adapter the owner powered off alone", async () => {
+		const { clock, buses, coordinator } = await watched();
+		await clock.advance(FROZEN_MS + MINUTE);
+		buses[0].signal(deviceChange());
+		buses[0].powered = false;
+		buses[0].signal(powerChange(false));
+		await clock.advance(10 * MINUTE);
+		expect(buses[0].powerSets).toEqual([false, true]);
+		expect(buses[0].powered).toBe(false);
+		coordinator.close();
 	});
 });

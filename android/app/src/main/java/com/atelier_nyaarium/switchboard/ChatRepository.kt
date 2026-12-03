@@ -354,7 +354,7 @@ class ChatRepository(
 	internal val clearedOnReprovision: List<ClearsOnReprovision>
 		get() = listOf(
 			this, board, vault, vaultOps, assistantSends, assistantActs, runbookOps, runbooks, presence, trust, drain, playback, phoneHoldOps, phoneCapabilityOps, composedRequests,
-			windowOps, symbolViews, windowRequests, rawFileOps, fileOps, deviceOps, liveConsoleOps, automationOps, routineOps, policyOps, mcpOps,
+			windowOps, symbolViews, windowRequests, rawFileOps, fileOps, deviceOps, liveConsoleOps, automationOps, routineOps, policyOps, mcpOps, radioSettingsOps,
 			gatewayEnroll.setups,
 		)
 
@@ -486,6 +486,7 @@ class ChatRepository(
 	private val deviceHost = ChatRepositoryDeviceHost(this, workspaceHost.generation)
 	internal val deviceOps = DeviceOps(host = deviceHost)
 	internal val mcpOps = McpOps(state = _state, host = ChatRepositoryMcpHost(this, workspaceHost.generation))
+	internal val radioSettingsOps = RadioSettingsOps(host = ChatRepositoryRadioHost(this, workspaceHost.generation))
 
 	internal val phoneRadio = PhoneRadio(
 		repoScope,

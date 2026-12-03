@@ -26,6 +26,7 @@ import { HOST_SPAWN, isHostSpawn, WINDOWS_SPAWN } from "../../shared/host-spawn.
 import { moduleDir, packageRoot } from "../../shared/plugin-root.js";
 import { createReconnector } from "../../shared/reconnect.js";
 import { DerivedPresenceSchema } from "../../shared/schemasPresence.js";
+import type { RadioRepairFrame } from "../../shared/schemasRadio.js";
 import { HostSessionCutOpSchema } from "../../shared/schemasSessionCut.js";
 import { LaunchIdSchema, WakeCancelFrameSchema, WakeResultAckFrameSchema } from "../../shared/schemasWake.js";
 import { LAUNCH_STATUS_DIR, launchStatusFile } from "../../shared/session-files.js";
@@ -42,6 +43,7 @@ import { AGENT_DRIVERS } from "../agents/drivers.js";
 import { createAgentDaemonRuntime } from "./agentDaemonRuntime.js";
 import { createBluezCoordinator } from "./bluetooth/bluez.js";
 import { createDeviceWatchController } from "./bluetooth/deviceWatch.js";
+import { createServiceRestarter } from "./bluetooth/serviceRestart.js";
 import { appendBuildTranscript } from "./buildTranscript.js";
 import { createClaudeRunner } from "./claudeRunner.js";
 import { CONTAINER_HOME, containerLaunchSite, createRuntimePlacer } from "./containerSite.js";
@@ -173,6 +175,13 @@ function safeSend(payload: Record<string, unknown>): void {
 
 const bluetoothCoordinator = createBluezCoordinator();
 const deviceWatchController = createDeviceWatchController(bluetoothCoordinator, safeSend);
+const restartBluetooth = createServiceRestarter();
+/** Latest repair event. */
+let radioRepairFrame: RadioRepairFrame | null = null;
+bluetoothCoordinator.onRepair((event) => {
+	radioRepairFrame = { type: "radio_repair", ...event, at: Date.now() };
+	safeSend(radioRepairFrame);
+});
 
 /** Stop supervised agent processes and container builds. */
 export function stopSupervisedChildren(): void {
@@ -182,15 +191,17 @@ export function stopSupervisedChildren(): void {
 }
 
 /** Stops the reconnect timer as well as the children, so shutdown leaves nothing scheduled. */
-export function stopHostDaemon(): void {
+/** Settles once the owed power-on is tried. */
+export function stopHostDaemon(): Promise<void> {
 	reconnector.cancel();
 	deviceWatchController.close();
-	bluetoothCoordinator.close();
+	const radio = Promise.resolve(bluetoothCoordinator.close()).catch(() => {});
 	compactionFollower.stop();
 	if (hostProbeRetry) clearTimeout(hostProbeRetry);
 	hostProbeRetry = null;
 	stopSupervisedChildren();
 	if (askpassReceipt) removeAskpassWrapper(os.homedir(), askpassReceipt);
+	return radio;
 }
 
 /** What this process wrote, or nothing. */
@@ -406,6 +417,8 @@ function connect(): void {
 
 		if (msg.type === "device_watch") {
 			deviceWatchController.replace(msg);
+			// A Gateway that was away missed it.
+			if (radioRepairFrame) safeSend(radioRepairFrame);
 		}
 
 		if (msg.type === "channel_push") {
@@ -686,6 +699,11 @@ const hostOpRunner = createHostOpRunner({
 	kasaScan: createKasaScanner(),
 	bleScan: () => bluetoothCoordinator.scan(),
 	bleListen: (windowMs) => bluetoothCoordinator.listen(windowMs),
+	restartBluetooth: async (password) => {
+		const result = await restartBluetooth(password);
+		if ("restarted" in result) bluetoothCoordinator.serviceRestarted();
+		return result;
+	},
 	wifiNetwork: createWifiNetworkReader(),
 	typeIntoPane,
 	// Internal callers use peekPane for its reject-on-absent.

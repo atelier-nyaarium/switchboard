@@ -66,7 +66,6 @@ import {
 } from "../../shared/schemasFunction.js";
 import { caseTaken } from "../../shared/switch-cases.js";
 import { hasPlaceholders, unescapedText, unreadText } from "../../shared/text-placeholders.js";
-import type { WatchHealth } from "../mcp/mcpService.js";
 import {
 	createOwnerRecords,
 	type OwnerBatchResult,
@@ -121,8 +120,8 @@ import {
 } from "./automationJudge.js";
 import { type HeldLastRun, type RunStamp, settledRuns } from "./automationLastRun.js";
 import { COOLING, type Log, type LogRow, logged, loggedFor, lostRow, QUIET, triggerRow } from "./automationLog.js";
-import { clip, type Dropped, filledMessage, memberOf, outboxOf, ownerOf, told } from "./automationOutbox.js";
-import { createPass, droppedRows, FRAME_UNREAD, NEWER_SET, STEP_ERRORS } from "./automationPass.js";
+import { clip, filledMessage, memberOf, outboxOf, ownerOf } from "./automationOutbox.js";
+import { createPass, FRAME_UNREAD, NEWER_SET, STEP_ERRORS } from "./automationPass.js";
 import {
 	type Attempt,
 	type AutomationActionPorts,
@@ -176,8 +175,6 @@ import {
 import { createAutomationWords, fieldsOf, type WatchedReading } from "./automationWords.js";
 import type { ComputedFields, DerivedField } from "./computedFields.js";
 import { watchedOf } from "./crossingBand.js";
-import { type HeardSensor, silenceNotices } from "./sensorSilence.js";
-import { watchNotices } from "./watchSilence.js";
 
 export { FIRES_MAX, WAITING_EVENTS_MAX } from "./automationFires.js";
 export { type LogRow, ROW_OUTCOMES } from "./automationLog.js";
@@ -311,8 +308,6 @@ export interface AutomationsDeps {
 	now: () => number;
 	isHome: () => boolean;
 	temperatureUnit?: () => TemperatureUnit;
-	/** Absent before watches are loaded. */
-	watchHealth?: () => readonly WatchHealth[] | undefined;
 	/** Wake after queue append. */
 	onQueued?: () => void;
 	/** Why an event trigger cannot run here. */
@@ -340,15 +335,9 @@ export interface AutomationsDeps {
 	placeholders?: (unit?: TemperatureUnit) => AutomationPlaceholders | undefined;
 	/** Without it a clock moves only on `tick`. */
 	timers?: Pick<Ambient, "setTimer" | "clearTimer">;
-	/** Paired sensors; without it no silence is told. */
-	sensorsHeard?: () => readonly HeardSensor[];
-	/** Names this Gateway in a silence. */
-	gatewayName?: string;
 }
 
 export function createAutomations(deps: AutomationsDeps) {
-	/** Silence counts from here. */
-	const startedAt = deps.now();
 	const {
 		triggerIssue,
 		givenOf,
@@ -1078,43 +1067,6 @@ export function createAutomations(deps: AutomationsDeps) {
 		}
 		if (canonicalJson(since) !== canonicalJson(state.value.unusedFunctions))
 			commit({ ...state.value, unusedFunctions: since });
-	}
-
-	/** A notice with no room waits. */
-	function watchSensors(): boolean {
-		// Home only.
-		if (stopped || !deps.isHome()) return true;
-		const now = deps.now();
-		const gateway = deps.gatewayName ?? "This Gateway";
-		const sensors = deps.sensorsHeard?.();
-		const heard = sensors
-			? silenceNotices(state.value.silences, sensors, now, gateway, startedAt)
-			: { held: state.value.silences, notices: [] };
-		const health = deps.watchHealth?.();
-		const watched = health ? watchNotices(heard.held, health, now) : { held: heard.held, notices: [] };
-		const found = { held: watched.held, notices: [...heard.notices, ...watched.notices] };
-		let { queue, log } = state.value;
-		let silences = found.held;
-		const dropped: Dropped = new Map();
-		for (const notice of found.notices) {
-			const room = told(
-				queue,
-				{ member: notice.member, when: notice.when, fields: notice.fields },
-				notice.sentence,
-				now,
-			);
-			if (!room) continue;
-			queue = room.queue;
-			silences = notice.settle(silences);
-			for (const [owner, count] of room.dropped) dropped.set(owner, (dropped.get(owner) ?? 0) + count);
-		}
-		log = droppedRows(log, dropped, now, null);
-		const next: State = { ...state.value, queue, log, silences };
-		if (canonicalJson(next) === canonicalJson(state.value)) return true;
-		const queued = next.queue.lastAt !== state.value.queue.lastAt;
-		const landed = commit(next);
-		if (landed && queued) deps.onQueued?.();
-		return landed;
 	}
 
 	/** Lands outcomes and queues tells with the next claim. */
@@ -2125,10 +2077,6 @@ export function createAutomations(deps: AutomationsDeps) {
 		tick: (): void => {
 			tick();
 			if (holdsDue()) drain(true);
-		},
-		/** Sensors gone silent, or heard again. */
-		watchSensors: (): void => {
-			watchSensors();
 		},
 		/** On the persist tick. */
 		sweepFunctions,

@@ -83,6 +83,8 @@ export type HostOp =
 	/** Read-only, daemon-bounded. */
 	| { kind: "bleListen"; windowMs: number }
 	| { kind: "wifiNetwork" }
+	/** The password leaves only on sudo's stdin. */
+	| { kind: "restartBluetooth"; password: string }
 	| {
 			kind: "typeIntoPane";
 			target: TmuxTarget;

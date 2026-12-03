@@ -25,6 +25,7 @@ import {
 	type TypeIntoPaneResult,
 } from "../../shared/host-op.js";
 import { createOpDedupe } from "../../shared/op-dedupe.js";
+import { type HostRestartBluetoothResult, RADIO_PASSWORD_MAX } from "../../shared/schemasRadio.js";
 import type { HostSessionCutOp, HostSessionCutResult } from "../../shared/schemasSessionCut.js";
 import { createSingleFlight } from "../../shared/single-flight.js";
 
@@ -53,6 +54,7 @@ export interface TmuxOps {
 	kasaScan: () => Promise<HostKasaScanResult>;
 	bleScan?: () => Promise<HostBleScanResult>;
 	bleListen?: (windowMs: number) => Promise<HostBleScanResult>;
+	restartBluetooth?: (password: string) => Promise<HostRestartBluetoothResult>;
 	wifiNetwork: () => Promise<HostWifiNetworkResult>;
 	typeIntoPane: (target: TmuxTarget, text: string, options: { midTurn: boolean }) => Promise<TypeIntoPaneResult>;
 	agentModels?: (backend: AgentBackendId, target: AgentExecutionTarget) => Promise<HostAgentModelsResult>;
@@ -156,6 +158,10 @@ export function createHostOpRunner(ops: TmuxOps, opts: { minPeekIntervalMs?: num
 		if (op.kind === "bleScan") return ops.bleScan ? ops.bleScan() : { reason: "no_radio" };
 		if (op.kind === "bleListen") return ops.bleListen ? ops.bleListen(op.windowMs) : { reason: "no_radio" };
 		if (op.kind === "wifiNetwork") return ops.wifiNetwork();
+		if (op.kind === "restartBluetooth") {
+			const fits = typeof op.password === "string" && op.password.length <= RADIO_PASSWORD_MAX;
+			return ops.restartBluetooth && fits ? ops.restartBluetooth(op.password) : { reason: "unsupported" };
+		}
 		if (op.kind === "typeIntoPane") return runTyping(op);
 		if (op.kind === "sendText" || op.kind === "sendKey") return runSend(op);
 		if (op.kind === "answerPrompt")

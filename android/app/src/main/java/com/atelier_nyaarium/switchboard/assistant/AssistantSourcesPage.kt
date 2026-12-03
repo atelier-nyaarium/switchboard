@@ -14,12 +14,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,8 +34,6 @@ import com.atelier_nyaarium.switchboard.ChatState
 import com.atelier_nyaarium.switchboard.DeviceLive
 import com.atelier_nyaarium.switchboard.DevicesView
 import com.atelier_nyaarium.switchboard.ServiceRow
-import com.atelier_nyaarium.switchboard.WorkKey
-import com.atelier_nyaarium.switchboard.answerText
 import com.atelier_nyaarium.switchboard.alert
 import com.atelier_nyaarium.switchboard.busy
 import com.atelier_nyaarium.switchboard.capabilitiesOf
@@ -98,9 +92,6 @@ internal fun SourcesView(
 	LaunchedEffect(reach) { repo.command { mcpOps.refreshAll() } }
 	val servers = mcpServers(state.gateways)
 	val display = holding.display
-	val works by repo.assistantOps.work.collectAsState()
-	val unitsBusy = works[WorkKey.Units]?.busy == true
-	val unitsSaid = works[WorkKey.Units]?.said
 	val now = System.currentTimeMillis()
 
 	PageColumn(modifier) {
@@ -163,38 +154,11 @@ internal fun SourcesView(
 			}
 			if (withServices) serviceRows()
 		}
-		holding.temperatureUnit?.let { unit ->
-			HorizontalDivider()
-			UnitRow(unit, busy = unitsBusy) { picked ->
-				repo.command { assistantOps.runWork(WorkKey.Units) { answerText(setTemperatureUnit(home, picked)) } }
-			}
-			unitsSaid?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-		}
-	}
-}
-
-private val TEMPERATURE_UNITS = listOf("C" to "°C", "F" to "°F")
-
-@Composable
-private fun UnitRow(unit: String, busy: Boolean, onPick: (String) -> Unit) {
-	Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-		Text("Temperature", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-		SingleChoiceSegmentedButtonRow(Modifier.width(128.dp)) {
-			TEMPERATURE_UNITS.forEachIndexed { at, (value, label) ->
-				SegmentedButton(
-					selected = unit == value,
-					onClick = hapticClick { if (unit != value) onPick(value) },
-					shape = SegmentedButtonDefaults.itemShape(index = at, count = TEMPERATURE_UNITS.size),
-					enabled = !busy,
-					icon = {},
-				) { Text(label) }
-			}
-		}
 	}
 }
 
 @Composable
-private fun GatewayHeader(gatewayId: String, assistant: Boolean) {
+internal fun GatewayHeader(gatewayId: String, assistant: Boolean) {
 	Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
 		Text(gatewayId, style = MaterialTheme.typography.labelLarge)
 		if (assistant) AssistantChip()

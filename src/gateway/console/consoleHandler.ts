@@ -16,6 +16,7 @@ import { isDeviceConsoleOp } from "../../shared/schemasDevices.js";
 import type { RowOrigin } from "../../shared/schemasInbox.js";
 import { isMcpConsoleOp } from "../../shared/schemasMcp.js";
 import { type HolderKey, HolderKeySchema } from "../../shared/schemasPhoneHold.js";
+import { isRadioConsoleOp } from "../../shared/schemasRadio.js";
 import { type Routine, routineSessionName } from "../../shared/schemasRoutine.js";
 import type { CutPick } from "../../shared/schemasSessionCut.js";
 import { type CliPick, type SessionHarness, UNPICKED_WORD } from "../../shared/session-harness.js";
@@ -87,6 +88,7 @@ export function createConsoleDispatcher({
 	cuts,
 	devices,
 	mcp,
+	radio,
 	workspaceAsk,
 	sessionControlAsk,
 	workspaceChanged,
@@ -200,6 +202,7 @@ export function createConsoleDispatcher({
 	): Promise<ConsoleOpResult> {
 		if (isDeviceConsoleOp(op)) return requireDevices()(op);
 		if (isMcpConsoleOp(op)) return requireMcp()(op);
+		if (isRadioConsoleOp(op)) return requireRadio()(op);
 		switch (op.kind) {
 			case "send": {
 				const fired = origin === "router";
@@ -612,6 +615,11 @@ export function createConsoleDispatcher({
 	function requireMcp() {
 		if (!mcp) throw new NotServedError("MCP connections are not available on this Gateway");
 		return mcp;
+	}
+
+	function requireRadio() {
+		if (!radio) throw new NotServedError("radio settings are not available on this Gateway");
+		return radio;
 	}
 
 	function requireDevices() {

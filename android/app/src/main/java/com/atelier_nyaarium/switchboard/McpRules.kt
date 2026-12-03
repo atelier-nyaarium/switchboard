@@ -10,6 +10,7 @@ import com.atelier_nyaarium.switchboard.vault.grantableOn
 
 internal const val MCP_SERVER = "MCP server"
 private const val MCP_SERVICE = "mcp:"
+private const val BLUETOOTH_SERVICE = "bluetooth"
 
 internal fun freshMcpId(): String = java.util.UUID.randomUUID().toString()
 
@@ -126,6 +127,7 @@ internal fun removeConnectionLine(watches: List<McpWatchRow>?): String? = when (
 
 /** A grant's service holder. */
 internal fun serviceName(registry: GatewayRegistry, gatewayId: String, serviceId: String): String {
+	if (serviceId == BLUETOOTH_SERVICE) return "Bluetooth restart"
 	if (!serviceId.startsWith(MCP_SERVICE)) return "Service $serviceId"
 	return foundRow(registry.mcpConnectionOn(gatewayId, serviceId.removePrefix(MCP_SERVICE)))?.connection?.name ?: "MCP connection"
 }

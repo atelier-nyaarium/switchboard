@@ -357,6 +357,11 @@ internal fun mcpFailureLine(failure: com.atelier_nyaarium.switchboard.proto.McpF
 	}
 }
 
+internal fun radioRefusalLine(refusal: String?): String = when (refusal) {
+	"changed" -> "Changed elsewhere. This is it now."
+	else -> "Not saved"
+}
+
 internal fun mcpRefusalLine(refusal: String?): String {
 	val code = Protocol.Wire.McpRefusal.entries.find { it.wire == refusal } ?: return refusal ?: "Not saved"
 	return when (code) {

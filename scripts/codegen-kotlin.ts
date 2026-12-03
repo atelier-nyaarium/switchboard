@@ -353,6 +353,7 @@ import {
 	PolicyBindingSchema,
 	PolicyRefusalSchema,
 } from "../src/shared/schemasPolicy.js";
+import { RADIO_CONSOLE_RESULTS } from "../src/shared/schemasRadio.js";
 import {
 	FriendPresenceProjectionSchema,
 	OwnerPresenceProjectionSchema,
@@ -625,6 +626,7 @@ const ROOTS: z.ZodType[] = [
 	DeviceRefusalSchema,
 	...Object.values(DEVICE_CONSOLE_RESULTS),
 	...Object.values(MCP_CONSOLE_RESULTS),
+	...Object.values(RADIO_CONSOLE_RESULTS),
 	ConsoleDescribeResultSchema,
 	ConsoleIdsSchema,
 	ConsoleEvalResultSchema,

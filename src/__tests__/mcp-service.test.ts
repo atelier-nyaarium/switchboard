@@ -1,6 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { NO_SILENCES } from "../gateway/computed/sensorSilence.js";
-import { watchNotices } from "../gateway/computed/watchSilence.js";
 import { mcpArgsIssue } from "../gateway/mcp/mcpArgs.js";
 import { createMcpClient } from "../gateway/mcp/mcpClient.js";
 import { createMcpService, mcpUrlFits } from "../gateway/mcp/mcpService.js";
@@ -315,25 +313,5 @@ describe("the watches a run reads", () => {
 		});
 
 		expect([...read].sort()).toEqual(["Health", "Mail"]);
-	});
-});
-
-describe("a failing watch", () => {
-	it("is told once after the hold, and once when it answers again", () => {
-		const at = 1_000_000;
-		const failing = { id: "w1", name: "Health", failingSince: at, failure: { code: "timeout" as const } };
-		const early = watchNotices(NO_SILENCES, [failing], at + 60_000);
-		const due = watchNotices(NO_SILENCES, [failing], at + 11 * 60_000);
-		const told = due.notices.reduce((held, notice) => notice.settle(held), due.held);
-		const again = watchNotices(told, [failing], at + 20 * 60_000);
-		const back = watchNotices(told, [{ id: "w1", name: "Health", answeredAt: at + 21 * 60_000 }], at + 22 * 60_000);
-
-		expect([early, due, again, back].map(({ notices }) => notices.map((notice) => notice.when))).toEqual([
-			[],
-			["now"],
-			[],
-			["quietly"],
-		]);
-		expect(back.notices.reduce((held, notice) => notice.settle(held), back.held)).toEqual(NO_SILENCES);
 	});
 });

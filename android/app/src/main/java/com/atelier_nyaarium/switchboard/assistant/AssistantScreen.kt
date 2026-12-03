@@ -150,6 +150,7 @@ internal fun AssistantPageHost(
 		is ShellPage.Connection ->
 			McpConnectionPage(repo, state, page, onWatch = { onPage(ShellPage.Watch(page.gatewayId, it)) }, onBack)
 		is ShellPage.Watch -> McpWatchPage(repo, state, page.gatewayId, page.watchId, onBack)
+		ShellPage.SourcesSettings -> SourcesSettingsPage(repo, state, home, onBack)
 		is ShellPage.Entry ->
 			IntegrationEntryPage(
 				repo,

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { openAutomationPair } from "../gateway/compose/composeAutomations.js";
+import { restore } from "../gateway/computed/automationState.js";
 import { placeholdersOver } from "../gateway/liveConsole/placeholders.js";
 import { createConsoleRegistry } from "../gateway/liveConsole/registry.js";
 import { createRestoreRepairs } from "../shared/durable-store.js";
@@ -91,5 +92,17 @@ describe("a restore across builds", () => {
 			["0", "run_function", "failed"],
 		]);
 		expect(stored().fires).toEqual([]);
+	});
+
+	it("drops a silence record an older build kept, and restores every other field", () => {
+		const held = JSON.parse(fs.readFileSync(path.join(FIXTURES, "functions", "automation-state.json"), "utf8"));
+		const older = { ...held, silences: { told: {}, recovered: {}, watches: {} } };
+
+		const { value } = restore(older, 6_000_000);
+
+		expect(value.fires).toHaveLength(held.fires.length);
+		expect(value.functionVersions).toEqual(held.functionVersions);
+		expect(value.unusedFunctions).toEqual(held.unusedFunctions);
+		expect(value).not.toHaveProperty("silences");
 	});
 });

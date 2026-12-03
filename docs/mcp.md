@@ -42,5 +42,3 @@ The persist tick starts what is due, one watch at a time for each connection.
 - **A failure is tried again** after one minute, then two, four and so on up to 15 minutes, and never later than the interval.
 - **Results are held in memory.** After a restart, and once a result is three intervals old, an expression reads it as unknown, which fires nothing and completes no hold.
 - **A landed result** refreshes the trigger expressions at once.
-
-A watch that has failed for more than 10 minutes is told to the assistant once, and once more when it answers again (`watchNotices`), in the same pass as a silent sensor, and only on the Gateway the assistant lives on.
