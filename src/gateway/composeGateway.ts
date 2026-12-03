@@ -606,7 +606,6 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 		newIncarnation: () => bootstrap.ambient.newId(),
 		now: () => bootstrap.ambient.now(),
 		input: devices!.sensorInput,
-		expressionBasis: () => assistant.temperatureUnit(),
 		// Flush readings before events.
 		beforeDrain: () => devices?.flushReadings(),
 		automations: {
@@ -624,7 +623,8 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 				ifttt: assistant.iftttTrigger,
 				vaultReady: () => vault?.canRead() ?? false,
 			}),
-			placeholders: () => liveConsole.placeholders,
+			temperatureUnit: () => assistant.temperatureUnit(),
+			placeholders: (unit) => (unit ? liveConsole.placeholdersIn(unit) : liveConsole.placeholders),
 			timers: bootstrap.ambient,
 			sensorsHeard: () => devices?.sensorsHeard() ?? [],
 			gatewayName: bootstrap.localGatewayId,

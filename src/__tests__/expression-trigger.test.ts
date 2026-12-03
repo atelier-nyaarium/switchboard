@@ -10,6 +10,7 @@ import { evaluateConsole } from "../gateway/liveConsole/evaluate.js";
 import { placeholdersOver } from "../gateway/liveConsole/placeholders.js";
 import { createConsoleRegistry } from "../gateway/liveConsole/registry.js";
 import { createRestoreRepairs } from "../shared/durable-store.js";
+import type { TemperatureUnit } from "../shared/schemasAssistant.js";
 import type { AutomationInput } from "../shared/schemasAutomation.js";
 
 const roots: string[] = [];
@@ -30,38 +31,40 @@ function world() {
 		{ name: "orders", backlog: 12, severity: "ok" },
 		{ name: "mail", backlog: 3, severity: "ok" },
 	];
-	let unit = "celsius";
-	const registry = createConsoleRegistry([
-		{
-			name: "sensors",
-			description: "A room, in the owner's unit.",
-			audiences: ["host"],
-			members: {
-				room: {
-					kind: "property",
-					description: "Its temperature.",
-					type: "Number",
-					get: () => (unit === "celsius" ? 20 : 68),
-				},
-			},
-		},
-		{
-			name: "ops",
-			description: "A watched answer.",
-			audiences: ["host"],
-			members: {
-				queues: {
-					kind: "property",
-					description: "Each queue.",
-					type: "List",
-					get: () => {
-						if (queues === null) throw new Error("no answer");
-						return queues;
+	let unit: TemperatureUnit = "C";
+	const registryIn = (read: () => TemperatureUnit) =>
+		createConsoleRegistry([
+			{
+				name: "sensors",
+				description: "A room, in the owner's unit.",
+				audiences: ["host"],
+				members: {
+					room: {
+						kind: "property",
+						description: "Its temperature.",
+						type: "Number",
+						get: () => (read() === "C" ? 20 : 68),
 					},
 				},
 			},
-		},
-	]);
+			{
+				name: "ops",
+				description: "A watched answer.",
+				audiences: ["host"],
+				members: {
+					queues: {
+						kind: "property",
+						description: "Each queue.",
+						type: "List",
+						get: () => {
+							if (queues === null) throw new Error("no answer");
+							return queues;
+						},
+					},
+				},
+			},
+		]);
+	const registry = registryIn(() => unit);
 	const placeholders = placeholdersOver(registry);
 	let clock = 1_000;
 	let n = 0;
@@ -71,8 +74,11 @@ function world() {
 		newIncarnation: () => `a${++n}`,
 		now: () => clock,
 		input: () => null,
-		expressionBasis: () => unit,
-		automations: { isHome: () => true, placeholders: () => placeholders },
+		automations: {
+			isHome: () => true,
+			temperatureUnit: () => unit,
+			placeholders: (read) => (read ? placeholdersOver(registryIn(() => read)) : placeholders),
+		},
 	});
 	pair.fields.start();
 	// Refresh before tick.
@@ -99,7 +105,7 @@ function world() {
 		const answer = await evaluateConsole(source, registry, "host", {});
 		return answer.ok ? answer.results[0]?.value : answer;
 	};
-	const shown = (next: string) => {
+	const shown = (next: TemperatureUnit) => {
 		unit = next;
 	};
 	return { ...pair, placeholders, tick, skip, set, shown, told, run };
@@ -167,20 +173,26 @@ describe("an expression trigger", () => {
 		expect((await w.told()).length).toBe(2);
 	});
 
-	it("takes a new baseline when the unit a sensor is read in changes, and says so once", async () => {
+	it("keeps reading a sensor in the unit its numbers were written in, until they are written again", async () => {
 		const w = world();
 		const warm = { direction: "above", threshold: 25, deadZone: 1 };
-		w.automations.ownerPut("room", number({ source: "sensors.room", band: warm }), 0);
+		const room = (over: Record<string, unknown> = {}) => number({ source: "sensors.room", band: warm, ...over });
+		const flag = number({ source: "sensors.room > 25", type: "boolean", band: undefined });
+		w.automations.ownerPut("room", room(), 0);
+		w.automations.ownerPut("flag", flag, 0);
 		await w.tick();
 
-		w.shown("fahrenheit");
+		w.shown("F");
 		await w.tick();
+		w.automations.ownerPut("room", room({ coolDownSec: 60 }), 1);
+		await w.tick();
+		const kept = [await w.told(), w.automations.namesNow(room().trigger as never, "room").value?.value];
+		w.automations.ownerPut("room", room({ band: { ...warm, threshold: 70 } }), 2);
 		await w.tick();
 
+		expect(kept).toEqual([[], 20]);
+		expect(w.automations.namesNow(room().trigger as never, "room").value?.value).toBe(68);
 		expect(await w.told()).toEqual([]);
-		expect(w.automations.log().map((row) => row.reason)).toEqual([
-			"its numbers are read in another unit: check its threshold",
-		]);
 	});
 
 	it("tells a filled message longer than a written one may be, from a function's step too", async () => {
@@ -364,7 +376,7 @@ describe("a trigger expression's read", () => {
 		const inputs = createExpressionInputs({
 			triggers: () => [held()],
 			trigger: held,
-			evaluate: (asked) =>
+			evaluate: ({ source: asked }) =>
 				new Promise((resolve) => {
 					answers[asked] = () => resolve({ value: asked === "old" ? 1 : 2 });
 				}),

@@ -445,9 +445,9 @@ export function createAutomationValidity(
 			if (param.kind === "choice" && !(param.options ?? []).some((option) => option.value === value))
 				return { param: param.name, message: `${String(value)} is not one of its values` };
 		}
-		// A read step's text is filled.
-		const schema = names === null ? ResolvedActionSchema : AutomationActionSchema;
-		if (literalOnly && !schema.safeParse(literal).success) return { message: STEP_UNFIT };
+		// Read values are already parsed.
+		if (names !== null && literalOnly && !AutomationActionSchema.safeParse(literal).success)
+			return { message: STEP_UNFIT };
 		return null;
 	}
 

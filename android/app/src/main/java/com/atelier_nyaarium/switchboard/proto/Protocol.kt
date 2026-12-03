@@ -2691,6 +2691,8 @@ sealed class AutomationTrigger {
 		val holdSec: Long? = null,
 		@EncodeDefault(EncodeDefault.Mode.NEVER)
 		val quietSec: Long? = null,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val unit: String? = null,
 	) : AutomationTrigger()
 
 	@Serializable

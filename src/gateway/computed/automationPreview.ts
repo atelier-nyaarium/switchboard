@@ -6,10 +6,10 @@ import {
 	type ConsoleAutomationPreviewResult,
 	type EventTrigger,
 	type ExpressionTrigger,
-	TELL_FILLED_MAX,
 	triggerNamesOf,
 } from "../../shared/schemasAutomation.js";
 import { oneLine } from "../../shared/system-reminder.js";
+import { toldMessage } from "./automationOutbox.js";
 import { functionScopeOf, placeholderNames, placeholderScope } from "./automationScope.js";
 import type { AutomationPlaceholders } from "./automations.js";
 import { triggerSourceIssue } from "./automationValidity.js";
@@ -31,7 +31,6 @@ export type PreviewRequest = Omit<Extract<ConsoleOp, { kind: "automation_preview
 const NAME_SHOWN_MAX = 200;
 const NOT_BOOLEAN = "the newest event makes it neither true nor false";
 const ISSUE_MAX = 200;
-const FILLED_MAX = TELL_FILLED_MAX;
 
 type Judged = NonNullable<ConsoleAutomationPreviewResult["condition"]>;
 
@@ -134,5 +133,5 @@ export async function previewAutomation(
 		) !== null;
 	if (readsVariable) return { ...preview, names: listed, ...judged };
 	const filled = await placeholders.fill(text, placeholderScope(names, params, args, deps.deviceName));
-	return { ...preview, names: listed, ...judged, filled: filled.text.slice(0, FILLED_MAX) };
+	return { ...preview, names: listed, ...judged, filled: toldMessage(filled.text) };
 }

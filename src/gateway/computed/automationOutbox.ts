@@ -9,7 +9,6 @@ export const QUEUE_MAX_BYTES = 256 * 1024;
 /** A told title or field. */
 export const TOLD_FIELD_MAX = 1_000;
 /** A told message may hold a record as JSON. */
-export const TOLD_MESSAGE_MAX = TELL_FILLED_MAX;
 export const MESSAGE_TOO_LONG = "the message was too long to tell";
 const RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 /** Within retention. */
@@ -51,7 +50,7 @@ export interface QueueState {
 const EventBodySchema = z.strictObject({
 	title: z.string().max(TOLD_FIELD_MAX),
 	fields: z
-		.record(z.string().max(FIELD_NAME_MAX), z.string().max(TOLD_MESSAGE_MAX))
+		.record(z.string().max(FIELD_NAME_MAX), z.string().max(TELL_FILLED_MAX))
 		.refine((fields) => Object.keys(fields).length <= FIELDS_MAX),
 	/** Absent: quietly. */
 	when: z.enum(TELL_WHEN).optional(),
@@ -77,7 +76,11 @@ const queueBytes = (events: readonly QueueEntry[]) => Buffer.byteLength(JSON.str
 
 export const clip = (text: string) => text.slice(0, TOLD_FIELD_MAX);
 /** Never cut: JSON breaks. */
-export const toldMessage = (text: string) => (text.length > TOLD_MESSAGE_MAX ? MESSAGE_TOO_LONG : text);
+export const toldMessage = (text: string) => (text.length > TELL_FILLED_MAX ? MESSAGE_TOO_LONG : text);
+
+/** A filled message; empty is none. */
+export const filledMessage = (text: string): { message?: string } =>
+	text === "" ? {} : { message: toldMessage(text) };
 
 /** The one writer of `when`. */
 const toldEntry = (member: string, when: TellWhen, title: string, fields: Record<string, string>, at: number) => ({

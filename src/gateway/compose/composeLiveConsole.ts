@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Ambient } from "../../shared/ambient.js";
+import type { TemperatureUnit } from "../../shared/schemasAssistant.js";
 import {
 	CONSOLE_VALUE_BYTES,
 	CONSOLE_VARIABLES_BYTES,
@@ -53,6 +54,8 @@ export interface LiveConsoleStage {
 	answer: (audience: ConsoleAudience, expr?: string, limit?: number) => Promise<LiveConsoleAnswer>;
 	console: LiveConsoleOwner;
 	placeholders: LiveConsolePlaceholders;
+	/** Sensors read in this unit. */
+	placeholdersIn: (unit: TemperatureUnit) => LiveConsolePlaceholders;
 	scriptVocabulary: () => ConsoleDescription;
 }
 
@@ -161,12 +164,18 @@ export function composeLiveConsole(deps: LiveConsoleStageDeps): LiveConsoleStage
 	};
 
 	const placeholders = placeholdersOver(registry);
+	const inUnit = (unit: TemperatureUnit) =>
+		placeholdersOver(
+			createConsoleRegistry(withDoing(consoleEntities({ ...deps.readers, temperatureUnit: () => unit }))),
+		);
+	const byUnit = { C: inUnit("C"), F: inUnit("F") } satisfies Record<TemperatureUnit, LiveConsolePlaceholders>;
 
 	return {
 		routes: consoleRoutes(deps.callerOf, answer),
 		answer,
 		console: owner,
 		placeholders,
+		placeholdersIn: (unit) => byUnit[unit],
 		scriptVocabulary: () => registry.projection("script"),
 	};
 }

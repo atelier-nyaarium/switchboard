@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { FUNCTION_STATEMENT_KINDS, RUN_FRAMES_MAX, STEP_KINDS, STEP_PATH_RE, walked } from "./automation-walk.js";
+import { TemperatureUnitSchema } from "./schemasAssistant.js";
 import {
 	AssistantRuleConditionSchema,
 	canonicalConditions,
@@ -124,6 +125,8 @@ export const AutomationTriggerSchema = z
 				coolDownSec: z.number().int().min(0).max(AUTOMATION_COOL_DOWN_MAX_SEC),
 				holdSec: gateSec(AUTOMATION_HOLD_MAX_SEC),
 				quietSec: gateSec(AUTOMATION_COOL_DOWN_MAX_SEC),
+				/** Its sensors' unit; the Gateway's write. */
+				unit: TemperatureUnitSchema.optional(),
 			})
 			.refine(quietFits, { message: QUIET_OVER_COOL_DOWN, path: ["quietSec"] })
 			.refine(bandFits, { message: BAND_NEEDS_NUMBER, path: ["band"] }),

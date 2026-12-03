@@ -1,6 +1,5 @@
 // Computed fields and automations, built as a pair, with the automation console handlers.
 
-import { namesRead } from "../../shared/automation-fit.js";
 import { type DurableStore, openDurable, type RestoreRepairs } from "../../shared/durable-store.js";
 import {
 	AUTOMATION_SERVES,
@@ -32,8 +31,6 @@ export interface AutomationPairDeps {
 	input: ComputedFieldsDeps["input"];
 	/** Runs before each drain. */
 	beforeDrain?: () => void;
-	/** What a trigger expression's value depends on beside its source. */
-	expressionBasis?: () => string;
 	/** Retries a restore's rewrite. */
 	repairs: RestoreRepairs;
 	automations: Omit<
@@ -61,16 +58,6 @@ export interface AutomationPair {
 	expressions: ExpressionInputs;
 }
 
-const SENSOR_READS = new Map<string, boolean>();
-const readsSensors = (source: string): boolean => {
-	const known = SENSOR_READS.get(source);
-	if (known !== undefined) return known;
-	if (SENSOR_READS.size >= 1_024) SENSOR_READS.clear();
-	const reads = namesRead(source).has("sensors");
-	SENSOR_READS.set(source, reads);
-	return reads;
-};
-
 /** Fields first; they read automations late. */
 export function openAutomationPair(deps: AutomationPairDeps): AutomationPair {
 	let automations: Automations | undefined;
@@ -78,12 +65,10 @@ export function openAutomationPair(deps: AutomationPairDeps): AutomationPair {
 	const expressions = createExpressionInputs({
 		triggers: () => automations?.expressionTriggers() ?? [],
 		trigger: (id) => automations?.expressionTrigger(id) ?? null,
-		evaluate: async (source) => {
-			const placeholders = deps.automations.placeholders?.();
+		evaluate: async ({ source, unit }) => {
+			const placeholders = deps.automations.placeholders?.(unit);
 			return placeholders ? ((await placeholders.evaluate(source, {})) ?? null) : undefined;
 		},
-		// Only sensors read in a unit.
-		basis: (source) => (deps.expressionBasis && readsSensors(source) ? deps.expressionBasis() : ""),
 		changed: (keys) => fields?.inputsChanged(keys),
 		problem: (id, reason) => automations?.noteExpression(id, reason),
 		now: deps.now,

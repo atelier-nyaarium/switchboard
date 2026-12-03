@@ -25,6 +25,7 @@ import type { ConsoleOp } from "../../shared/console-protocol.js";
 import { type DurableStore, type RestoreRepairs, restoreHeld, writeChecked } from "../../shared/durable-store.js";
 import { errorName } from "../../shared/error-name.js";
 import type { Value } from "../../shared/expressions.js";
+import type { TemperatureUnit } from "../../shared/schemasAssistant.js";
 import {
 	AUTOMATION_ACTIONS,
 	AUTOMATIONS_MAX,
@@ -116,7 +117,7 @@ import {
 } from "./automationJudge.js";
 import { type HeldLastRun, type RunStamp, settledRuns } from "./automationLastRun.js";
 import { COOLING, type Log, type LogRow, logged, loggedFor, lostRow, QUIET, triggerRow } from "./automationLog.js";
-import { clip, type Dropped, memberOf, outboxOf, ownerOf, told, toldMessage } from "./automationOutbox.js";
+import { clip, type Dropped, filledMessage, memberOf, outboxOf, ownerOf, told } from "./automationOutbox.js";
 import { createPass, droppedRows, FRAME_UNREAD, NEWER_SET, STEP_ERRORS } from "./automationPass.js";
 import {
 	type Attempt,
@@ -297,6 +298,7 @@ export interface AutomationsDeps {
 	newIncarnation: () => string;
 	now: () => number;
 	isHome: () => boolean;
+	temperatureUnit?: () => TemperatureUnit;
 	/** Wake after queue append. */
 	onQueued?: () => void;
 	/** Why an event trigger cannot run here. */
@@ -320,7 +322,8 @@ export interface AutomationsDeps {
 	/** What runs an action's effect. */
 	actions?: AutomationActionPorts;
 	/** Undefined until the console is composed. */
-	placeholders?: () => AutomationPlaceholders | undefined;
+	/** A unit reads sensors in it. */
+	placeholders?: (unit?: TemperatureUnit) => AutomationPlaceholders | undefined;
 	/** Without it a clock moves only on `tick`. */
 	timers?: Pick<Ambient, "setTimer" | "clearTimer">;
 	/** Paired sensors; without it no silence is told. */
@@ -620,7 +623,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		notes: readonly string[] = [],
 	): Record<string, string> => {
 		if (messages.length === 0) return fields;
-		const told: Record<string, string> = { ...fields, message: toldMessage(messages.join("\n")) };
+		const told: Record<string, string> = { ...fields, message: messages.join("\n") };
 		if (notes.length > 0) told.note = clip(notes.join("\n"));
 		return told;
 	};
@@ -1422,12 +1425,9 @@ export function createAutomations(deps: AutomationsDeps) {
 			const told = kind === "tell_assistant" && name === "message";
 			raw[name] = told || max === undefined ? text : text.slice(0, max);
 		}
-		if (kind === "tell_assistant" && typeof raw.message === "string") {
-			// Empty tells with none.
-			if (raw.message === "") delete raw.message;
-			else raw.message = toldMessage(raw.message);
-		}
-		return resolved(kind, raw);
+		const { message, ...rest } = raw;
+		const tells = kind === "tell_assistant" && typeof message === "string";
+		return resolved(kind, tells ? { ...rest, ...filledMessage(message) } : raw);
 	}
 
 	const evaluated = async (source: string, names: FireNames): Promise<{ value: unknown } | null> => {
@@ -1516,9 +1516,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		const step = current?.steps[ref.path];
 		if (!current || !step || isEnded(step)) return unwanted(rows, log, current, step);
 		const { message: _written, ...bare } = tell;
-		const message = toldMessage(filled);
-		// An empty fill tells with no message.
-		const read: Tell = message === "" ? bare : { ...bare, message };
+		const read: Tell = { ...bare, ...filledMessage(filled) };
 		const resolved = { ...current.resolved, [ref.path]: read };
 		return commit({ ...state.value, fires: patched(ref.member, { resolved }), log });
 	}
@@ -1553,7 +1551,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		const { trigger } = record.body;
 		if (trigger.kind !== "expression" || !armed(record)) return null;
 		const { id, incarnation, revision } = record;
-		return { id, incarnation, revision, source: trigger.source, type: trigger.type };
+		return { id, incarnation, revision, source: trigger.source, type: trigger.type, unit: trigger.unit };
 	};
 	const expressionTriggers = () => records.list().flatMap((record) => expressionRead(record) ?? []);
 	const expressionTrigger = (id: string) => expressionRead(records.get(id));
@@ -1593,6 +1591,7 @@ export function createAutomations(deps: AutomationsDeps) {
 			unreadAutomations: store.unreadCount(AUTOMATION_KIND),
 			unreadFunctions: store.unreadCount(FUNCTION_KIND),
 			isHome: deps.isHome(),
+			unit: deps.temperatureUnit?.() ?? "C",
 			assess: (body, functions) => [...assessBody(body, functions)],
 			copyIdOf: (automationId, from) => derivedFunctionId("copy", automationId, from),
 			carryIdOf: (from) => derivedFunctionId("carry", "", from),

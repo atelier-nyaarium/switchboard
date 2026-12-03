@@ -1,6 +1,7 @@
 // Expressions as field inputs.
 
 import { type FieldRef, known, refKey, unknown, type Value } from "../../shared/expressions.js";
+import type { TemperatureUnit } from "../../shared/schemasAssistant.js";
 import type { ExpressionType } from "../../shared/schemasAutomation.js";
 import { fireAndForget } from "../fireAndForget.js";
 import type { FieldInput } from "./computedFields.js";
@@ -11,7 +12,11 @@ export interface ExpressionTriggerRead {
 	revision: number;
 	source: string;
 	type: ExpressionType;
+	unit?: TemperatureUnit;
 }
+
+const versionOf = (trigger: ExpressionTriggerRead): string =>
+	`${trigger.incarnation}:${trigger.revision}:${trigger.type}:${trigger.source}`;
 
 export interface ExpressionInputsDeps {
 	/** Armed expression triggers. */
@@ -19,9 +24,7 @@ export interface ExpressionInputsDeps {
 	/** One of them, or null. */
 	trigger: (id: string) => ExpressionTriggerRead | null;
 	/** Null: failed. Undefined: no evaluator. */
-	evaluate: (source: string) => Promise<{ value: unknown } | null | undefined>;
-	/** What else a source's value depends on; blank for nothing. */
-	basis?: (source: string) => string;
+	evaluate: (trigger: ExpressionTriggerRead) => Promise<{ value: unknown } | null | undefined>;
 	/** Field keys that moved. */
 	changed: (keys: string[]) => void;
 	/** The problem, or null. */
@@ -32,7 +35,6 @@ export interface ExpressionInputsDeps {
 export const NOT_READ = "not read yet";
 export const UNREADABLE = "its expression could not be read";
 export const NOT_FINITE = "not a finite number";
-export const UNIT_CHANGED = "its numbers are read in another unit: check its threshold";
 
 const TYPE_NAMES: Readonly<Record<ExpressionType, string>> = { boolean: "Boolean", number: "Number" };
 
@@ -60,10 +62,7 @@ export const conformed = (type: ExpressionType, read: { value: unknown } | null)
 const refOf = (id: string): FieldRef => ({ source: "expression", id });
 
 export function createExpressionInputs(deps: ExpressionInputsDeps) {
-	const held = new Map<string, { version: string; basis: string; value: Value; began: number }>();
-	const basisOf = (trigger: ExpressionTriggerRead): string => deps.basis?.(trigger.source) ?? "";
-	const versionOf = (trigger: ExpressionTriggerRead): string =>
-		`${basisOf(trigger)}:${trigger.incarnation}:${trigger.revision}:${trigger.type}:${trigger.source}`;
+	const held = new Map<string, { version: string; value: Value; began: number }>();
 	/** One read per id. */
 	const reading = new Map<string, { again: boolean }>();
 	const flights = new Set<Promise<void>>();
@@ -84,9 +83,8 @@ export function createExpressionInputs(deps: ExpressionInputsDeps) {
 					return;
 				}
 				const version = versionOf(trigger);
-				const basis = basisOf(trigger);
 				const began = deps.now();
-				const got = await deps.evaluate(trigger.source).catch(() => null);
+				const got = await deps.evaluate(trigger).catch(() => null);
 				if (stopped || got === undefined) return;
 				const value = conformed(trigger.type, got);
 				const now = deps.trigger(id);
@@ -96,10 +94,9 @@ export function createExpressionInputs(deps: ExpressionInputsDeps) {
 					continue;
 				}
 				const before = held.get(id);
-				held.set(id, { version, basis, value, began });
+				held.set(id, { version, value, began });
 				if (before?.version === version && sameValue(before.value, value)) continue;
-				const rebased = before !== undefined && before.basis !== "" && basis !== "" && before.basis !== basis;
-				deps.problem?.(id, value.known ? (rebased ? UNIT_CHANGED : null) : value.reason);
+				deps.problem?.(id, value.known ? null : value.reason);
 				deps.changed([refKey(refOf(id))]);
 			} while (flight.again && !stopped);
 		} finally {
@@ -116,7 +113,7 @@ export function createExpressionInputs(deps: ExpressionInputsDeps) {
 			return {
 				type: trigger.type === "number" ? { type: "number", integral: false } : { type: "boolean" },
 				value: cached?.version === versionOf(trigger) ? cached.value : unknown(NOT_READ),
-				basis: `${basisOf(trigger)}:${trigger.type}:${trigger.source}`,
+				basis: `${trigger.unit ?? ""}:${trigger.type}:${trigger.source}`,
 			};
 		},
 		/** The last value read. */

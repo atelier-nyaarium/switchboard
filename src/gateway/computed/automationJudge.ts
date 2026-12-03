@@ -15,6 +15,8 @@ import {
 	written,
 } from "../../shared/automation-walk.js";
 import { canonicalJson } from "../../shared/canonical-json.js";
+import type { TemperatureUnit } from "../../shared/schemasAssistant.js";
+import type { ExpressionTrigger } from "../../shared/schemasAutomation.js";
 import {
 	AUTOMATION_ACTIONS,
 	type Automation,
@@ -75,6 +77,8 @@ export interface AutomationJudgeView {
 	/** Unread function rows. */
 	unreadFunctions: number;
 	isHome: boolean;
+	/** The unit sensors are read in now. */
+	unit: TemperatureUnit;
 	/** Omitted lookup reads storage. */
 	assess: (body: Automation, functions?: FunctionOf) => BodyIssue[];
 	/** Null without a key. */
@@ -260,6 +264,15 @@ function asksOf(next: FollowedEntry[], held: FollowedEntry[] | null, event: bool
 	return [...confirms, ...reach].map(askLabel);
 }
 
+/** An expression keeps its unit until its numbers change. */
+function inWrittenUnit(next: Automation, held: Automation | undefined, now: TemperatureUnit): Automation {
+	const { trigger } = next;
+	if (trigger.kind !== "expression") return next;
+	const numbers = ({ source, type, band }: ExpressionTrigger) => canonicalJson([source, type, band ?? null]);
+	const was = held?.trigger.kind === "expression" && numbers(held.trigger) === numbers(trigger) ? held.trigger : null;
+	return { ...next, trigger: { ...trigger, unit: was?.unit ?? now } };
+}
+
 function judgeSave(
 	intent: Extract<AutomationIntent, { kind: "owner_put" | "save" }>,
 	view: AutomationJudgeView,
@@ -272,7 +285,7 @@ function judgeSave(
 	if (functionAt(intent.id))
 		return refused("a function holds that id", { code: "invalid", record: "automation", id: intent.id });
 	const held = heldAt(intent.id);
-	let next = canonicalAutomation(parsed.data);
+	let next = inWrittenUnit(canonicalAutomation(parsed.data), held?.body, view.unit);
 	const actions = written(next);
 	if (actions.some((action) => action.kind === "run_function") && actions.length > 1)
 		return refused("a function runs alone", { code: "mixed", record: "automation" });
