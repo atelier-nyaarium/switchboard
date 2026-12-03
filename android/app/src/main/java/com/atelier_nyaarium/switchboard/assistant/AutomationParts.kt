@@ -63,7 +63,8 @@ internal data class AutomationOffer(
 
 	fun labelOf(kind: String): String = actions.find { it.kind == kind }?.label ?: kind
 
-	fun statementLabel(kind: String): String = functions?.served?.statements?.firstOrNull { it.kind == kind }?.label ?: kind
+	/** A statement's label, else an action's. */
+	fun statementLabel(kind: String): String = functions?.served?.statements?.firstOrNull { it.kind == kind }?.label ?: labelOf(kind)
 }
 
 /** `functions` from the same listing as `serves`. */

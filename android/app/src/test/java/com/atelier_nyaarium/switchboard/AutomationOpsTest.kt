@@ -24,6 +24,7 @@ import com.atelier_nyaarium.switchboard.assistant.IntervalUnit
 import com.atelier_nyaarium.switchboard.assistant.TextRef
 import com.atelier_nyaarium.switchboard.assistant.TriggerDraft
 import com.atelier_nyaarium.switchboard.proto.AutomationFunctionServes
+import com.atelier_nyaarium.switchboard.proto.AutomationLastRun
 import com.atelier_nyaarium.switchboard.proto.AutomationPlaceholderSpan
 import com.atelier_nyaarium.switchboard.proto.AutomationServes
 import com.atelier_nyaarium.switchboard.proto.FunctionParam
@@ -471,6 +472,23 @@ class AutomationOpsTest {
 		assertEquals(1, fake.listCalls)
 		assertEquals(listOf(null, "Turn it on to run it."), listOf(1L, 2L).map { runShown(ops.runs.value[key], it) })
 		assertEquals(AutomationRan.Refused(null), ranOf(ConsoleAutomationRunResult(ran = false, refusal = "newer_reason")))
+	}
+
+	@Test
+	fun aRunInFlightIsReadAgainUntilItEnds() = runBlocking {
+		val fake = FakeGateway()
+		fun ran(running: Boolean) = automationRow().copy(lastRun = AutomationLastRun(1L, 1L, emptyList(), running = running))
+		fake.shelves["sakura"] = listOf(ran(running = true))
+		fake.shelves["mikan"] = listOf(ran(running = false))
+		val state = admitting("sakura", "mikan")
+		val ops = AutomationOps(state, Host(fake))
+		ops.refreshAll()
+
+		fake.shelves["sakura"] = listOf(ran(running = false))
+		ops.followRuns(everyMs = 1)
+
+		assertEquals(3, fake.listCalls)
+		assertEquals(false, foundRow(state.value.gateways.automationOn("sakura", "review"))?.lastRun?.running)
 	}
 
 	@Test

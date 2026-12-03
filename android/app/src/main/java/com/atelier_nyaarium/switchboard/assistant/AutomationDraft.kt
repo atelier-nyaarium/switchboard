@@ -461,6 +461,10 @@ internal fun automationGroups(registry: GatewayRegistry, home: AssistantHome): L
 		}
 		.sortedByDescending { it.assistant }
 
+/** Gateways with a run in flight. */
+internal fun runningOn(groups: List<AutomationGroup>): List<String> =
+	groups.filter { group -> group.rows.any { it.lastRun?.running == true } }.map { it.gatewayId }
+
 private fun placedOn(home: AssistantHome): String? = when (home) {
 	AssistantHome.Unread -> null
 	is AssistantHome.Read -> home.record?.gatewayId

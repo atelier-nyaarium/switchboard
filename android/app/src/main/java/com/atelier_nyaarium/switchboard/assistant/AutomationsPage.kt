@@ -18,6 +18,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.atelier_nyaarium.switchboard.AutomationOps
 import com.atelier_nyaarium.switchboard.ChatRepository
 import com.atelier_nyaarium.switchboard.ChatState
 import com.atelier_nyaarium.switchboard.FUNCTION_UNLISTED
@@ -26,6 +30,15 @@ import com.atelier_nyaarium.switchboard.emptyLine
 import com.atelier_nyaarium.switchboard.hapticClick
 import com.atelier_nyaarium.switchboard.leading
 import com.atelier_nyaarium.switchboard.proto.AutomationRow
+
+/** Follows runs while on screen. */
+@Composable
+internal fun FollowRuns(ops: AutomationOps, running: List<String>) {
+	val owner = LocalLifecycleOwner.current
+	LaunchedEffect(running) {
+		if (running.isNotEmpty()) owner.repeatOnLifecycle(Lifecycle.State.RESUMED) { ops.followRuns() }
+	}
+}
 
 @Composable
 internal fun AutomationsView(
@@ -39,6 +52,7 @@ internal fun AutomationsView(
 ) {
 	LaunchedEffect(state.gateways.incarnations()) { repo.automationOps.refreshAll() }
 	val groups = leading(automationGroups(state.gateways, state.assistantHome), lead) { it.gatewayId }
+	FollowRuns(repo.automationOps, runningOn(groups))
 	val toggleRefusals by repo.automationOps.toggles.refusals
 
 	PageColumn(modifier) {

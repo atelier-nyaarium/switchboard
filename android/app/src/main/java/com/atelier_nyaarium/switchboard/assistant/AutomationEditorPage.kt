@@ -87,7 +87,8 @@ internal fun AutomationEditorPage(
 	// Restart drops served state.
 	LaunchedEffect(gatewayId, state.gateways.entry(gatewayId)?.incarnation) { ops.refresh(gatewayId) }
 	LaunchedEffect(home) { home?.let { repo.assistantOps.refresh(it) } }
-	val open = rememberEdit(ops.edits, key, automationStanding(context, lookup), opened) { standing ->
+	FollowRuns(ops, runningOn(automationGroups(state.gateways, state.assistantHome)))
+	val open =rememberEdit(ops.edits, key, automationStanding(context, lookup), opened) { standing ->
 		AssistantPageScaffold("Automation", onBack) {
 			unopenedLine(slot, standing)?.let { Text(it, style = MaterialTheme.typography.bodyLarge) } ?: CircularProgressIndicator()
 		}

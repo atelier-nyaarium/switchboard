@@ -278,7 +278,7 @@ private fun SignatureHead(signature: ScriptSignature) {
 		Modifier.fillMaxWidth().border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape).padding(horizontal = 12.dp, vertical = 8.dp),
 		verticalArrangement = Arrangement.spacedBy(2.dp),
 	) {
-		Text("$FUNCTION_MARK ${signature.name ?: "(unnamed)"}(${signature.params.joinToString(", ")})", style = LINE_STYLE, color = MaterialTheme.colorScheme.onSurface)
+		Text("$FUNCTION_MARK ${signature.name?.let { "$it(${signature.params.joinToString(", ")})" } ?: "(unnamed)"}", style = LINE_STYLE, color = MaterialTheme.colorScheme.onSurface)
 		if (signature.given.isNotEmpty()) {
 			Text("From the trigger: ${signature.given.joinToString(", ")}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 		}

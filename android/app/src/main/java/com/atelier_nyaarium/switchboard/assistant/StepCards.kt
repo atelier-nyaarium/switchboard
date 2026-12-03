@@ -428,6 +428,8 @@ private fun CaseValueEntry(enabled: Boolean, onDone: () -> Unit, onAdd: (String)
 	}
 }
 
+private const val EXPRESSION_LINES_MAX = 8
+
 @Composable
 private fun ConditionField(value: String, label: String, enabled: Boolean, refused: Boolean, onOpen: () -> Unit) {
 	Box {
@@ -436,7 +438,7 @@ private fun ConditionField(value: String, label: String, enabled: Boolean, refus
 			onValueChange = {},
 			readOnly = true,
 			label = { Text(label) },
-			singleLine = true,
+			maxLines = EXPRESSION_LINES_MAX,
 			enabled = enabled,
 			isError = refused,
 			textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),

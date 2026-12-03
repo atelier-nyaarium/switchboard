@@ -47,6 +47,16 @@ internal fun stepWord(step: AutomationLastStep, running: Boolean): String = when
 	RunOutcome.SKIPPED -> "Skipped"
 }
 
+/** An unnamed function lists its steps alone. */
+private fun shownSteps(graph: FlowGraph, row: AutomationRow): List<AutomationLastStep> {
+	val ran = row.lastRun?.steps.orEmpty()
+	val known = graph.steps[row.id].orEmpty()
+	return ran.filterNot { step ->
+		val entered = known[step.path]?.enters
+		entered != null && graph.node(FlowKey.Function(entered)) == null && ran.any { it.path.startsWith("${step.path}.") }
+	}
+}
+
 internal fun flowSheet(graph: FlowGraph, facts: FlowFactsMap, rows: List<AutomationRow>, key: FlowKey): FlowSheet? {
 	val node = graph.node(key) ?: return null
 	val label = { at: FlowKey -> graph.node(at)?.label ?: "" }
@@ -58,7 +68,7 @@ internal fun flowSheet(graph: FlowGraph, facts: FlowFactsMap, rows: List<Automat
 				id = key.id,
 				sentence = row.sentence,
 				notes = node.notes,
-				steps = row.lastRun?.steps.orEmpty().map { step ->
+				steps = shownSteps(graph, row).map { step ->
 					val took = step.startMs?.let { start -> step.endMs?.let { it - start } }
 					SheetStep(step.path, step.kind, stateOf(step, running), step.reason, step.function, took, running && step.outcome == null, stepWord(step, running))
 				},

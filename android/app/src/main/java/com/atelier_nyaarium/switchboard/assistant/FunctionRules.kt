@@ -458,10 +458,10 @@ internal fun reachLine(
 	function.users.filter { it != selfId }.mapNotNull { id -> rows.firstOrNull { it.id == id }?.sentence } +
 		function.runBy.orEmpty().map { id -> "Run by ${functions.firstOrNull { it.id == id }?.function?.name?.ifBlank { null } ?: id}" }
 
-/** The function a delete takes with it, by name. */
+/** The named function a delete takes. */
 internal fun automationDeleteTakes(row: AutomationRow, functions: List<AutomationFunctionRow>?): String? {
 	val pointer = pointerOf(row.automation) ?: return null
-	return functions?.firstOrNull { it.id == pointer }?.takeIf { it.users == listOf(row.id) && it.runBy.isNullOrEmpty() }?.function?.name
+	return functions?.firstOrNull { it.id == pointer }?.takeIf { it.users == listOf(row.id) && it.runBy.isNullOrEmpty() }?.function?.name?.ifBlank { null }
 }
 
 internal data class PickerRow(

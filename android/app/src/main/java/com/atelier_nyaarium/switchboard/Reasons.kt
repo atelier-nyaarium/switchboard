@@ -469,8 +469,9 @@ internal const val FUNCTION_UNLISTED = "Its function is not listed here."
 
 internal fun deleteTakesLine(function: String): String = "This also deletes its function, $function."
 
-internal fun runLine(ran: AutomationRan): String = when (ran) {
-	AutomationRan.Started -> "Running it now."
+/** A started run shows on its cards. */
+internal fun runLine(ran: AutomationRan): String? = when (ran) {
+	AutomationRan.Started -> null
 	AutomationRan.NotServed -> "This Gateway cannot run it by hand yet."
 	AutomationRan.Unreachable -> GATEWAY_UNREACHABLE
 	is AutomationRan.Refused -> when (ran.refusal) {

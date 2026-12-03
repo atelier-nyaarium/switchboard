@@ -354,6 +354,7 @@ class FunctionRulesTest {
 		assertEquals("Frost warning", automationDeleteTakes(rows[2], functions))
 		assertNull(automationDeleteTakes(rows[0], functions))
 		assertNull(automationDeleteTakes(rows[3], functions))
+		assertNull(automationDeleteTakes(pointing, functions + own.copy(users = listOf("own"))))
 	}
 
 	@Test

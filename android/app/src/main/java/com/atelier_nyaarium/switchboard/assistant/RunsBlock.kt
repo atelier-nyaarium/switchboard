@@ -317,7 +317,7 @@ internal fun FunctionPicker(
 	AssistantPageScaffold("Run a function", onBack) {
 		subtitle?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 		TextButton(onClick = hapticClick(onFresh)) { Text("+ New function") }
-		HorizontalDivider()
+		if (choices.isNotEmpty()) HorizontalDivider()
 		for (choice in choices) {
 			val highlight = if (choice.current) Modifier.background(MaterialTheme.colorScheme.secondaryContainer) else Modifier
 			Row(

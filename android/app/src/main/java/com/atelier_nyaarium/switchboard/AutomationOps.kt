@@ -44,8 +44,13 @@ import com.atelier_nyaarium.switchboard.proto.ConsoleDescribeResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleScriptParseResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleScriptPrintResult
 import com.atelier_nyaarium.switchboard.proto.Protocol
+import com.atelier_nyaarium.switchboard.assistant.automationGroups
+import com.atelier_nyaarium.switchboard.assistant.runningOn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** A Gateway's rows, and the kinds it says it holds. */
 internal data class AutomationListing(
@@ -129,7 +134,9 @@ private sealed interface Written<out T> {
 	data object Unreachable : Written<Nothing>
 }
 
-internal const val HOME_MOVED = "The assistant moved to another Gateway"
+private const val RUN_READ_MS = 5_000L
+
+internal const val HOME_MOVED ="The assistant moved to another Gateway"
 
 internal fun functionWriteMoves(bodies: List<Automation?>, gatewayId: String, home: String?, functions: FunctionOffer?): Boolean =
 	bodies.filterNotNull().any { body ->
@@ -325,6 +332,18 @@ internal class AutomationOps(
 
 	suspend fun refreshAll() {
 		refreshEach(state.value.gateways.ids(), ::refresh)
+	}
+
+	private val following = Mutex()
+
+	/** Re-reads until every run ends. */
+	suspend fun followRuns(everyMs: Long = RUN_READ_MS) = following.withLock {
+		while (true) {
+			val running = runningOn(automationGroups(state.value.gateways, state.value.assistantHome))
+			if (running.isEmpty()) return@withLock
+			delay(everyMs)
+			refreshEach(running, ::refresh)
+		}
 	}
 
 	suspend fun refresh(gatewayId: String) {

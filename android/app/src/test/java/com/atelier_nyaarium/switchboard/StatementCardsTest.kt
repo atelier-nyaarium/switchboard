@@ -12,6 +12,7 @@ import com.atelier_nyaarium.switchboard.assistant.cardHint
 import com.atelier_nyaarium.switchboard.assistant.cardLabel
 import com.atelier_nyaarium.switchboard.assistant.cardsDraw
 import com.atelier_nyaarium.switchboard.assistant.freshStatement
+import com.atelier_nyaarium.switchboard.assistant.kindLabel
 import com.atelier_nyaarium.switchboard.assistant.moveChoices
 import com.atelier_nyaarium.switchboard.assistant.movedStep
 import com.atelier_nyaarium.switchboard.assistant.pathsOf
@@ -57,6 +58,8 @@ class StatementCardsTest {
 			listOf("Variable", "Variable", "Variable", "Parallel", "Start task", "Start task", "Await task", "Await task", "Throw", "Throw"),
 			cards.map { cardLabel(it, FN_OFFER) },
 		)
+		// A run lists steps by kind.
+		assertEquals(listOf("Wait", "Tell the assistant"), listOf("wait", "tell_assistant").map { kindLabel(it, FN_OFFER) })
 		assertEquals("\"hi \\\"there\\\"\"", (cards[1] as StepDraft.Variable).value)
 		assertEquals(listOf("job", ""), listOf(cards[4], cards[5]).map { (it as StepDraft.Start).name })
 	}

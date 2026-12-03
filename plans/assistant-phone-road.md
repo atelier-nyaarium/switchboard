@@ -3297,7 +3297,7 @@ One word per concept across wire, script, code, cards and prose, on the owner's 
 
 **One slice:** the whole pass lands together, since a clean break needs the wire, the Gateway, the phone and sakura's data to move at once: the wire and the Gateway engine, script grammar and printer, Gateway prose and the codegen, with vectors and fixtures regenerated; the phone's labels and lines, the new cards and the condition preview removed; docs and `AGENTS.md`; and the one-off migration script with its dry run against a copy of sakura's data.
 
-**Where it stands (2026-12-02):** done and deployed, every cycle step but compliance. The rename shipped as 8.14.91 (sakura migrated, the migration script removed); Q136 to Q139, the comment clean-up, the alignment pass (rows count warnings, `runFunctions` and `runBy` on the wire, one Gateway reads as one) and the adversarial fixes followed, through `3a311d76`; the architecture step is below (`d5f750cc`, with `ff66a198` from its hostile read). Left, on the owner's word: the phone walkthrough and the later pass for names that were missed.
+**Where it stands (2026-12-02):** done and deployed, every cycle step but compliance. The rename shipped as 8.14.91 (sakura migrated, the migration script removed); Q136 to Q139, the comment clean-up, the alignment pass (rows count warnings, `runFunctions` and `runBy` on the wire, one Gateway reads as one) and the adversarial fixes followed, through `3a311d76`; the architecture step is below (`d5f750cc`, with `ff66a198` from its hostile read). The phone was walked on 2026-12-03 and what it showed was corrected. Left, on the owner's word: the later pass for names that were missed.
 
 ### As built: the architecture step (2026-12-02)
 

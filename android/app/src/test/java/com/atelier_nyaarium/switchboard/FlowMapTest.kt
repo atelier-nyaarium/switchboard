@@ -304,6 +304,21 @@ class FlowMapTest {
 	}
 
 	@Test
+	fun `a card lists an unnamed function's steps without the run around them`() {
+		fun listed(name: String): List<String> {
+			val body = functionRow("body", name, listOf("own"), steps = listOf(FunctionStep.Comment("hi")))
+			val ran = run(1L, step("0", "run_function", "done"), step("0.0", "comment", "done"))
+			val own = automationRow("own", "Own", listOf(point("body", null))).copy(lastRun = ran)
+			val graph = flowGraph(input(listOf(own)).copy(functions = listOf(body)))
+			val sheet = flowSheet(graph, flowFacts(graph, flowRuns(listOf(own))), listOf(own), FlowKey.Automation("own"))
+			return (sheet as com.atelier_nyaarium.switchboard.assistant.FlowSheet.OfAutomation).steps.map { it.kind }
+		}
+
+		assertEquals(listOf("comment"), listed(""))
+		assertEquals(listOf("run_function", "comment"), listed("Body"))
+	}
+
+	@Test
 	fun `the legend shows every colour, pattern and weight the map draws`() {
 		val shown = com.atelier_nyaarium.switchboard.assistant.FLOW_LEGEND.flatMap { it.rows }.map { it.facts }
 
