@@ -19,8 +19,7 @@
 		"check:facets": "bun scripts/check-facet-vectors.ts",
 		"check:pinning": "bun run scripts/check-pinning-runtime.ts",
 		"check:boot": "bun --no-env-file scripts/check-boot-runtime.ts",
-		"postinstall": "bun scripts/link-lexicon.mjs || node scripts/link-lexicon.mjs",
-		"prepare": "git config core.hooksPath .githooks || true"
+		"postinstall": "bun scripts/link-lexicon.mjs || node scripts/link-lexicon.mjs"
 	},
 	"dependencies": {
 		"@jitl/quickjs-wasmfile-release-sync": "0.32.0",
