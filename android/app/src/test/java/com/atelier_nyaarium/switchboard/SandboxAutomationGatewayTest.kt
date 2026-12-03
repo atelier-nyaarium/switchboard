@@ -290,9 +290,9 @@ class SandboxAutomationGatewayTest {
 			AutomationFunction("Too warm", emptyList(), listOf(FunctionStep.Action(action = action, args = JsonObject(args.associate { (name, text) -> name to literal(text) }))))
 
 		assertEquals("unknown_function", save(warm.automation.copy(actions = listOf(AutomationAction.RunFunction(function = "gone"))))?.code)
-		val hole = check(warm.automation, AutomationSaveFunction.Edit("too-warm", body("tell_assistant", "when" to "now", "message" to "It is {nope}."), 2L))
-		assertEquals(true, hole.ready)
-		assertEquals(listOf("error", "too-warm", "0", "message"), hole.issues!!.single { it.record == "function" }.let { listOf(it.level, it.id, it.step, it.param) })
+		val placeholder = check(warm.automation, AutomationSaveFunction.Edit("too-warm", body("tell_assistant", "when" to "now", "message" to "It is {nope}."), 2L))
+		assertEquals(true, placeholder.ready)
+		assertEquals(listOf("error", "too-warm", "0", "message"), placeholder.issues!!.single { it.record == "function" }.let { listOf(it.level, it.id, it.step, it.param) })
 		val clocked = check(warm.automation.copy(trigger = AutomationTrigger.Time("18:00", listOf(1L), "UTC")))
 		assertEquals(listOf(true, "automation"), listOf(clocked.ready, clocked.issues!!.single().record))
 		val ifttt = save(warm.automation, AutomationSaveFunction.Edit("too-warm", body("ifttt_trigger", "event" to "door"), 2L))

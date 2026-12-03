@@ -171,7 +171,7 @@ class StepTreeTest {
 			"""[{"kind":"if","condition":"c","steps":[{"kind":"comment","text":"c"}],"else":[{"kind":"return"}]}]}]}""",
 	)
 
-	private fun written(step: StepDraft) = wireJson.encodeToString(FunctionStep.serializer(), stepOfDraft(step, FN_OFFER, calleeParams = listed(FN_OFFER))!!)
+	private fun written(step: StepDraft) = wireJson.encodeToString(FunctionStep.serializer(), stepOfDraft(step, FN_OFFER, targetParams = listed(FN_OFFER))!!)
 
 	@Test
 	fun aSwitchAndAnElseIfChainWriteBackByteForByte() {

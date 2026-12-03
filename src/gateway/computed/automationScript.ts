@@ -255,15 +255,15 @@ export function printScript(steps: readonly FunctionStep[], tables: ScriptTables
 	};
 
 	const runFunctionLine = (step: Extract<FunctionStep, { kind: "run_function" }>): string => {
-		const callee = tables.functions.find((entry) => entry.id === step.function);
+		const targetFunction = tables.functions.find((entry) => entry.id === step.function);
 		// Parsing refuses a function not held.
-		unwritable ||= callee === undefined;
+		unwritable ||= targetFunction === undefined;
 		const order = [
-			...(callee?.params ?? []).map((param) => param.name),
+			...(targetFunction?.params ?? []).map((param) => param.name),
 			...Object.keys(step.args ?? {}).sort(),
 		].filter((name, at, all) => all.indexOf(name) === at && Object.hasOwn(step.args ?? {}, name));
 		const entries = order.map((name) => {
-			const device = callee?.params.find((param) => param.name === name)?.type === "device";
+			const device = targetFunction?.params.find((param) => param.name === name)?.type === "device";
 			const key = isConsoleVariableName(name) ? name : quoteConsoleString(name);
 			return `${key}: ${value(step.args?.[name] as StepArg, device ? devices(tables) : VALUE)}`;
 		});
@@ -527,8 +527,8 @@ export function parseScript(source: string, tables: ScriptTables): ScriptParse {
 		const written = target.value as string;
 		const id = idFor(written, tables.functions);
 		if (id === null) fail(target.start, target.end, `two functions are named ${written}; write its id`);
-		const callee = tables.functions.find((entry) => entry.id === id);
-		if (!callee) fail(target.start, target.end, `no function is named ${written}`);
+		const targetFunction = tables.functions.find((entry) => entry.id === id);
+		if (!targetFunction) fail(target.start, target.end, `no function is named ${written}`);
 		const given: Record<string, StepArg> = {};
 		if (record && !absent(record)) {
 			if (record.kind !== "dict" || record.grouped || !record.closed) {
@@ -541,14 +541,14 @@ export function parseScript(source: string, tables: ScriptTables): ScriptParse {
 				if (Object.keys(given).length >= FUNCTION_PARAMS_MAX) {
 					fail(entry.start, entry.end, `more than ${FUNCTION_PARAMS_MAX} arguments`);
 				}
-				const declared = callee?.params.find((held) => held.name === param);
-				if (callee && !declared) fail(entry.start, entry.end, `${param} is not one of its parameters`);
+				const declared = targetFunction?.params.find((held) => held.name === param);
+				if (targetFunction && !declared) fail(entry.start, entry.end, `${param} is not one of its parameters`);
 				const at = declared?.type === "device" ? devices(tables) : VALUE;
 				given[param] = lift(entry.value, { step: path, param }, at);
 			}
 		}
 		// Declared order, then the rest by name.
-		const order = [...(callee?.params ?? []).map((held) => held.name), ...Object.keys(given).sort()];
+		const order = [...(targetFunction?.params ?? []).map((held) => held.name), ...Object.keys(given).sort()];
 		const sorted = Object.fromEntries(
 			order.filter((key) => Object.hasOwn(given, key)).map((key) => [key, given[key] as StepArg]),
 		);

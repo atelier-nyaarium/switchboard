@@ -2,7 +2,7 @@ package com.atelier_nyaarium.switchboard.assistant
 
 import com.atelier_nyaarium.switchboard.GatewayList
 import com.atelier_nyaarium.switchboard.ListEmpty
-import com.atelier_nyaarium.switchboard.emptyLine
+import com.atelier_nyaarium.switchboard.oneGatewayLine
 import com.atelier_nyaarium.switchboard.proto.AutomationRow
 import com.atelier_nyaarium.switchboard.proto.AutomationTrigger
 
@@ -46,7 +46,7 @@ internal fun removeSensorLine(uses: UsedBy): String = when (uses) {
 internal fun sensorUsesLine(why: ListEmpty): String? = when (why) {
 	ListEmpty.Reading -> null
 	ListEmpty.None -> "No automation uses this sensor."
-	ListEmpty.NoRoster, ListEmpty.Unreachable, is ListEmpty.NotServed, ListEmpty.NoGateway -> emptyLine(why, "automations")
+	ListEmpty.NoRoster, ListEmpty.Unreachable, is ListEmpty.NotServed, ListEmpty.NoGateway -> oneGatewayLine(why, "automations")
 }
 
 internal fun usesLine(uses: UsedBy): String = when (uses) {
@@ -54,6 +54,6 @@ internal fun usesLine(uses: UsedBy): String = when (uses) {
 	is UsedBy.Empty -> when (uses.why) {
 		ListEmpty.None -> usesText(0)
 		ListEmpty.NoRoster, ListEmpty.Reading, ListEmpty.Unreachable, is ListEmpty.NotServed, ListEmpty.NoGateway ->
-			emptyLine(uses.why, "automations")
+			oneGatewayLine(uses.why, "automations")
 	}
 }

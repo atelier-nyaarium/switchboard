@@ -154,6 +154,13 @@ fun emptyLine(empty: ListEmpty, noun: String): String = when (empty) {
 	ListEmpty.None -> "No $noun"
 }
 
+/** One Gateway's empty list. */
+fun oneGatewayLine(empty: ListEmpty, noun: String): String = when (empty) {
+	ListEmpty.NoRoster, ListEmpty.Reading, is ListEmpty.NotServed, ListEmpty.NoGateway, ListEmpty.None ->
+		emptyLine(empty, noun)
+	ListEmpty.Unreachable -> GATEWAY_UNREACHABLE
+}
+
 data class GatewayEntry(
 	val id: String,
 	val connected: Boolean,

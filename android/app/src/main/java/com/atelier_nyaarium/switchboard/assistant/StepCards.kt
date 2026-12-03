@@ -67,13 +67,13 @@ internal fun CardsSection(
 	onScriptAt: ((Int) -> Unit)? = null,
 	issues: DrawnIssues? = null,
 ) {
-	val functionParams = if (tree == null) (draft.runs as? RunsHead.Points)?.pointing?.params.orEmpty() else draft.callees[tree]?.params.orEmpty()
+	val functionParams = if (tree == null) (draft.runs as? RunsHead.Points)?.pointing?.params.orEmpty() else draft.targets[tree]?.params.orEmpty()
 	val paramKeys = functionParams.filter { it.param.name.isNotBlank() }.map { it.key }.toSet()
 	val devices = deviceChoices(functionParams, offer)
-	val calleeParams = calleeParamsOf(draft, offer)
+	val targetParams = targetParamsOf(draft, offer)
 	val rows = cardsDraw(
 		draft.stepsOf(tree),
-		{ step -> cardIssueOf(step, issues) { cardHint(it, offer, paramKeys, calleeParams) } },
+		{ step -> cardIssueOf(step, issues) { cardHint(it, offer, paramKeys, targetParams) } },
 		lastRun,
 		pointing = draft.runs is RunsHead.Points,
 		choicesOf = { subject -> switchOptions(subject, fields) },

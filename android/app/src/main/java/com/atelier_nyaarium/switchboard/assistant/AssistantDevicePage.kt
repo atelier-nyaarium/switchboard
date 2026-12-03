@@ -148,7 +148,7 @@ internal fun AssistantDevicePage(repo: ChatRepository, gatewayId: String, device
 			onConfirm = {
 				removing = false
 				repo.command {
-					// Its numbers and switches leave the offer.
+					// Its numbers and devices leave the offer.
 					if (deviceOps.remove(gatewayId, record) is DeviceSaved.Stored) automationOps.refresh(gatewayId)
 				}
 			},

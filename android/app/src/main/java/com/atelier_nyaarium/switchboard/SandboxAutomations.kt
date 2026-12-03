@@ -379,8 +379,8 @@ internal class SandboxAutomationGateway(
 	/** Unreferenced functions stay unlisted. */
 	private fun functionRows(gatewayId: String): List<AutomationFunctionRow> = functions(gatewayId).mapNotNull { (id, held) ->
 		val users = shelf(gatewayId).filter { pointerOf(it.automation) == id }
-		val callers = functions(gatewayId).filter { (other, body) -> other != id && id in functionsRunBy(body.second) }.keys.toList()
-		if (users.isEmpty() && callers.isEmpty()) return@mapNotNull null
+		val runBy = functions(gatewayId).filter { (other, body) -> other != id && id in functionsRunBy(body.second) }.keys.toList()
+		if (users.isEmpty() && runBy.isEmpty()) return@mapNotNull null
 		AutomationFunctionRow(
 			id,
 			held.first,
@@ -388,7 +388,7 @@ internal class SandboxAutomationGateway(
 			users.map(AutomationRow::id),
 			moves = users.any { row -> movesWithHome(row.automation) },
 			reads = sandboxReads(held.second),
-			callers = callers.takeIf { it.isNotEmpty() },
+			runBy = runBy.takeIf { it.isNotEmpty() },
 		)
 	}
 
@@ -663,7 +663,7 @@ internal class SandboxAutomationGateway(
 					if (judged.copied) copies += 1
 					bodies[id] = body
 				}
-				for (called in op.called.orEmpty()) bodies[called.id] = ((bodies[called.id]?.first ?: 0L) + 1L) to called.body
+				for (runFunction in op.runFunctions.orEmpty()) bodies[runFunction.id] = ((bodies[runFunction.id]?.first ?: 0L) + 1L) to runFunction.body
 				val automation = judged.automation
 				val revision = judged.revision
 				val clocked = automation.trigger is AutomationTrigger.Time || automation.trigger is AutomationTrigger.Interval

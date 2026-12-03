@@ -11,7 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.atelier_nyaarium.switchboard.ListEmpty
-import com.atelier_nyaarium.switchboard.emptyLine
+import com.atelier_nyaarium.switchboard.oneGatewayLine
 
 @Composable
 internal fun SourceAutomationsPage(title: String, uses: UsedBy, onBack: () -> Unit) {
@@ -20,7 +20,7 @@ internal fun SourceAutomationsPage(title: String, uses: UsedBy, onBack: () -> Un
 		when (uses) {
 			is UsedBy.Empty ->
 				if (uses.why == ListEmpty.Reading) CircularProgressIndicator()
-				else Text(emptyLine(uses.why, "automations"), style = MaterialTheme.typography.bodyLarge, color = dim)
+				else Text(oneGatewayLine(uses.why, "automations"), style = MaterialTheme.typography.bodyLarge, color = dim)
 			is UsedBy.Rows -> for (row in uses.rows) {
 				Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
 					Text(row.sentence, style = MaterialTheme.typography.bodyLarge)

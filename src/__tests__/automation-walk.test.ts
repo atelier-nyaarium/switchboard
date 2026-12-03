@@ -6,7 +6,7 @@ import { addressIn } from "../gateway/computed/automationFrames.js";
 import {
 	byPath,
 	reached,
-	recalled,
+	remappedFunctions,
 	type Sealed,
 	siteAmong,
 	steering,
@@ -78,7 +78,7 @@ describe("the walk through a run_function", () => {
 			return [row.path, row.kind, row.reason].filter((part) => part !== undefined);
 		});
 
-	it("answers a callee's steps under its call's path, a function reached twice at two paths", () => {
+	it("answers a target's steps under its run's path, a function reached twice at two paths", () => {
 		const reachedTwice = rows({ a: fn([call("b"), tell, call("b")]), b: fn([tell]) });
 
 		expect(reachedTwice).toEqual([
@@ -91,8 +91,8 @@ describe("the walk through a run_function", () => {
 	});
 
 	it("follows no call into a function already above it, one not held, or past its bound", () => {
-		const wide = (callee: string) =>
-			Array.from({ length: 8 }, () => ({ kind: "if", condition: "true", steps: [call(callee), tell, tell] }));
+		const wide = (target: string) =>
+			Array.from({ length: 8 }, () => ({ kind: "if", condition: "true", steps: [call(target), tell, tell] }));
 		const looping = rows({ a: fn([call("b")]), b: fn([call("a")]) });
 		const missing = rows({ a: fn([call("gone")]) });
 		const bounded = rows({ a: fn(wide("b")), b: fn(wide("c")), c: fn([tell]) }).filter(
@@ -158,8 +158,8 @@ describe("a switch's sides", () => {
 		expect(["0.2.0", "0.0.0", "0"].sort(byPath)).toEqual(["0", "0.0.0", "0.2.0"]);
 	});
 
-	it("maps a call in every case and the default, keeping each case's values", () => {
-		expect(recalled(routed, (id) => `${id}-copy`)).toEqual([
+	it("maps a run in every case and the default, keeping each case's values", () => {
+		expect(remappedFunctions(routed, (id) => `${id}-copy`)).toEqual([
 			{
 				kind: "switch",
 				subject: "label",

@@ -70,7 +70,7 @@ internal fun drawnIssuesOf(issues: List<AutomationIssue>, draft: AutomationDraft
 		// Case chips render issues.
 		if (issue.case != null && key != null && tree?.let { findStep(it, key) } is StepDraft.Switch) continue
 		if (key == null) {
-			val named = other?.let { id -> draft.callees[id]?.name ?: offer.functions?.row(id)?.function?.name ?: id }
+			val named = other?.let { id -> draft.targets[id]?.name ?: offer.functions?.row(id)?.function?.name ?: id }
 			rest += CardIssue(level, issue.line, listOfNotNull(named, issue.value).joinToString(": ").ifEmpty { null })
 			continue
 		}
@@ -421,10 +421,10 @@ internal fun lastLineOf(drawn: StepDraft, step: AutomationLastStep?): String? {
 }
 
 /** Hide issues while blank. */
-internal fun cardHint(step: StepDraft, offer: AutomationOffer, valueNames: Set<String>, calleeParams: CalleeParams): String? = when (step) {
+internal fun cardHint(step: StepDraft, offer: AutomationOffer, valueNames: Set<String>, targetParams: TargetParams): String? = when (step) {
 	is StepDraft.Action -> actionHint(step.action, offer, valueNames)
 	is StepDraft.Wait -> step.minutes.takeIf { it.isNotBlank() }?.let(::waitIssue)
-	is StepDraft.RunFunction -> argIssue(step, calleeParams)
+	is StepDraft.RunFunction -> argIssue(step, targetParams)
 	is StepDraft.Variable -> nameHint(step.name)
 	is StepDraft.Start -> nameHint(step.name)
 	is StepDraft.Await -> nameHint(step.name)
@@ -452,30 +452,30 @@ internal fun functionHere(draft: AutomationDraft, tree: String?): String? =
 internal fun functionChoices(draft: AutomationDraft, offer: AutomationOffer, tree: String?): List<FunctionChoice> {
 	val here = functionHere(draft, tree)
 	val listed = offer.functions?.rows.orEmpty().filter { it.function.name.isNotBlank() }.map { it.id to it.function.name }
-	val made = draft.callees.values.filter { it.base == 0L && it.name.isNotBlank() }.map { it.id to it.name }
+	val made = draft.targets.values.filter { it.base == 0L && it.name.isNotBlank() }.map { it.id to it.name }
 	val open = (listed + made).distinctBy { it.first }.filter { (id, _) ->
 		here == null || here !in draft.reached(listOf(id), offer)
 	}
 	return open.map { (id, name) -> FunctionChoice.Existing(id, name) } + FunctionChoice.New
 }
 
-internal fun calleeParams(draft: AutomationDraft, offer: AutomationOffer, id: String): List<FunctionParam>? =
+internal fun targetParams(draft: AutomationDraft, offer: AutomationOffer, id: String): List<FunctionParam>? =
 	functionSource(draft, offer, id)?.params
 
 /** Argument scope names. */
 internal fun argNames(draft: AutomationDraft, offer: AutomationOffer, tree: String?, key: String): List<String> {
-	val params = if (tree == null) (draft.runs as? RunsHead.Points)?.pointing?.params.orEmpty() else draft.callees[tree]?.params.orEmpty()
+	val params = if (tree == null) (draft.runs as? RunsHead.Points)?.pointing?.params.orEmpty() else draft.targets[tree]?.params.orEmpty()
 	val trigger = offer.names(draft.trigger.kind).map { it.name }
 	return (trigger + params.map { it.param.name }.filter { it.isNotBlank() } + variablesHere(draft.stepsOf(tree), key).map { it.name }).distinct()
 }
 
 /** Preview uses tree scope. */
 internal fun scopeAt(draft: AutomationDraft, key: String): FunctionPreviewScope? =
-	draft.treeHolding(key)?.let { draft.callees[it] }?.let(::calleePreviewScope) ?: functionPreviewScopeOf(draft.runsDraft())
+	draft.treeHolding(key)?.let { draft.targets[it] }?.let(::targetPreviewScope) ?: functionPreviewScopeOf(draft.runsDraft())
 
 internal fun namesAt(draft: AutomationDraft, offer: AutomationOffer, key: String, answered: List<AutomationPreviewName>?): List<NameHere> {
-	val callee = draft.treeHolding(key)?.let { draft.callees[it] }
-	if (callee != null) return namesHere(offer, draft.trigger.kind, answered, callee.params.map { it.param })
+	val target = draft.treeHolding(key)?.let { draft.targets[it] }
+	if (target != null) return namesHere(offer, draft.trigger.kind, answered, target.params.map { it.param })
 	val pointing = draft.runsDraft() as? RunsDraft.Pointing
 	return namesHere(offer, draft.trigger.kind, answered, pointing?.wireParams().orEmpty(), pointing?.argsByName().orEmpty())
 }
@@ -500,14 +500,14 @@ internal fun runFunctionLine(
 ): RunFunctionLine? {
 	if (function.isBlank()) return null
 	val below = draft.reached(listOf(function), offer)
-	changedCallee(said, draft, offer)?.takeIf { it in below }?.let { return RunFunctionLine.Changed(it) }
+	changedTarget(said, draft, offer)?.takeIf { it in below }?.let { return RunFunctionLine.Changed(it) }
 	val saidKey = when (said) {
 		is AutomationSaid.Field -> (said.at as? SaidAt.Card)?.key
 		is AutomationSaid.Placeholder -> said.key
 		else -> null
 	}
 	val saidBelow = saidKey?.let { draft.treeHolding(it) } in below
-	val unwritableBelow = below.any { id -> (functionSource(draft, offer, id) as? FunctionSource.Cards)?.callee?.let { calleeIssue(it, offer) } != null }
+	val unwritableBelow = below.any { id -> (functionSource(draft, offer, id) as? FunctionSource.Cards)?.target?.let { targetIssue(it, offer) } != null }
 	if (saidBelow || unwritableBelow) return RunFunctionLine.CannotSave
 	val count = below.mapNotNull { id ->
 		counts[id] ?: (functionSource(draft, offer, id) as? FunctionSource.Listed)?.row?.invalid?.let { IssueCount(1, 0) }
@@ -517,7 +517,7 @@ internal fun runFunctionLine(
 
 /** Trigger inputs appear given. */
 internal fun argRows(draft: AutomationDraft, offer: AutomationOffer, fields: SourceFields, function: String): List<ValueRow>? {
-	val params = calleeParams(draft, offer, function) ?: return null
+	val params = targetParams(draft, offer, function) ?: return null
 	return valueRows(params, givenOf(draft, fields), emptyMap(), measureOf(draft))
 }
 
@@ -532,7 +532,7 @@ internal fun alsoRunBy(draft: AutomationDraft, offer: AutomationOffer, rows: Lis
 		if (!seen.add(id)) continue
 		val row = functions.firstOrNull { it.id == id } ?: continue
 		users += row.users
-		queue += row.callers.orEmpty()
+		queue += row.runBy.orEmpty()
 	}
 	return (users - draft.id).map { id -> rows.firstOrNull { it.id == id }?.sentence ?: id }
 }

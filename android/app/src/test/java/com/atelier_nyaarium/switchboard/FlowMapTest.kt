@@ -82,7 +82,7 @@ class FlowMapTest {
 	private fun styles(facts: com.atelier_nyaarium.switchboard.assistant.FlowFacts) = Triple(colourOf(facts), patternOf(facts), weightOf(facts))
 
 	@Test
-	fun `a shared function is one node, its calls are lines, and a device follows what each automation gives`() {
+	fun `a shared function is one node, its runs are lines, and a device follows what each automation gives`() {
 		val rows = listOf(
 			automationRow("mine", "Mine", listOf(point("warm", "plug-a"))),
 			automationRow("downstairs", "Downstairs", listOf(point("warm", "plug-b"))),
@@ -284,14 +284,14 @@ class FlowMapTest {
 	}
 
 	@Test
-	fun `a call the walk refused draws no line, and a refresh drops a gone selection and a replaced replay`() {
+	fun `a run the walk refused draws no line, and a refresh drops a gone selection and a replaced replay`() {
 		val loopy = functionRow("loopy", "Loopy", listOf("spin"), steps = listOf(FunctionStep.RunFunction("loopy")))
 		val spin = automationRow("spin", "Spin", listOf(point("loopy", null)))
 		val graph = flowGraph(input(listOf(spin)).copy(functions = listOf(loopy)))
 		val ran = run(1L, step("0", "run_function", null))
 		val refreshed = listOf(spin.copy(lastRun = run(2L, step("0", "run_function", "done"))))
 
-		assertEquals(emptyList<FlowLine>(), graph.lines.filter { it.act == FlowAct.CALLS })
+		assertEquals(emptyList<FlowLine>(), graph.lines.filter { it.act == FlowAct.RUNS })
 		assertEquals(listOf(FlowNote.Unfollowed("loopy", Unfollowed.LOOP)), graph.node(FlowKey.Function("loopy"))?.notes)
 		assertEquals(
 			listOf(null, FlowKey.Automation("spin")),

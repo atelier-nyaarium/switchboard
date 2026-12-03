@@ -57,31 +57,31 @@ internal fun scriptOfCards(cards: List<StepDraft>): ScriptEdit? {
 	return ScriptEdit(source, source, cards)
 }
 
-internal fun AutomationDraft.scriptOf(tree: String?): ScriptEdit? = if (tree == null) script else callees[tree]?.script
+internal fun AutomationDraft.scriptOf(tree: String?): ScriptEdit? = if (tree == null) script else targets[tree]?.script
 
 internal fun AutomationDraft.scriptedOf(tree: String?): Boolean =
-	if (tree == null) scripted else callees[tree]?.scripted == true
+	if (tree == null) scripted else targets[tree]?.scripted == true
 
 private fun AutomationDraft.paramsOf(tree: String?): List<FunctionParamDraft> =
-	if (tree == null) (runs as? RunsHead.Points)?.pointing?.params.orEmpty() else callees[tree]?.params.orEmpty()
+	if (tree == null) (runs as? RunsHead.Points)?.pointing?.params.orEmpty() else targets[tree]?.params.orEmpty()
 
 private fun AutomationDraft.withScriptOf(tree: String?, edit: ScriptEdit?, scripted: Boolean, cards: List<StepDraft>? = null): AutomationDraft {
 	if (tree == null) return copy(script = edit, scripted = scripted, steps = cards ?: steps)
-	val held = callees[tree] ?: return this
-	return copy(callees = callees + (tree to held.copy(script = edit, scripted = scripted, steps = cards ?: held.steps)))
+	val held = targets[tree] ?: return this
+	return copy(targets = targets + (tree to held.copy(script = edit, scripted = scripted, steps = cards ?: held.steps)))
 }
 
 internal fun AutomationDraft.scriptTrees(): List<String?> =
-	(if (script != null) listOf<String?>(null) else emptyList()) + callees.values.filter { it.script != null }.map { it.id }
+	(if (script != null) listOf<String?>(null) else emptyList()) + targets.values.filter { it.script != null }.map { it.id }
 
 internal fun scriptFunctionsOf(draft: AutomationDraft): List<ScriptFunction> {
 	val own = (draft.runs as? RunsHead.Points)?.pointing
 		?.takeIf { it.name.isNotBlank() }
 		?.let { ScriptFunction(it.functionId, it.name.trim(), it.wireParams()) }
-	val called = draft.callees.values
+	val targets = draft.targets.values
 		.filter { it.name.isNotBlank() }
 		.map { ScriptFunction(it.id, it.name.trim(), it.params.map { value -> value.param }) }
-	return listOfNotNull(own) + called
+	return listOfNotNull(own) + targets
 }
 
 private fun AutomationDraft.wireParamsOf(tree: String?): List<FunctionParam> =
@@ -90,7 +90,7 @@ private fun AutomationDraft.wireParamsOf(tree: String?): List<FunctionParam> =
 internal fun scriptPrintOp(draft: AutomationDraft, tree: String?, offer: AutomationOffer): ConsoleOp.ScriptPrint? {
 	if (draft.scriptOf(tree) != null) return null
 	val params = draft.paramsOf(tree)
-	val steps = draft.stepsOf(tree).map { stepOfDraft(it, offer, params, calleeParamsOf(draft, offer)) ?: return null }
+	val steps = draft.stepsOf(tree).map { stepOfDraft(it, offer, params, targetParamsOf(draft, offer)) ?: return null }
 	return ConsoleOp.ScriptPrint(
 		steps = steps,
 		trigger = draft.builtTrigger(offer),
@@ -217,11 +217,11 @@ internal fun errorsAsk(draft: AutomationDraft, offer: AutomationOffer, rows: Lis
 		// Copies retain original users.
 		pointing?.takeIf { it.mode == PointMode.SHARED }?.let { others += alsoRunBy(draft, offer, rows, it.functionId) }
 	}
-	for (callee in sentCallees(draft, offer)) {
-		val stored = callee.original?.let { holdsErrorSteps(written(it)) } ?: false
-		if (holdsErrors(callee.steps) && !stored) {
-			asked += callee.name
-			others += alsoRunBy(draft, offer, rows, callee.id)
+	for (target in sentTargets(draft, offer)) {
+		val stored = target.original?.let { holdsErrorSteps(written(it)) } ?: false
+		if (holdsErrors(target.steps) && !stored) {
+			asked += target.name
+			others += alsoRunBy(draft, offer, rows, target.id)
 		}
 	}
 	return asked.takeIf { it.isNotEmpty() }?.let { ErrorsAsk(it, others.distinct()) }
@@ -232,7 +232,7 @@ private fun holdsErrorSteps(steps: List<FunctionStep>): Boolean = steps.singleOr
 /** This Gateway cannot hold a script with errors. */
 internal fun errorsRefused(draft: AutomationDraft, offer: AutomationOffer): Boolean {
 	if (unparsedServed(offer)) return false
-	return holdsErrors(draft.steps) || sentCallees(draft, offer).any { holdsErrors(it.steps) }
+	return holdsErrors(draft.steps) || sentTargets(draft, offer).any { holdsErrors(it.steps) }
 }
 
 internal const val UNNAMED_FUNCTION = "Unnamed function"
@@ -322,7 +322,7 @@ internal fun scriptShapes(names: List<ScriptName>, types: List<ScriptType>, curs
 internal data class ScriptSignature(val name: String?, val params: List<String>, val given: List<String>)
 
 internal fun scriptSignature(draft: AutomationDraft, tree: String?, offer: AutomationOffer): ScriptSignature {
-	val name = if (tree == null) (draft.runs as? RunsHead.Points)?.pointing?.name else draft.callees[tree]?.name
+	val name = if (tree == null) (draft.runs as? RunsHead.Points)?.pointing?.name else draft.targets[tree]?.name
 	val params = draft.wireParamsOf(tree).map { "${it.name}: ${it.type.replaceFirstChar { first -> first.uppercase() }}" }
 	val given = offer.names(draft.trigger.kind).map { it.name }
 	return ScriptSignature(name?.takeIf { it.isNotBlank() }, params, given)

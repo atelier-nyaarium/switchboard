@@ -188,7 +188,7 @@ export const SKEW_WINDOWS = {
 		closes: "2026-12-10",
 		from: ["gateway"],
 		in: ["phone"],
-		ends: "A function row's `callers` becomes required.",
+		ends: "A function row's `runBy` becomes required.",
 	},
 	"function-serves": {
 		closes: "2026-12-10",

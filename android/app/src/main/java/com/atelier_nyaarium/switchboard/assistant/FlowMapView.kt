@@ -70,7 +70,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.atelier_nyaarium.switchboard.NoneLine
-import com.atelier_nyaarium.switchboard.emptyLine
+import com.atelier_nyaarium.switchboard.oneGatewayLine
 import com.atelier_nyaarium.switchboard.hapticClick
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -126,7 +126,7 @@ internal fun AutomationsMapView(groups: List<AutomationGroup>, onOpen: (String, 
 					onOpen = { onOpen(group.gatewayId, it) },
 				)
 				is Served.Unknown -> Text(
-					emptyLine(served.why, "automations"),
+					oneGatewayLine(served.why, "automations"),
 					style = MaterialTheme.typography.bodyMedium,
 					color = MaterialTheme.colorScheme.onSurfaceVariant,
 				)

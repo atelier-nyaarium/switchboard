@@ -11,7 +11,7 @@ import com.atelier_nyaarium.switchboard.proto.Protocol
 import com.atelier_nyaarium.switchboard.proto.FunctionStep
 
 /** Run function id. */
-private fun calledBy(entry: WalkEntry): String? = when (entry) {
+private fun targetOf(entry: WalkEntry): String? = when (entry) {
 	is UnfollowedFunction -> entry.runFunction.function
 	is WalkAction, is WalkStep -> null
 }
@@ -24,7 +24,7 @@ internal fun carriedFunctionsOf(automations: List<CarriedAutomation>, listed: Li
 		if (!runs.add(id)) return
 		byId[id]?.let { functionsRunBy(it.function) }.orEmpty().forEach(::take)
 	}
-	automations.flatMap { carried -> reached(carried.automation).mapNotNull(::calledBy) }.forEach(::take)
+	automations.flatMap { carried -> reached(carried.automation).mapNotNull(::targetOf) }.forEach(::take)
 	return listed.filter { it.id in runs }
 }
 
@@ -62,7 +62,7 @@ internal fun sealedRefusal(envelope: ContentEnvelope): CarryRefusal? =
 /** Functions, or a pointer. */
 internal fun carriesFunctions(carried: AssistantHomeCarried?): Boolean =
 	!carried?.functions.isNullOrEmpty() ||
-		carried?.automations.orEmpty().any { held -> reached(held.automation).any { calledBy(it) != null } }
+		carried?.automations.orEmpty().any { held -> reached(held.automation).any { targetOf(it) != null } }
 
 private fun carriedConditions(carried: AssistantHomeCarried?): List<AutomationCondition> =
 	carried?.automations.orEmpty().flatMap { (it.automation.trigger as? AutomationTrigger.Event)?.conditions.orEmpty() }

@@ -593,9 +593,9 @@ class AutomationOpsTest {
 	}
 
 	@Test
-	fun reloadingAChangedCalleeReplacesThatCalleeAloneAndSaysItsEditsWereDropped() = runBlocking {
+	fun reloadingAChangedTargetReplacesThatTargetAloneAndSaysItsEditsWereDropped() = runBlocking {
 		val fake = FakeGateway().apply { serves = SANDBOX_SERVES }
-		val chime = functionRow("chime", "Chime", emptyList(), steps = listOf(plugStep("on"))).copy(callers = listOf("notice"))
+		val chime = functionRow("chime", "Chime", emptyList(), steps = listOf(plugStep("on"))).copy(runBy = listOf("notice"))
 		val notice = functionRow(
 			"notice",
 			"Notice",
@@ -618,25 +618,25 @@ class AutomationOpsTest {
 		ops.edits.show(key)
 		val opening = ops.edits.open(key, automationDraftOf(owner, context)!!)!!
 		ops.edits.edit(key, opening) { held ->
-			held.openedCallee("chime", context.offer).plusStep(Slot(null, null, 1), StepDraft.Return("stop"), tree = "chime")
+			held.openedTarget("chime", context.offer).plusStep(Slot(null, null, 1), StepDraft.Return("stop"), tree = "chime")
 		}
 		fake.functionRows.clear()
 		fake.functionRows += listOf(notice, chime.copy(revision = 7L, function = chime.function.copy(steps = listOf(plugStep("off")))))
 
 		ops.reloadFunction(key, opening, "chime")
 		val session = ops.edits.state.value.held.getValue(key)
-		val callee = session.draft.callees.getValue("chime")
+		val target = session.draft.targets.getValue("chime")
 
-		assertEquals(7L, callee.base)
-		assertEquals(listOf(plugStep("off")), callee.steps.map { stepOfDraft(it, context.offer, callee.params, listed(context.offer)) })
+		assertEquals(7L, target.base)
+		assertEquals(listOf(plugStep("off")), target.steps.map { stepOfDraft(it, context.offer, target.params, listed(context.offer)) })
 		assertEquals(notice.revision, (session.draft.runsDraft() as RunsDraft.Pointing).base)
 		assertEquals(AutomationSaid.Note("Reloaded. Your changes to its steps were dropped."), session.said)
 	}
 
 	@Test
-	fun reloadingAFunctionPointedAtReloadsThePointerNotAStaleCalleeCopy() = runBlocking {
+	fun reloadingAFunctionPointedAtReloadsThePointerNotAStaleTargetCopy() = runBlocking {
 		val fake = FakeGateway().apply { serves = SANDBOX_SERVES }
-		val chime = functionRow("chime", "Chime", emptyList(), steps = listOf(plugStep("on"))).copy(callers = listOf("notice"))
+		val chime = functionRow("chime", "Chime", emptyList(), steps = listOf(plugStep("on"))).copy(runBy = listOf("notice"))
 		val notice = functionRow(
 			"notice",
 			"Notice",
@@ -658,7 +658,7 @@ class AutomationOpsTest {
 		val key = AutomationDraftKey("sakura", AutomationSlot.Held("review"))
 		ops.edits.show(key)
 		val opening = ops.edits.open(key, automationDraftOf(owner, context)!!)!!
-		ops.edits.edit(key, opening) { held -> held.openedCallee("chime", context.offer).pointedTo(chime, context.offer) }
+		ops.edits.edit(key, opening) { held -> held.openedTarget("chime", context.offer).pointedTo(chime, context.offer) }
 		fake.functionRows.clear()
 		fake.functionRows += listOf(notice, chime.copy(revision = 7L, function = chime.function.copy(steps = listOf(plugStep("off")))))
 
@@ -667,13 +667,13 @@ class AutomationOpsTest {
 		val pointing = session.draft.runsDraft() as RunsDraft.Pointing
 
 		assertEquals(7L to "chime", pointing.base to pointing.functionId)
-		assertEquals(false, "chime" in session.draft.callees)
+		assertEquals(false, "chime" in session.draft.targets)
 	}
 
 	@Test
-	fun aListThatLandsReReadsAnOpenEditsUntouchedCalleeCopy() = runBlocking {
+	fun aListThatLandsReReadsAnOpenEditsUntouchedTargetCopy() = runBlocking {
 		val fake = FakeGateway().apply { serves = SANDBOX_SERVES }
-		val chime = functionRow("chime", "Chime", emptyList(), steps = listOf(plugStep("on"))).copy(callers = listOf("notice"))
+		val chime = functionRow("chime", "Chime", emptyList(), steps = listOf(plugStep("on"))).copy(runBy = listOf("notice"))
 		val notice = functionRow(
 			"notice",
 			"Notice",
@@ -695,15 +695,15 @@ class AutomationOpsTest {
 		val key = AutomationDraftKey("sakura", AutomationSlot.Held("review"))
 		ops.edits.show(key)
 		val opening = ops.edits.open(key, automationDraftOf(owner, context)!!)!!
-		ops.edits.edit(key, opening) { held -> held.openedCallee("chime", context.offer) }
+		ops.edits.edit(key, opening) { held -> held.openedTarget("chime", context.offer) }
 		fake.functionRows.clear()
 		fake.functionRows += listOf(notice, chime.copy(revision = 6L, function = chime.function.copy(steps = listOf(plugStep("off")))))
 
 		ops.refresh("sakura")
-		val callee = ops.edits.state.value.held.getValue(key).draft.callees.getValue("chime")
+		val target = ops.edits.state.value.held.getValue(key).draft.targets.getValue("chime")
 
-		assertEquals(6L, callee.base)
-		assertEquals(listOf(plugStep("off")), callee.steps.map { stepOfDraft(it, context.offer, callee.params, listed(context.offer)) })
+		assertEquals(6L, target.base)
+		assertEquals(listOf(plugStep("off")), target.steps.map { stepOfDraft(it, context.offer, target.params, listed(context.offer)) })
 	}
 
 	@Test

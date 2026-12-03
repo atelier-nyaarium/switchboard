@@ -153,7 +153,7 @@ export const FunctionStepSchema = z
 	.meta({ id: "FunctionStep" });
 export type FunctionStep = z.infer<typeof FunctionStepSchema>;
 
-/** No name: one automation's own steps. */
+/** An unnamed function. */
 export const unnamed = (fn: { name: string }): boolean => fn.name === "";
 
 /** Keyed by every kind. */
@@ -188,7 +188,7 @@ export const FunctionStepsSchema = z
 
 export const FunctionSchema = z
 	.strictObject({
-		/** Empty: one automation's own steps. */
+		/** Empty: unnamed. */
 		name: z
 			.string()
 			.max(FUNCTION_NAME_MAX)

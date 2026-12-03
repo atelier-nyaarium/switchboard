@@ -182,7 +182,7 @@ internal data class SourceFields(val specs: List<AssistantFieldSpec>) {
 		valuesOf(condition).isNotEmpty() && issueOf(condition)?.let { !drawsAsError(it.level) } != false
 }
 
-internal data class CalleeDraft(
+internal data class TargetDraft(
 	val id: String,
 	/** `0` means new. */
 	val base: Long,
@@ -236,7 +236,7 @@ internal data class AutomationDraft(
 	val picking: Boolean = false,
 	/** Blank uses Gateway default. */
 	val retryForMin: String = "",
-	val callees: Map<String, CalleeDraft> = emptyMap(),
+	val targets: Map<String, TargetDraft> = emptyMap(),
 	/** Innermost page last. */
 	val inside: List<String> = emptyList(),
 	val script: ScriptEdit? = null,
@@ -256,7 +256,7 @@ internal data class AutomationDraft(
 	 * The one swap of its own tree for another body. Script state comes from the new cards unless
 	 * `carried`, and a page open into the old tree closes.
 	 */
-	fun swappedOwn(next: RunsDraft, carried: ScriptEdit? = null, carriedScripted: Boolean = false): AutomationDraft {
+	fun swappedRuns(next: RunsDraft, carried: ScriptEdit? = null, carriedScripted: Boolean = false): AutomationDraft {
 		val (head, cards) = headOf(next)
 		val script = carried ?: scriptOfCards(cards)
 		return copy(
@@ -269,9 +269,9 @@ internal data class AutomationDraft(
 		)
 	}
 
-	/** The one swap of a callee's body; a page open into the old one closes. */
-	private fun swappedCallee(next: CalleeDraft): AutomationDraft = copy(
-		callees = callees + (next.id to next),
+	/** The one swap of a target's body; a page open into the old one closes. */
+	private fun swappedTarget(next: TargetDraft): AutomationDraft = copy(
+		targets = targets + (next.id to next),
 		text = text?.takeIf { treeHolding(it.key) != next.id },
 		scriptPage = scriptPage?.takeIf { it.tree != next.id },
 	)
@@ -344,26 +344,26 @@ internal data class AutomationDraft(
 
 	/** Keys span all trees. */
 	fun stepAt(key: String): StepDraft? =
-		findStep(steps, key) ?: callees.values.firstNotNullOfOrNull { findStep(it.steps, key) }
+		findStep(steps, key) ?: targets.values.firstNotNullOfOrNull { findStep(it.steps, key) }
 
 	fun cardsOf(function: String?): List<StepDraft>? = when (function) {
 		null, functionHere(this, null) -> steps
-		else -> callees[function]?.steps
+		else -> targets[function]?.steps
 	}
 
 	/** Null selects own cards. */
-	fun stepsOf(tree: String?): List<StepDraft> = if (tree == null) steps else callees[tree]?.steps.orEmpty()
+	fun stepsOf(tree: String?): List<StepDraft> = if (tree == null) steps else targets[tree]?.steps.orEmpty()
 
 	/** Null: root or missing. */
-	fun treeHolding(key: String): String? = callees.values.firstOrNull { findStep(it.steps, key) != null }?.id
+	fun treeHolding(key: String): String? = targets.values.firstOrNull { findStep(it.steps, key) != null }?.id
 
 	private fun withTree(tree: String?, list: List<StepDraft>): AutomationDraft =
-		if (tree == null) copy(steps = list) else callees[tree]?.let { copy(callees = callees + (tree to it.copy(steps = list))) } ?: this
+		if (tree == null) copy(steps = list) else targets[tree]?.let { copy(targets = targets + (tree to it.copy(steps = list))) } ?: this
 
 	/** The card at `key` changed. */
 	fun withStep(key: String, change: (StepDraft) -> StepDraft): AutomationDraft = copy(
 		steps = replacedStep(steps, key, change),
-		callees = callees.mapValues { (_, callee) -> callee.copy(steps = replacedStep(callee.steps, key, change)) },
+		targets = targets.mapValues { (_, target) -> target.copy(steps = replacedStep(target.steps, key, change)) },
 	)
 
 	/** The action of the card at `key` changed. */
@@ -386,7 +386,7 @@ internal data class AutomationDraft(
 
 	fun minusStep(key: String): AutomationDraft = copy(
 		steps = removedStep(steps, key),
-		callees = callees.mapValues { (_, callee) -> callee.copy(steps = removedStep(callee.steps, key)) },
+		targets = targets.mapValues { (_, target) -> target.copy(steps = removedStep(target.steps, key)) },
 	)
 
 	fun plusElseIf(head: String): AutomationDraft {
@@ -404,34 +404,34 @@ internal data class AutomationDraft(
 		return movedStep(stepsOf(tree), key, slot)?.let { withTree(tree, it) } ?: this
 	}
 
-	/** Read callee once. */
-	fun openedCallee(id: String, offer: AutomationOffer): AutomationDraft {
+	/** Read target once. */
+	fun openedTarget(id: String, offer: AutomationOffer): AutomationDraft {
 		val row = offer.functions?.row(id)
-		val held = callees[id]
+		val held = targets[id]
 		// An untouched copy follows its row.
 		if (held != null && (held.heldOverRow() || row == null || row.revision == held.base)) return copy(inside = inside + id)
 		row ?: return this
-		return swappedCallee(calleeOf(row, offer)).let { it.copy(inside = it.inside + id) }
+		return swappedTarget(targetOf(row, offer)).let { it.copy(inside = it.inside + id) }
 	}
 
 	/** Untouched copies whose row moved, read again. */
 	fun freshened(offer: AutomationOffer): AutomationDraft {
-		val moved = callees.values.mapNotNull { held ->
+		val moved = targets.values.mapNotNull { held ->
 			offer.functions?.row(held.id)?.takeIf { !held.heldOverRow() && it.revision != held.base }
 		}
-		return moved.fold(this) { draft, row -> draft.swappedCallee(calleeOf(row, offer)) }
+		return moved.fold(this) { draft, row -> draft.swappedTarget(targetOf(row, offer)) }
 	}
 
 	/** True means edits dropped. */
-	fun reloadedCallee(row: AutomationFunctionRow, offer: AutomationOffer): Pair<AutomationDraft, Boolean> {
-		val held = callees[row.id] ?: return this to false
-		return swappedCallee(calleeOf(row, offer)) to held.edited()
+	fun reloadedTarget(row: AutomationFunctionRow, offer: AutomationOffer): Pair<AutomationDraft, Boolean> {
+		val held = targets[row.id] ?: return this to false
+		return swappedTarget(targetOf(row, offer)) to held.edited()
 	}
 
-	fun withNewCallee(key: String, name: String): AutomationDraft {
+	fun withNewTarget(key: String, name: String): AutomationDraft {
 		val id = freshFunctionId()
-		val callee = CalleeDraft(id, 0L, name.trim(), emptyList(), emptyList(), null, emptyList())
-		return copy(callees = callees + (id to callee)).withStep(key) { step ->
+		val target = TargetDraft(id, 0L, name.trim(), emptyList(), emptyList(), null, emptyList())
+		return copy(targets = targets + (id to target)).withStep(key) { step ->
 			(step as? StepDraft.RunFunction)?.copy(function = id, args = emptyMap()) ?: step
 		}
 	}
@@ -473,12 +473,12 @@ internal data class AutomationDraft(
 			retryForMin != opened.retryForMin ||
 			label != opened.label ||
 			script?.unread() == true ||
-			callees.values.any { it.holdsWork() }
+			targets.values.any { it.holdsWork() }
 }
 
 /** Changes when an answer, not typing, replaces bodies. */
 internal fun mirrorKey(draft: AutomationDraft): Any =
-	Triple(draft.revision, (draft.runsDraft() as? RunsDraft.Pointing)?.base, draft.callees.mapValues { it.value.base })
+	Triple(draft.revision, (draft.runsDraft() as? RunsDraft.Pointing)?.base, draft.targets.mapValues { it.value.base })
 
 /** Functions run, script-only cards included. */
 internal fun runTargets(steps: List<StepDraft>): List<String> = everyStep(steps).flatMap { step ->
@@ -490,13 +490,13 @@ internal fun runTargets(steps: List<StepDraft>): List<String> = everyStep(steps)
 	}
 }.filter { it.isNotBlank() }
 
-/** The one callee reader. */
+/** The one target reader. */
 internal sealed interface FunctionSource {
 	val params: List<FunctionParam>
 	val runs: List<String>
 
-	/** Own cards, or an edited callee's. */
-	data class Cards(override val params: List<FunctionParam>, val steps: List<StepDraft>, val callee: CalleeDraft?) : FunctionSource {
+	/** Own cards, or an edited target's. */
+	data class Cards(override val params: List<FunctionParam>, val steps: List<StepDraft>, val target: TargetDraft?) : FunctionSource {
 		override val runs get() = runTargets(steps)
 	}
 
@@ -512,7 +512,7 @@ internal fun functionSource(draft: AutomationDraft, offer: AutomationOffer, id: 
 		val params = (draft.runs as? RunsHead.Points)?.pointing?.params?.map { it.param }.orEmpty()
 		return FunctionSource.Cards(params, draft.steps, null)
 	}
-	draft.callees[id]?.takeIf { it.edited() }?.let { return FunctionSource.Cards(it.params.map { value -> value.param }, it.steps, it) }
+	draft.targets[id]?.takeIf { it.edited() }?.let { return FunctionSource.Cards(it.params.map { value -> value.param }, it.steps, it) }
 	return offer.functions?.row(id)?.let(FunctionSource::Listed)
 }
 
@@ -520,26 +520,26 @@ internal fun functionSource(draft: AutomationDraft, offer: AutomationOffer, id: 
 internal fun AutomationDraft.reached(starts: Collection<String>, offer: AutomationOffer): Set<String> =
 	reachOver(starts) { id -> functionSource(this, offer, id)?.runs.orEmpty() }
 
-/** Edited callees the automation still reaches. */
-internal fun sentCallees(draft: AutomationDraft, offer: AutomationOffer): List<CalleeDraft> {
-	val reached = draft.reachedCallees(offer)
-	return draft.callees.values.filter { it.id in reached && it.edited() }
+/** Edited targets the automation still reaches. */
+internal fun sentTargets(draft: AutomationDraft, offer: AutomationOffer): List<TargetDraft> {
+	val reached = draft.reachedTargets(offer)
+	return draft.targets.values.filter { it.id in reached && it.edited() }
 }
 
-internal fun calleeParamsOf(draft: AutomationDraft, offer: AutomationOffer): CalleeParams = { id -> functionSource(draft, offer, id)?.params }
+internal fun targetParamsOf(draft: AutomationDraft, offer: AutomationOffer): TargetParams = { id -> functionSource(draft, offer, id)?.params }
 
-/** Edited callees a save leaves behind. */
-internal fun droppedEdits(draft: AutomationDraft, offer: AutomationOffer): List<CalleeDraft> {
-	val reached = draft.reachedCallees(offer)
-	return draft.callees.values.filter { it.holdsWork() && it.id !in reached }
+/** Edited targets a save leaves behind. */
+internal fun droppedEdits(draft: AutomationDraft, offer: AutomationOffer): List<TargetDraft> {
+	val reached = draft.reachedTargets(offer)
+	return draft.targets.values.filter { it.holdsWork() && it.id !in reached }
 }
 
-internal fun droppedLine(dropped: List<CalleeDraft>): String? =
+internal fun droppedLine(dropped: List<TargetDraft>): String? =
 	dropped.takeIf { it.isNotEmpty() }?.let { list -> "Edits to ${list.joinToString(", ") { it.name }} are not saved: nothing runs it now." }
 
-/** Automation's reached callees. */
-internal fun AutomationDraft.reachedCallees(offer: AutomationOffer): Set<String> =
-	reached(runTargets(steps), offer).filterTo(mutableSetOf()) { it in callees }
+/** Automation's reached targets. */
+internal fun AutomationDraft.reachedTargets(offer: AutomationOffer): Set<String> =
+	reached(runTargets(steps), offer).filterTo(mutableSetOf()) { it in targets }
 
 /** Crossing of the sensor's first number. */
 private fun sensorTrigger(device: String, offer: AutomationOffer, zone: String): TriggerDraft? {
@@ -602,7 +602,7 @@ internal fun automationDraftOf(row: AutomationRow, context: EditContext, display
 	)
 	// Functions only where served.
 	val functions = offer.functions ?: return draft
-	return draft.swappedOwn(runsDraftOf(row.id, row.automation, functions.rows, offer))
+	return draft.swappedRuns(runsDraftOf(row.id, row.automation, functions.rows, offer))
 }
 
 /** The draft's source's fields. */
@@ -622,7 +622,7 @@ internal fun measureOf(draft: AutomationDraft): String? = (draft.trigger as? Tri
 internal fun draftRunsIssue(draft: AutomationDraft, fields: SourceFields, offer: AutomationOffer): RunsIssue? {
 	if (offer.functions == null) return null
 	runsIssue(draft.runsDraft(), draft.id, givenOf(draft, fields), offer)?.let { return it }
-	return sentCallees(draft, offer).firstOrNull { calleeIssue(it, offer) != null }?.let { RunsIssue.InCallee(it.name) }
+	return sentTargets(draft, offer).firstOrNull { targetIssue(it, offer) != null }?.let { RunsIssue.InTarget(it.name) }
 }
 
 /** The save op; null when unservable or unwritable. */
@@ -635,7 +635,7 @@ internal fun functionSaveOf(
 	if (offer.functions == null) return null
 	val built = draft.builtTrigger(offer) ?: return null
 	if (draftRunsIssue(draft, fields, offer) != null) return null
-	return saveOpOf(draft.id, draft.revision, draft.runsDraft(), offer, confirmed, draft.newFunctionId, sentCallees(draft, offer), calleeParamsOf(draft, offer)) { actions ->
+	return saveOpOf(draft.id, draft.revision, draft.runsDraft(), offer, confirmed, draft.newFunctionId, sentTargets(draft, offer), targetParamsOf(draft, offer)) { actions ->
 		draft.automationOf(built, actions)
 	}
 }
@@ -717,26 +717,26 @@ internal fun runShown(state: RunState?, opening: Long): String? = when (state) {
 	is RunState.Said -> runLine(state.ran).takeIf { state.opening == opening }
 }
 
-internal fun calleeOf(row: AutomationFunctionRow, offer: AutomationOffer): CalleeDraft {
+internal fun targetOf(row: AutomationFunctionRow, offer: AutomationOffer): TargetDraft {
 	val params = row.function.params.map { FunctionParamDraft(java.util.UUID.randomUUID().toString(), it) }
 	val cards = written(row.function).map { treeOf(it, offer, params) }
 	val script = scriptOfCards(cards)
-	return CalleeDraft(row.id, row.revision, row.function.name, params, cards, row.function, unkeyed(cards), script, script != null)
+	return TargetDraft(row.id, row.revision, row.function.name, params, cards, row.function, unkeyed(cards), script, script != null)
 }
 
 /** A refusal blocks; a change elsewhere too. */
 internal fun saveAllowedAfterCheck(checkSaid: AutomationSaid?, said: AutomationSaid?, draft: AutomationDraft, offer: AutomationOffer): Boolean =
-	checkSaid == null && !changedFor(said, draft.runsDraft()) && changedCallee(said, draft, offer) == null
+	checkSaid == null && !changedFor(said, draft.runsDraft()) && changedTarget(said, draft, offer) == null
 
-internal fun changedCallee(said: AutomationSaid?, draft: AutomationDraft, offer: AutomationOffer): String? =
-	(said as? AutomationSaid.FunctionChanged)?.functionId?.takeIf { it in draft.reachedCallees(offer) }
+internal fun changedTarget(said: AutomationSaid?, draft: AutomationDraft, offer: AutomationOffer): String? =
+	(said as? AutomationSaid.FunctionChanged)?.functionId?.takeIf { it in draft.reachedTargets(offer) }
 
-/** Pointer or callee ID. */
+/** Pointer or target ID. */
 internal fun changedIdOf(changed: ChangedFunction, draft: AutomationDraft): String? {
 	val pointed = reloadable(draft.runsDraft())
 	return when {
 		changed.id == null || changed.id == pointed -> pointed
-		changed.id in draft.callees -> changed.id
+		changed.id in draft.targets -> changed.id
 		else -> null
 	}
 }

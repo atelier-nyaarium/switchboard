@@ -133,7 +133,7 @@ internal sealed interface RunsIssue {
 	/** Requires a named function. */
 	data class NeedsName(val key: String) : RunsIssue
 
-	data class InCallee(val name: String) : RunsIssue
+	data class InTarget(val name: String) : RunsIssue
 
 	data object NameWithParams : RunsIssue
 
@@ -158,8 +158,8 @@ private fun nameIssue(name: String): RunsIssue? =
 	RunsIssue.NameTooLong(Protocol.Wire.FUNCTION_NAME_MAX).takeIf { name.trim().length > Protocol.Wire.FUNCTION_NAME_MAX }
 
 /** Argument type mismatch. */
-internal fun argIssue(step: StepDraft.RunFunction, calleeParams: CalleeParams): String? {
-	val params = calleeParams(step.function).orEmpty().associateBy { it.name }
+internal fun argIssue(step: StepDraft.RunFunction, targetParams: TargetParams): String? {
+	val params = targetParams(step.function).orEmpty().associateBy { it.name }
 	return step.args.entries.firstNotNullOfOrNull { (name, arg) ->
 		val param = params[name] ?: return@firstNotNullOfOrNull null
 		"$name is a number".takeIf { arg is FunctionArg.Typed && arg.text.isNotBlank() && functionArgOf(param, arg.text) == null }
@@ -176,9 +176,9 @@ private fun flatIssue(steps: List<StepDraft>, offer: AutomationOffer): RunsIssue
 	return unwritable(steps, offer, emptyList())?.let { RunsIssue.NotAStep(it.key) }
 }
 
-internal fun calleeIssue(callee: CalleeDraft, offer: AutomationOffer): RunsIssue? = when {
-	callee.steps.isEmpty() -> RunsIssue.NoSteps
-	else -> unwritable(callee.steps, offer, callee.params)?.let { RunsIssue.NotAStep(it.key) }
+internal fun targetIssue(target: TargetDraft, offer: AutomationOffer): RunsIssue? = when {
+	target.steps.isEmpty() -> RunsIssue.NoSteps
+	else -> unwritable(target.steps, offer, target.params)?.let { RunsIssue.NotAStep(it.key) }
 }
 
 /** Unwritable, not merely broken. */
@@ -352,7 +352,7 @@ private fun blockIssue(issue: RunsIssue?): RunsIssue? = when (issue) {
 	null, RunsIssue.NoSteps, is RunsIssue.BadParam -> null
 	is RunsIssue.NotAStep,
 	is RunsIssue.NeedsName,
-	is RunsIssue.InCallee,
+	is RunsIssue.InTarget,
 	RunsIssue.NameWithParams,
 	is RunsIssue.BadParam,
 	is RunsIssue.SharedName,
@@ -428,7 +428,7 @@ internal fun functionLine(row: AutomationRow, functions: List<AutomationFunction
 internal const val SCRIPT_ERRORS_LINE = "Its script has errors. It will not run."
 
 internal fun rowErrorsLine(row: AutomationRow): String? =
-	row.errors?.takeIf { it > 0 }?.let { issueCountsLine(it.toInt(), 0) }
+	issueCountsLine(row.errors?.toInt() ?: 0, row.warnings?.toInt() ?: 0).takeIf { it.isNotEmpty() }
 
 internal fun rowScriptErrors(row: AutomationRow, served: Served): Boolean {
 	val rows = when (served) {
@@ -456,12 +456,12 @@ internal fun reachLine(
 	functions: List<AutomationFunctionRow> = emptyList(),
 ): List<String> =
 	function.users.filter { it != selfId }.mapNotNull { id -> rows.firstOrNull { it.id == id }?.sentence } +
-		function.callers.orEmpty().map { id -> "Run by ${functions.firstOrNull { it.id == id }?.function?.name?.ifBlank { null } ?: id}" }
+		function.runBy.orEmpty().map { id -> "Run by ${functions.firstOrNull { it.id == id }?.function?.name?.ifBlank { null } ?: id}" }
 
 /** The function a delete takes with it, by name. */
 internal fun automationDeleteTakes(row: AutomationRow, functions: List<AutomationFunctionRow>?): String? {
 	val pointer = pointerOf(row.automation) ?: return null
-	return functions?.firstOrNull { it.id == pointer }?.takeIf { it.users == listOf(row.id) && it.callers.isNullOrEmpty() }?.function?.name
+	return functions?.firstOrNull { it.id == pointer }?.takeIf { it.users == listOf(row.id) && it.runBy.isNullOrEmpty() }?.function?.name
 }
 
 internal data class PickerRow(

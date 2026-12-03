@@ -69,12 +69,14 @@ Router's record names. That Gateway feeds it events. The session decides what to
       and its integration services, then the temperature unit. Add opens the catalogue
       (`docs/devices.md`).
     - **A service source's page:** Enabled with its health line; Secret with Assign secret; Produces,
-      the event and its fields; Inbox with its count; Commands, its actions; "N use this source",
-      which opens a page listing those automations' sentences (`triggeredBy`), for a source whose
-      events can trigger one; and Retry when stopped.
+      the event and its fields; Inbox with its count; Commands, its actions; "1 automation uses
+      this source" or "N automations use this source", which opens a page listing those
+      automations' sentences (`triggeredBy`), for a source whose events can trigger one; and Retry
+      when stopped.
     - **Automations:** one group per Gateway that lists any, the home first with its Assistant chip.
-      Each row shows the Gateway's sentence, what it does, when it last ran or why it is invalid,
-      how many errors it holds (`rowErrorsLine`), and the only on and off switch; a clock's row says
+      Each row shows its name, or the Gateway's sentence when the name is blank, a named function's
+      `ƒ name`, its run line, when it last ran or why it is invalid, its counts of errors and warnings
+      (`rowErrorsLine`), and the only on and off switch; a Schedule's row says
       when it runs next. New opens the editor on
       a Gateway a new automation can start on, asking which when there are several
       (`newAutomationGateways`). A row opens the editor where its Gateway holds its trigger, and an
@@ -91,7 +93,7 @@ Router's record names. That Gateway feeds it events. The session decides what to
         answers `serves.conditions` (`servedOperators`, `valuesMax`).
       - **A crossing** takes a Reading from the numbers the Gateway's sensors read, "Goes below" or
         "Goes above", a Threshold and a Dead zone in the owner's unit, and a Cool-down in minutes.
-      - **A clock** is "At a time" (a time picked on a clock, in the phone's zone, and the weekdays)
+      - **A Schedule** is "At a time" (a time picked on a clock, in the phone's zone, and the weekdays)
         or "Every" (a count of minutes, hours or days). Every automation also takes a "Retry for"
         in minutes, blank for the Gateway's ten.
       - **Runs** is a list of cards (`cardsDraw` in `assistant/CardsDraw.kt`): an action, an If with
@@ -100,14 +102,14 @@ Router's record names. That Gateway feeds it events. The session decides what to
         a Run function; a step no card can draw shows its title, script line and an "Edit in
         script". A card draws everything it owns inside its border:
         its fields, each side's label and chips, the side's steps indented as cards of their own, and
-        "+ Case", "+ Branch", "+ Else if", DEFAULT or ELSE (`cardBlocks` groups the rows by depth). Each list
+        "+ Case", "+ Branch", "+ Else if", Default or Else (`cardBlocks` groups the rows by depth). Each list
         ends in "+ Add step", which offers the Gateway's actions and then the statements it runs
         (`statementsOffered`). A condition's values and a case's values are the same outlined chip
         with an X, a tap anywhere on it removing it (`ValueChip`), and a case's + is `AddChip`. An
         issue line drawn on its own starts with a capital (`issueText`). A card has its remove and a
         move menu (`moveChoices`, read when it opens): up or down its own list, into the end of each
         side of the card above it, named as the card draws it ("Into Else above", "Into Catch
-        above", "Into CASE Mention above"; labels that repeat are numbered, "Into Else if 2
+        above", "Into Case Mention above"; labels that repeat are numbered, "Into Else if 2
         above"), and out of the card drawing it, landing right after that card. A move that would
         not land, or would turn a card into an else-if link or a link into a card (`linkKeys`), is
         not offered. A card shows how the last
@@ -120,11 +122,11 @@ Router's record names. That Gateway feeds it events. The session decides what to
       - **An else-if chain:** an If offers "+ Else if", which puts a fresh If in the last link's
         else, holding what that else held (`withElseIf`). An If whose else is exactly one If is drawn
         as one flat card (`chainOf`): "If" once in its header, then a branch per link with its
-        Condition and body, a later link removable (`withoutLink`), and ELSE last. The stored form
+        Condition and body, a later link removable (`withoutLink`), and Else last. The stored form
         stays a chain of `if` in `else`, and each edit names its link's own key, so an untouched
         chain writes back byte for byte.
-      - **A Switch** draws its Subject, then one CASE branch per case labelled by its value chips,
-        its steps under it, "+ Case", and DEFAULT last with a faint line naming what falls to it: the
+      - **A Switch** draws its Subject, then one Case branch per case labelled by its value chips,
+        its steps under it, "+ Case", and Default last with a faint line naming what falls to it: the
         choices no case holds, then "and anything new" (`defaultLine`). A chip's + offers the choices
         the switch does not yet hold where the subject is `event.<field>` naming a choice field of
         the trigger's source, else a typed value (`caseViews`). `assistant/SwitchCases.kt` twins
@@ -138,8 +140,8 @@ Router's record names. That Gateway feeds it events. The session decides what to
         read where the run happens, with Clear; a parameter the trigger gives reads "from the trigger"
         instead. "Open its steps" shows that function's cards on a page of their own, edited inside
         the automation's edit, under the other automations those edits reach. Save sends each
-        function the automation still runs and that changed, and the automation's page names one
-        that needs attention. The card says its issue counts ("2 errors · 1 warning") when its function, or
+        function the automation still runs and that changed, and the automation's page names the
+        function that cannot be saved. The card says its issue counts ("2 errors · 1 warning") when its function, or
         one it runs, holds a refusal, a problem or an error the check found (`runFunctionLine`), and "This
         function changed elsewhere." with Reload when its function was edited elsewhere since it was opened.
       - **The action cards** are "Tell the assistant" with Now or Quietly and a Message; "Set device"
@@ -510,8 +512,8 @@ wrote it, so it decides itself: `now` wakes and `quietly` leaves it in the inbox
 automations answer the outbox in their own words (`AutomationOutbox` in
 `src/gateway/computed/automations.ts`), and `createOutboxSource` in
 `src/gateway/assistant/outboxSource.ts` is the source that lists it in the assistant's lane. A
-crossing is the owner's automation saying a computed field became the value it named, never a raw
-reading. The outbox, the edge engine and the cool-down live in `docs/fields.md`. On a Gateway
+crossing is a device reading passing its threshold, and the `value` trigger is the computed field
+one. The outbox, the edge engine and the cool-down live in `docs/fields.md`. On a Gateway
 that is not the assistant's home a tell, and any action whose row needs the home, logs `refused`;
 its other actions still run.
 
@@ -585,7 +587,7 @@ cannot rewrite what sorts its own events.
   that this Gateway holds the source and that the source does not tell its own events. A choice
   value its field no longer offers is a warning (`conditionsWarning`, `eventWarning`, the `choice`
   issue): the automation stays armed and that value matches nothing.
-- **An automation that does not fit is kept:** validity is read against the source's current
+- **An automation that does not fit saves inactive:** validity is read against the source's current
   declarations on every read and never stored, so a declaration change moves no revision. An unfit
   automation saves, arms nothing and is listed with `invalid` and its reason.
 - **The phone's Save gate is the Gateway's parse:** `fittingAutomation` in `AutomationDraft.kt`
@@ -594,15 +596,16 @@ cannot rewrite what sorts its own events.
   each condition's line by level and `fits` decides the preview.
   `tests/fixtures/assistant-rules/vectors.json` pins the parse, the fit, the warning and the stored
   form on both runtimes, and its `matches` the matching in TypeScript alone.
-- **The Gateway writes each row's sentence:** from the trigger, the source's `brief` then each
-  condition as field label, operator and option labels joined by ", ", the operator's list label with more
-  than one value ("GitHub: reason is any of review requested, mention"), or "every event" when
-  there are none (`eventSentence`). `OPERATOR_LABELS` and `LIST_OPERATOR_LABELS` live in `field-types.ts`
-  and are generated into `FieldTypes`. Nothing stores it.
+- **The row's name is the owner's; the sentence is the Gateway's:** `sentenceOf` answers the record's
+  `label` first and otherwise writes one from the trigger: the source's `brief`, then each condition
+  as field label, operator and option labels joined by ", ", the operator's list label with more than
+  one value ("GitHub: reason is any of review requested, mention"), or "every event" when there are
+  none (`eventSentence`). `OPERATOR_LABELS` and `LIST_OPERATOR_LABELS` live in `field-types.ts` and
+  are generated into `FieldTypes`. Nothing stores it.
 - **No drop, no ping:** GitHub threads are cleared at GitHub through `source/github_done`, and the
   agent alone decides what is worth telling the owner.
-- **Ops:** `automation_list` answers each row with its revision, sentence, `invalid`, `errors`,
-  `lastRanAt` and a clock's `nextRunAt`, and `serves`, what this Gateway's automations can hold,
+- **Ops:** `automation_list` answers each row with its revision, sentence, `invalid`, `errors` and
+  `warnings`, `lastRanAt` and a Schedule's `nextRunAt`, and `serves`, what this Gateway's automations can hold,
   `serves.conditions` naming the operators a condition takes and how many values. A move whose event
   automations hold a list or an operator a destination lacks is refused on the phone (`carryRefusal`,
   `ConditionsNotServed`). `automation_put` carries the whole record at the revision it read, 0 to

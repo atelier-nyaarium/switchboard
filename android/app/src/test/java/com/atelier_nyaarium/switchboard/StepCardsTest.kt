@@ -162,20 +162,20 @@ class StepCardsTest {
 	}
 
 	@Test
-	fun clearingANameKeepsItsParamsAndCopiesOneAnotherFunctionRuns() {
-		val called = functionRow("too-warm", "Too warm", listOf("mine"), params = listOf(com.atelier_nyaarium.switchboard.proto.FunctionParam("lamp", "device")))
-			.copy(callers = listOf("other"))
-		val alone = called.copy(callers = emptyList())
+	fun clearingANameHoldsItsParamsAndCopiesOneAnotherFunctionRuns() {
+		val runBy = functionRow("too-warm", "Too warm", listOf("mine"), params = listOf(com.atelier_nyaarium.switchboard.proto.FunctionParam("lamp", "device")))
+			.copy(runBy = listOf("other"))
+		val alone = runBy.copy(runBy = emptyList())
 		val pointer = plain.copy(actions = listOf(AutomationAction.RunFunction(function = "too-warm", args = kotlinx.serialization.json.buildJsonObject { put("lamp", JsonPrimitive(SANDBOX_DEVICE)) })))
 		fun cleared(offer: com.atelier_nyaarium.switchboard.assistant.AutomationOffer) = opened(offer, pointer).withFunctionName("", offer.functions)
-		val withCaller = offerOf(SANDBOX_SERVES, away = false, functions = listOf(called, functionRow("other", "Other", emptyList())))
+		val withRunBy = offerOf(SANDBOX_SERVES, away = false, functions = listOf(runBy, functionRow("other", "Other", emptyList())))
 		val own = offerOf(SANDBOX_SERVES, away = false, functions = listOf(alone))
 		val olderOwn = own.copy(functions = own.functions!!.copy(served = own.functions!!.served.copy(unnamed = null)))
 
-		assertEquals(PointMode.UNIQUE, (cleared(withCaller).runsDraft() as RunsDraft.Pointing).mode)
-		val kept = cleared(own)
-		assertEquals(listOf("", PointMode.SHARED), (kept.runsDraft() as RunsDraft.Pointing).let { listOf(it.name, it.mode) })
-		assertEquals("", ((functionSaveOf(kept, none, own, false)!!.function as AutomationSaveFunction.Edit).body.name))
+		assertEquals(PointMode.UNIQUE, (cleared(withRunBy).runsDraft() as RunsDraft.Pointing).mode)
+		val withoutName = cleared(own)
+		assertEquals(listOf("", PointMode.SHARED), (withoutName.runsDraft() as RunsDraft.Pointing).let { listOf(it.name, it.mode) })
+		assertEquals("", ((functionSaveOf(withoutName, none, own, false)!!.function as AutomationSaveFunction.Edit).body.name))
 		assertEquals(RunsIssue.NameWithParams, draftRunsIssue(cleared(olderOwn), none, olderOwn))
 	}
 
@@ -415,14 +415,14 @@ class StepCardsTest {
 			StepDraft.If("i", " value > 30 ", listOf(on("x")), listOf(StepDraft.Return("y"))),
 			StepDraft.Try("t", listOf(StepDraft.Wait("w", "2.5")), listOf(StepDraft.Comment("n", "it failed"))),
 		)
-		val written = cards.map { stepOfDraft(it, FN_OFFER, calleeParams = listed(FN_OFFER))!! }
+		val written = cards.map { stepOfDraft(it, FN_OFFER, targetParams = listed(FN_OFFER))!! }
 
 		assertEquals(" value > 30 ", (written[0] as FunctionStep.If).condition)
 		assertEquals(
 			FunctionStep.Try(steps = listOf(FunctionStep.Wait(StepArg.Literal(JsonPrimitive(2.5)))), catch = listOf(FunctionStep.Comment("it failed"))),
 			written[1],
 		)
-		assertEquals(written, written.map { stepOfDraft(treeOf(it, FN_OFFER), FN_OFFER, calleeParams = listed(FN_OFFER)) })
+		assertEquals(written, written.map { stepOfDraft(treeOf(it, FN_OFFER), FN_OFFER, targetParams = listed(FN_OFFER)) })
 		for (kind in listOf("if", "try", "wait", "return", "comment")) assertTrue(freshStatement(kind) != null)
 	}
 
@@ -441,7 +441,7 @@ class StepCardsTest {
 		assertTrue(saves(draft))
 		val body = written((functionSaveOf(draft, none, FN_OFFER, confirmed = false)!!.function as AutomationSaveFunction.Edit).body)
 		assertEquals(listOf("", "soon"), listOf((body[0] as FunctionStep.If).condition, (treeOf(body[1], FN_OFFER) as StepDraft.Wait).minutes))
-		assertEquals(body, body.map { stepOfDraft(treeOf(it, FN_OFFER), FN_OFFER, calleeParams = listed(FN_OFFER)) })
+		assertEquals(body, body.map { stepOfDraft(treeOf(it, FN_OFFER), FN_OFFER, targetParams = listed(FN_OFFER)) })
 		// Numeric text stays raw.
 		assertTrue(treeOf(FunctionStep.Wait(StepArg.Literal(JsonPrimitive("5"))), FN_OFFER) is StepDraft.ScriptOnly)
 		val unpicked = draft.copy(steps = broken + StepDraft.RunFunction("c", "", emptyMap()))
@@ -518,7 +518,7 @@ class StepCardsTest {
 		fun scriptOnlyBytes(tree: List<StepDraft>): Map<String, String> {
 			val paths = pathsOf(tree)
 			return everyStep(tree).filterIsInstance<StepDraft.ScriptOnly>().associate { held ->
-				paths.getValue(held.key) to wireJson.encodeToString(FunctionStep.serializer(), stepOfDraft(held, FN_OFFER, calleeParams = listed(FN_OFFER))!!)
+				paths.getValue(held.key) to wireJson.encodeToString(FunctionStep.serializer(), stepOfDraft(held, FN_OFFER, targetParams = listed(FN_OFFER))!!)
 			}
 		}
 

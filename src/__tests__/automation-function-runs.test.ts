@@ -360,7 +360,7 @@ describe("a run through a function", () => {
 		]);
 	});
 
-	it("fails a call at entry whose bound device went as its error, after the run before it read its own", async () => {
+	it("fails a run at entry whose bound device went as its error, after the run before it read its own", async () => {
 		const w = world();
 		w.save(pointing(event, { retryForMin: 60 }), [turn("on")]);
 		await w.queueTwo();
@@ -389,7 +389,7 @@ describe("a run through a function", () => {
 		expect(w.rows()).toEqual([["tell_assistant", "done", undefined]]);
 	});
 
-	it("tells twice from one function reached at two call sites", async () => {
+	it("tells twice from one function reached at two run sites", async () => {
 		const w = world();
 		const call = { kind: "run_function" as const, function: "chime" };
 		w.automations.save({
@@ -402,7 +402,7 @@ describe("a run through a function", () => {
 				body: { name: "Warm up", params: room, steps: [call, call] },
 				base: 0,
 			},
-			called: [
+			runFunctions: [
 				{
 					id: "chime",
 					body: {
@@ -991,7 +991,7 @@ describe("the last run", () => {
 					body: { name: "Warm up", params: room, steps: [call, { kind: "wait", minutes: lit(5) }, call] },
 					base: bases.function,
 				},
-				called: [{ id: "inner", body, base: bases.inner }],
+				runFunctions: [{ id: "inner", body, base: bases.inner }],
 				confirmed: true,
 			});
 		save({ automation: 0, function: 0, inner: 0 }, inner("first"));
@@ -1453,7 +1453,7 @@ describe("a tree of steps", () => {
 	});
 });
 
-describe("a function calling another", () => {
+describe("a function running another", () => {
 	const call = (fn: string, values?: Record<string, StepArg>) => ({
 		kind: "run_function" as const,
 		function: fn,
@@ -1486,7 +1486,7 @@ describe("a function calling another", () => {
 	const toLeaf = call("leaf", { room: expr("room") });
 	const calls = (count: number) => Array.from({ length: count }, () => passing);
 
-	it("runs a callee's steps under its call with the values the call gives, then carries on", async () => {
+	it("runs a target's steps under its run with the values the run gives, then carries on", async () => {
 		const w = world();
 		inner(w, [ifttt("inner", "{room}")]);
 		w.save(pointing(hourly), [turn("on"), call("inner", { room: lit(FAN) }), ifttt("after")]);
@@ -1500,7 +1500,7 @@ describe("a function calling another", () => {
 		]);
 	});
 
-	it("fills the placeholders of a text a call gives, read where the call runs, and gives a literal as written", async () => {
+	it("fills the placeholders of a text a run gives, read where it runs, and gives a literal as written", async () => {
 		const w = world();
 		w.automations.save({
 			id: "h-say",
@@ -1557,7 +1557,7 @@ describe("a function calling another", () => {
 		expect(fits).not.toHaveProperty("issues");
 	});
 
-	it("enters a callee holding a broken step, runs its steps before it, fails that step at its turn, and fails the call", async () => {
+	it("enters a target holding a broken step, runs its steps before it, fails that step at its turn, and fails the run", async () => {
 		const w = world();
 		inner(w, [ifttt("first"), { kind: "wait", minutes: lit(-1) }, ifttt("rest")]);
 		w.save(pointing(hourly), [passing, ifttt("after")]);
@@ -1580,7 +1580,7 @@ describe("a function calling another", () => {
 		]);
 	});
 
-	it("catches a callee's failure in its caller's try, as the call's own", async () => {
+	it("catches a target's failure in its run's try, as the run's own", async () => {
 		const w = world();
 		w.answer((effect) => (effect.endsWith(":on") ? { word: "refused" } : { word: "done" }));
 		inner(w, [turn("on")]);
@@ -1599,7 +1599,7 @@ describe("a function calling another", () => {
 		]);
 	});
 
-	it("fails a call whose read values do not fit its function as its error, a try catching it as unread", async () => {
+	it("fails a run whose read values do not fit its function as its error, a try catching it as unread", async () => {
 		const w = world();
 		inner(w, [turn("on")]);
 		const misfit = call("inner", { room: expr('"aa:bb:cc:dd:ee:09"') });
@@ -1618,7 +1618,7 @@ describe("a function calling another", () => {
 		]);
 	});
 
-	it("finishes a run waiting inside a callee on the steps it entered, whatever an edit made of it", async () => {
+	it("finishes a run waiting inside a target on the steps it entered, whatever an edit made of it", async () => {
 		const w = world();
 		inner(w, [{ kind: "wait", minutes: lit(5) }, ifttt("old")]);
 		w.save(pointing(hourly), [passing]);
@@ -1629,7 +1629,7 @@ describe("a function calling another", () => {
 		expect([edited.stored, w.effects]).toEqual([true, ["ifttt:old"]]);
 	});
 
-	it("refuses at the save a call that closes a loop, and fails at the run one an edit closed behind a waiting run", async () => {
+	it("refuses at the save a run that closes a loop, and fails at the run one an edit closed behind a waiting run", async () => {
 		const w = world();
 		const back = call("warm-up", { room: expr("room") });
 		inner(w, [turn("on")]);
@@ -1661,7 +1661,7 @@ describe("a function calling another", () => {
 		expect([few.stored, many.stored]).toEqual([true, false]);
 	});
 
-	it("fails the calls past what one run may enter, when edits behind a waiting run made its path longer", async () => {
+	it("fails the runs past what one run may enter, when edits behind a waiting run made its path longer", async () => {
 		const w = world();
 		held(w, "leaf", [ifttt("leaf")]);
 		held(w, "pad", [{ kind: "comment", text: "pad" }]);
@@ -1681,7 +1681,7 @@ describe("a function calling another", () => {
 		expect(w.rows().filter(([, , reason]) => reason === TOO_MANY_FUNCTIONS).length).toBe(2);
 	});
 
-	it("keeps a function another calls when the automation that pointed at it goes", async () => {
+	it("holds a function another runs when the automation that pointed at it goes", async () => {
 		const w = world();
 		inner(w, [ifttt("inner")]);
 		w.save(pointing(hourly), [passing]);
@@ -1691,7 +1691,7 @@ describe("a function calling another", () => {
 		expect([removed.deleted, w.effects]).toEqual([true, ["ifttt:inner"]]);
 	});
 
-	it("refuses at the save a call to a function not held, and saves one that leaves a value unset or whose value does not fit as its error", () => {
+	it("refuses at the save a run to a function not held, and saves one that leaves a value unset or whose value does not fit as its error", () => {
 		const saved = (step: AutomationFunctionInput["steps"][number]) => {
 			const w = world();
 			inner(w, [ifttt("inner")]);
@@ -1720,10 +1720,10 @@ describe("a function calling another", () => {
 		]);
 	});
 
-	it("holds a call to its function's declared types before any of its steps run: a trigger's name as the save's error, a read value at its entry", async () => {
-		const calling = (
+	it("holds a run to its function's declared types before any of its steps run: a trigger's name as the save's error, a read value at its entry", async () => {
+		const running = (
 			w: ReturnType<typeof world>,
-			callee: string,
+			target: string,
 			params: AutomationFunctionInput["params"],
 			values?: Record<string, StepArg>,
 		) =>
@@ -1734,14 +1734,14 @@ describe("a function calling another", () => {
 				function: {
 					as: "edit",
 					id: "warm-up",
-					body: FunctionSchema.parse({ name: "Warm up", params: room, steps: [call(callee, values)] }),
+					body: FunctionSchema.parse({ name: "Warm up", params: room, steps: [call(target, values)] }),
 					base: 0,
 				},
-				called: [
+				runFunctions: [
 					{
-						id: callee,
+						id: target,
 						body: FunctionSchema.parse({
-							name: callee,
+							name: target,
 							params,
 							steps: [ifttt("inner"), { kind: "wait", minutes: expr("1") }],
 						}),
@@ -1752,8 +1752,8 @@ describe("a function calling another", () => {
 			});
 		const timed = world();
 		const leveled = world();
-		const clock = calling(timed, "timed", [{ name: "time", type: "number" }]);
-		const read = calling(leveled, "leveled", [{ name: "level", type: "number" }], { level: expr("room") });
+		const clock = running(timed, "timed", [{ name: "time", type: "number" }]);
+		const read = running(leveled, "leveled", [{ name: "level", type: "number" }], { level: expr("room") });
 		await timed.later(HOUR);
 		await leveled.later(HOUR);
 
@@ -1772,7 +1772,7 @@ describe("a function calling another", () => {
 		}
 	});
 
-	it("refuses an edit of a callee that would stop a caller's call fitting", () => {
+	it("refuses an edit of a target that would stop a run fitting", () => {
 		const w = world();
 		inner(w, [ifttt("inner")]);
 		w.save(pointing(hourly), [passing]);
@@ -2247,7 +2247,7 @@ describe("a restart", () => {
 			expect(w.rows().filter(([action]) => action === "ifttt_trigger")).toHaveLength(2);
 		});
 
-		it("runs a function a branch calls as part of that branch, and ends only the branch at its throw", async () => {
+		it("runs a function a branch names as part of that branch, and ends only the branch at its throw", async () => {
 			const w = world();
 			w.automations.save({
 				id: "h-inner",
@@ -2279,7 +2279,7 @@ describe("a restart", () => {
 describe("a script saved with errors", () => {
 	const unparsed = { kind: "unparsed" as const, source: 'devices.set(room, "on"' };
 
-	it("keeps its text as the function's one step, stays armed, and fails each run there, which a caller's try catches", async () => {
+	it("holds its text as the function's one step, stays armed, and fails each run there, which a run's try catches", async () => {
 		const w = world();
 		const saved = w.save(pointing(hourly), [unparsed]);
 		const row = w.automations.listing().automations.find((held) => held.id === "warm");

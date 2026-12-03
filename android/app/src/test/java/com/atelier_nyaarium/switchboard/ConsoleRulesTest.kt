@@ -9,7 +9,7 @@ import org.junit.Test
 
 class ConsoleRulesTest {
 	@Test
-	fun stringsPaintRunsEscapesAndNestedHoleCode() {
+	fun stringsPaintRunsEscapesAndNestedPlaceholderCode() {
 		val source = "\"A \\{x\\} \\\\ \\n {round(\"{value}\")}\""
 		val painted = consolePaint(source, setOf("sensors"), setOf("value")).map {
 			source.substring(it.start, it.end) to it.token
@@ -44,7 +44,7 @@ class ConsoleRulesTest {
 	}
 
 	@Test
-	fun aNameInsideAStringsHoleIsSentWithTheRead() {
+	fun aNameInsideAStringsPlaceholderIsSentWithTheRead() {
 		val held = mapOf(
 			"kept" to ConsoleVariable(JsonPrimitive(1), null),
 			"other" to ConsoleVariable(JsonPrimitive(2), null),

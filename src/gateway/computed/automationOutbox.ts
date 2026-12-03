@@ -98,16 +98,16 @@ export function roomFor(
 	entry: QueueEntry,
 	now: number,
 ): { events: QueueEntry[]; dropped: Dropped } | null {
-	const kept = [...events.filter((event) => retained(event, now)), entry];
+	const entries = [...events.filter((event) => retained(event, now)), entry];
 	const quiet = (held: QueueEntry) => {
 		const read = readEntry(held);
 		return read && read.when !== "now" ? { owner: ownerOf(held.member) } : null;
 	};
 	const asker = quiet(entry);
-	const owners = kept.map((held, index) => (index < kept.length - 1 ? quiet(held) : null));
-	let bytes = queueBytes(kept);
+	const owners = entries.map((held, index) => (index < entries.length - 1 ? quiet(held) : null));
+	let bytes = queueBytes(entries);
 	const dropped: Dropped = new Map();
-	while (kept.length > QUEUE_MAX_EVENTS || bytes > QUEUE_MAX_BYTES) {
+	while (entries.length > QUEUE_MAX_EVENTS || bytes > QUEUE_MAX_BYTES) {
 		const shares = new Map<string | null, number>();
 		for (const held of owners) if (held) shares.set(held.owner, (shares.get(held.owner) ?? 0) + 1);
 		let largest: { owner: string | null; count: number } | null = null;
@@ -120,13 +120,13 @@ export function roomFor(
 		if (!largest) return null;
 		const owner = largest.owner;
 		const at = owners.findIndex((held) => held !== null && held.owner === owner);
-		const [gone] = kept.splice(at, 1);
+		const [gone] = entries.splice(at, 1);
 		owners.splice(at, 1);
 		// Entry and comma.
 		bytes -= queueBytes([gone as QueueEntry]) - 1;
 		dropped.set(owner, (dropped.get(owner) ?? 0) + 1);
 	}
-	return { events: kept, dropped };
+	return { events: entries, dropped };
 }
 
 /** Quiet entries make room. */

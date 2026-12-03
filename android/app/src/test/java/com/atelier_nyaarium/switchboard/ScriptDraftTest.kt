@@ -37,7 +37,7 @@ import com.atelier_nyaarium.switchboard.assistant.scriptShapes
 import com.atelier_nyaarium.switchboard.assistant.scriptCurrent
 import com.atelier_nyaarium.switchboard.assistant.PointMode
 import com.atelier_nyaarium.switchboard.assistant.RunsHead
-import com.atelier_nyaarium.switchboard.assistant.calleeOf
+import com.atelier_nyaarium.switchboard.assistant.targetOf
 import com.atelier_nyaarium.switchboard.assistant.pointedTo
 import com.atelier_nyaarium.switchboard.assistant.parseFailed
 import com.atelier_nyaarium.switchboard.assistant.parseRetried
@@ -303,7 +303,12 @@ class ScriptDraftTest {
 
 		assertTrue(rowScriptErrors(row("outer"), served))
 		assertFalse(rowScriptErrors(row("fine"), served))
-		assertEquals(listOf(null, "1 error", "2 errors"), listOf(null, 1L, 2L).map { rowErrorsLine(row("fine").copy(errors = it)) })
+		assertEquals(
+			listOf(null, "1 error", "2 errors", "1 error · 2 warnings"),
+			listOf(null, 1L, 2L, 1L).mapIndexed { at, errors ->
+				rowErrorsLine(row("fine").copy(errors = errors, warnings = if (at == 3) 2L else null))
+			},
+		)
 		val shared = opened(listOf(plugStep("on")), users = listOf("mine", "other")).startedScript(null, "a").typedScript(null, "x(").answered(issues)
 		val others = listOf(AutomationRow("other", 1L, pointed, "Downstairs above 26 °C"))
 		assertEquals(listOf("Downstairs above 26 °C"), errorsAsk(shared, shared.offered(), others)?.others)
@@ -352,17 +357,17 @@ class ScriptDraftTest {
 	}
 
 	@Test
-	fun theErrorsAskNamesWhoRunsACalleeAndNoOneForACopy() {
+	fun theErrorsAskNamesWhoRunsATargetAndNoOneForACopy() {
 		val call = FunctionStep.RunFunction(function = "inner")
 		val rows = listOf(
 			functionRow("warm", "Warm", listOf("mine"), steps = listOf(call)),
-			functionRow("inner", "Inner", listOf("other"), steps = listOf(plugStep("on"))).copy(callers = listOf("warm")),
+			functionRow("inner", "Inner", listOf("other"), steps = listOf(plugStep("on"))).copy(runBy = listOf("warm")),
 		)
 		val listed = offer.copy(functions = offer.functions!!.copy(rows = rows))
 		val draft = automationDraftOf(AutomationRow("mine", 2L, pointed, ""), EditContext(listed, emptyList()))!!
-		val callee = calleeOf(rows[1], listed).copy(script = com.atelier_nyaarium.switchboard.assistant.ScriptEdit("x(", "a", emptyList()), scripted = true)
-		val withCallee = draft.copy(callees = mapOf("inner" to callee))
-		val broken = withCallee.parsedInto("inner", scriptParseOp(withCallee, "inner", listed)!!, issues, listed)
+		val target = targetOf(rows[1], listed).copy(script = com.atelier_nyaarium.switchboard.assistant.ScriptEdit("x(", "a", emptyList()), scripted = true)
+		val withTarget = draft.copy(targets = mapOf("inner" to target))
+		val broken = withTarget.parsedInto("inner", scriptParseOp(withTarget, "inner", listed)!!, issues, listed)
 		val automations = listOf(AutomationRow("other", 1L, pointed, "Downstairs above 26 °C"))
 		val copied = opened(listOf(plugStep("on")), users = listOf("mine", "other")).let { held ->
 			held.copy(runs = (held.runs as RunsHead.Points).let { it.copy(pointing = it.pointing.copy(mode = PointMode.UNIQUE)) })
@@ -383,18 +388,18 @@ class ScriptDraftTest {
 		assertEquals(listOf("code"), scriptShapes(names, types, 55)["first"]?.fields)
 	}
 
-	private fun withTypedCallee(): Pair<AutomationDraft, AutomationOffer> {
+	private fun withTypedTarget(): Pair<AutomationDraft, AutomationOffer> {
 		val inner = functionRow("inner", "Inner", emptyList(), steps = listOf(plugStep("on")))
 		val rows = listOf(functionRow("warm", "Warm", listOf("mine")), inner)
 		val listed = offer.copy(functions = offer.functions!!.copy(rows = rows))
 		val draft = automationDraftOf(AutomationRow("mine", 2L, pointed, ""), EditContext(listed, emptyList()))!!
-		val callee = calleeOf(inner, listed).copy(script = ScriptEdit("devices.set(\"Desk lamp\", \"off\")", "a", emptyList()), scripted = true)
-		return draft.copy(callees = mapOf("inner" to callee)) to listed
+		val target = targetOf(inner, listed).copy(script = ScriptEdit("devices.set(\"Desk lamp\", \"off\")", "a", emptyList()), scripted = true)
+		return draft.copy(targets = mapOf("inner" to target)) to listed
 	}
 
 	@Test
-	fun pickingACalleeWhoseScriptIsUnreadCarriesTheTextAndSaveWaitsForIt() {
-		val (draft, listed) = withTypedCallee()
+	fun pickingATargetWhoseScriptIsUnreadCarriesTheTextAndSaveWaitsForIt() {
+		val (draft, listed) = withTypedTarget()
 		val picked = draft.pointedTo(listed.functions!!.row("inner")!!, listed)
 
 		assertEquals("devices.set(\"Desk lamp\", \"off\")", picked.scriptOf(null)?.text)
@@ -429,13 +434,13 @@ class ScriptDraftTest {
 	}
 
 	@Test
-	fun aListRefreshKeepsACalleesTypedScriptAndTheSameIssueJumpsAgain() {
-		val (draft, listed) = withTypedCallee()
+	fun aListRefreshKeepsATargetsTypedScriptAndTheSameIssueJumpsAgain() {
+		val (draft, listed) = withTypedTarget()
 		val newer = listed.copy(functions = listed.functions!!.copy(rows = listed.functions!!.rows.map { if (it.id == "inner") it.copy(revision = 9L) else it }))
 		val page = draft.startedScript(null, "a")
 
-		assertEquals(draft.callees["inner"]?.script, draft.freshened(newer).callees["inner"]?.script)
-		assertEquals(draft.callees["inner"]?.script, draft.openedCallee("inner", newer).callees["inner"]?.script)
+		assertEquals(draft.targets["inner"]?.script, draft.freshened(newer).targets["inner"]?.script)
+		assertEquals(draft.targets["inner"]?.script, draft.openedTarget("inner", newer).targets["inner"]?.script)
 		val once = page.jumpedTo(3)
 		val twice = once.jumpedTo(3)
 		assertEquals(3, twice.scriptPage?.at)
@@ -449,19 +454,19 @@ class ScriptDraftTest {
 		val broken = functionRow("warm", "Warm", listOf("mine"), steps = listOf(FunctionStep.Unparsed("x(")), revision = 9L)
 		val other = functionRow("other", "Other", emptyList())
 		val reloaded = own.reloadedFunction(broken, own.offered()).first
-		val (withCallee, listed) = withTypedCallee()
-		val calleeKey = withCallee.callees.getValue("inner").steps.single().key
-		val inCallee = withCallee.copy(text = TextRef(calleeKey, "verb"), scriptPage = ScriptPage("inner"))
+		val (withTarget, listed) = withTypedTarget()
+		val targetKey = withTarget.targets.getValue("inner").steps.single().key
+		val inTarget = withTarget.copy(text = TextRef(targetKey, "verb"), scriptPage = ScriptPage("inner"))
 		val newer = functionRow("inner", "Inner", emptyList(), steps = listOf(plugStep("off")), revision = 9L)
-		val reloadedCallee = inCallee.reloadedCallee(newer, listed).first
+		val reloadedTarget = inTarget.reloadedTarget(newer, listed).first
 
-		for (swapped in listOf(own.freshBody(), reloaded, own.pointedTo(other, own.offered().copy(functions = own.offered().functions!!.copy(rows = own.offered().functions!!.rows + other))), reloadedCallee)) {
+		for (swapped in listOf(own.freshBody(), reloaded, own.pointedTo(other, own.offered().copy(functions = own.offered().functions!!.copy(rows = own.offered().functions!!.rows + other))), reloadedTarget)) {
 			assertNull(swapped.text)
 			assertNull(swapped.scriptPage)
 		}
 		assertEquals("x(", reloaded.scriptOf(null)?.text)
 		assertTrue(reloaded.scripted)
-		assertNull(reloadedCallee.scriptOf("inner"))
+		assertNull(reloadedTarget.scriptOf("inner"))
 	}
 
 	@Test

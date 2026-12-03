@@ -130,7 +130,7 @@ describe("a crossing", () => {
 		const { automations, read, messages } = world();
 		const filled = "It is {reading} on {device}, past {threshold}: {round(reading) < 0}";
 		automations.ownerPut(
-			"holes",
+			"braced",
 			above({ actions: [{ kind: "tell_assistant", when: "now", message: filled }] }),
 			0,
 		);
@@ -156,7 +156,7 @@ describe("a crossing", () => {
 		const message = "It is {temperature} now";
 
 		const saved = automations.saveOp({
-			automationId: "holes",
+			automationId: "braced",
 			automation: AutomationSchema.parse(above({ actions: [{ kind: "tell_assistant", when: "now", message }] })),
 			automationBase: 0,
 			confirmed: true,

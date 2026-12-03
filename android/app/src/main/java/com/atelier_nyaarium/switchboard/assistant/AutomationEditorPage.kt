@@ -238,25 +238,25 @@ internal fun AutomationEditorPage(
 		previewRead(ops, gatewayId, conditionAsk(trigger, condition, previewScope, draft.steps))
 	}
 	val reload: (String) -> Unit = { id -> repo.command { automationOps.reloadFunction(key, open.opening, id) } }
-	draft.inside.lastOrNull()?.let { draft.callees[it] }?.let { callee ->
+	draft.inside.lastOrNull()?.let { draft.targets[it] }?.let { target ->
 		// Arguments arrive at run time.
-		val scope = calleePreviewScope(callee)
-		CalleePage(
-			callee,
+		val scope = targetPreviewScope(target)
+		TargetPage(
+			target,
 			draft,
 			offer,
 			fields,
 			can.edit,
 			said,
 			textRead = { text -> previewRead(ops, gatewayId, previewAsk(trigger.takeIf { text != null }, text, scope)) },
-			conditionRead = { condition -> previewRead(ops, gatewayId, conditionAsk(trigger, condition, scope, callee.steps)) },
+			conditionRead = { condition -> previewRead(ops, gatewayId, conditionAsk(trigger, condition, scope, target.steps)) },
 			asked = trigger != null,
 			edit = edit,
 			reload = reload,
 			rows = rows,
-			scriptOnly = scriptOnlyCards(ops, gatewayId, draft, callee.id, offer, edit),
+			scriptOnly = scriptOnlyCards(ops, gatewayId, draft, target.id, offer, edit),
 			issues = drawn,
-		) { ScriptSection(ops, gatewayId, draft, callee.id, offer, can.edit, null, edit) }
+		) { ScriptSection(ops, gatewayId, draft, target.id, offer, can.edit, null, edit) }
 		return
 	}
 

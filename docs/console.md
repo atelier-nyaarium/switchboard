@@ -502,7 +502,7 @@ no TTL.
     unwinds only on an answer, never on a missing one: a Source, its automations or a Device closes
     when its Gateway stops holding it, and an Entry or a Setup falls to Add or closes. The inbox
     strip's Settings opens the source's page directly, and its Back returns to the conversation. A
-    source's "N use this source" pushes the page listing those automations. A page's exit to a root
+    source's "N automations use this source" pushes the page listing those automations. A page's exit to a root
     view (`toRoot`) clears the stack and picks that view. The stack survives recreation, the
     conversation does not, so a restored page lies over the root view.
   - **Leaving an edit page asks first** (`EditorSessions.kt`, `EditorScaffold.kt`): the runbook,

@@ -64,7 +64,7 @@ internal fun RunFunctionFields(
 	var naming by remember(key) { mutableStateOf(false) }
 	val known = choices.filterIsInstance<FunctionChoice.Existing>()
 	val picked = known.firstOrNull { it.id == step.function }
-		?: draft.callees[step.function]?.let { FunctionChoice.Existing(it.id, it.name) }
+		?: draft.targets[step.function]?.let { FunctionChoice.Existing(it.id, it.name) }
 	PickMenu(
 		label = "Function",
 		choices = choices,
@@ -85,7 +85,7 @@ internal fun RunFunctionFields(
 		},
 		enabled = enabled,
 	)
-	val params = step.function.takeIf { it.isNotBlank() }?.let { calleeParams(draft, offer, it) }
+	val params = step.function.takeIf { it.isNotBlank() }?.let { targetParams(draft, offer, it) }
 	if (step.function.isNotBlank() && params == null) {
 		Text("That function is not listed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 	}
@@ -125,12 +125,12 @@ internal fun RunFunctionFields(
 		null -> Unit
 	}
 	if (params != null) {
-		TextButton(onClick = hapticClick { edit { it.openedCallee(step.function, offer) } }, enabled = enabled) { Text("Open its steps") }
+		TextButton(onClick = hapticClick { edit { it.openedTarget(step.function, offer) } }, enabled = enabled) { Text("Open its steps") }
 	}
 	if (naming) {
 		NewFunctionDialog(onDismiss = { naming = false }) { name ->
 			naming = false
-			edit { it.withNewCallee(key, name) }
+			edit { it.withNewTarget(key, name) }
 		}
 	}
 }
@@ -226,11 +226,11 @@ private fun NewFunctionDialog(onDismiss: () -> Unit, onMade: (String) -> Unit) {
 	)
 }
 
-/** Callee edits join saves. */
+/** Target edits join saves. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CalleePage(
-	callee: CalleeDraft,
+internal fun TargetPage(
+	target: TargetDraft,
 	draft: AutomationDraft,
 	offer: AutomationOffer,
 	fields: SourceFields,
@@ -247,11 +247,11 @@ internal fun CalleePage(
 	/** Its script, read-only. */
 	script: @Composable () -> Unit,
 ) {
-	val others = alsoRunBy(draft, offer, rows, callee.id)
+	val others = alsoRunBy(draft, offer, rows, target.id)
 	Scaffold(
 		topBar = {
 			TopAppBar(
-				title = { FunctionName(callee.name, null) },
+				title = { FunctionName(target.name, null) },
 				navigationIcon = {
 					IconButton(onClick = hapticClick { edit { it.copy(inside = it.inside.dropLast(1)) } }, enabled = enabled) {
 						Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -264,16 +264,16 @@ internal fun CalleePage(
 			Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp),
 			verticalArrangement = Arrangement.spacedBy(12.dp),
 		) {
-			if (changedCallee(said, draft, offer) == callee.id) ChangedLine(enabled) { reload(callee.id) }
-			droppedLine(droppedEdits(draft, offer).filter { it.id == callee.id })?.let {
+			if (changedTarget(said, draft, offer) == target.id) ChangedLine(enabled) { reload(target.id) }
+			droppedLine(droppedEdits(draft, offer).filter { it.id == target.id })?.let {
 				Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 			}
 			if (others.isNotEmpty()) {
 				Text(REACHES_HEADER, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 				for (sentence in others) Text(sentence, style = MaterialTheme.typography.bodyMedium)
 			}
-			ScriptSwitch(draft, callee.id, offer, enabled, edit)
-			if (showsScript(draft, callee.id, offer)) script()
+			ScriptSwitch(draft, target.id, offer, enabled, edit)
+			if (showsScript(draft, target.id, offer)) script()
 			else CardsSection(
 				draft = draft,
 				offer = offer,
@@ -286,7 +286,7 @@ internal fun CalleePage(
 				lastRun = null,
 				edit = edit,
 				reload = reload,
-				tree = callee.id,
+				tree = target.id,
 				scriptLines = scriptOnly.lines,
 				onScriptAt = scriptOnly.open,
 				issues = issues,

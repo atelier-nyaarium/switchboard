@@ -23,7 +23,7 @@ class ConsoleTokensVectorsTest {
 			javaClass.classLoader!!.getResourceAsStream("live-console-tokens/vectors.json")!!.bufferedReader().readText(),
 		).jsonObject
 
-	/** A token as the corpus writes it, holes and all. */
+	/** A token as the corpus writes it, placeholders and all. */
 	private fun wire(token: ConsoleToken): JsonElement =
 		JsonObject(
 			buildMap {

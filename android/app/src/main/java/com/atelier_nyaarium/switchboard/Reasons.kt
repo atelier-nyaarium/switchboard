@@ -445,7 +445,7 @@ internal fun runsIssueLine(issue: RunsIssue): String = when (issue) {
 	RunsIssue.NoSteps -> "Add a step first."
 	is RunsIssue.NotAStep -> "One step is not complete."
 	is RunsIssue.NeedsName -> "This Gateway cannot hold unnamed functions."
-	is RunsIssue.InCallee -> "${issue.name}: $CANNOT_SAVE"
+	is RunsIssue.InTarget -> "${issue.name}: $CANNOT_SAVE"
 	RunsIssue.NameWithParams -> "Name it, or remove its parameters."
 	is RunsIssue.BadParam -> paramIssueLine(issue.issue)
 	RunsIssue.TooManyParams -> "A function takes at most ${Protocol.Wire.FUNCTION_PARAMS_MAX} parameters."

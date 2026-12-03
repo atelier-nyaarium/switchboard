@@ -213,7 +213,7 @@ class ConsoleAssistTest {
 	}
 
 	@Test
-	fun aStringHoleUsesCodeHintsAndCompletions() {
+	fun aStringPlaceholderUsesCodeHintsAndCompletions() {
 		val source = "sensors.read(\"prefix {sensors.re"
 		val offered = at(source).completions
 		assertEquals(listOf("read"), offered.map { it.label })
@@ -237,7 +237,7 @@ class ConsoleAssistTest {
 	}
 
 	@Test
-	fun aStringRunKeepsStringCompletionsBesideAHole() {
+	fun aStringRunOffersStringCompletionsBesideAPlaceholder() {
 		val source = "sensors.read(\"Fr{event}\")"
 		val cursor = source.indexOf('{')
 		val offered = at(source, cursor = cursor).completions

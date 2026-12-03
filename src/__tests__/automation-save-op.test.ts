@@ -71,14 +71,16 @@ function stage() {
 		body: AutomationInput,
 		automationBase: number,
 		fn?: { id: string; body: AutomationFunctionInput; base: number },
-		called?: { id: string; body: AutomationFunctionInput; base: number }[],
+		runFunctions?: { id: string; body: AutomationFunctionInput; base: number }[],
 	) =>
 		console.save({
 			automationId: id,
 			automation: AutomationSchema.parse(body),
 			automationBase,
 			...(fn ? { function: { as: "edit", id: fn.id, body: FunctionSchema.parse(fn.body), base: fn.base } } : {}),
-			...(called ? { called: called.map((each) => ({ ...each, body: FunctionSchema.parse(each.body) })) } : {}),
+			...(runFunctions
+				? { runFunctions: runFunctions.map((each) => ({ ...each, body: FunctionSchema.parse(each.body) })) }
+				: {}),
 			confirmed: true,
 		} satisfies Omit<Extract<ConsoleOp, { kind: "automation_save" }>, "kind">);
 	return { console, save };
@@ -302,22 +304,22 @@ describe("the automation save op", () => {
 		]);
 	});
 
-	it("names the called function an issue or a refusal sits in, and a copy's derived id only once it lands", () => {
+	it("names the run function an issue or a refusal sits in, and a copy's derived id only once it lands", () => {
 		const { console, save } = stage();
 		const placeheld = (message: string): AutomationFunctionInput => ({
 			name: "Chime",
 			params: [],
 			steps: [{ kind: "action", action: "tell_assistant", args: { when: lit("now"), message: lit(message) } }],
 		});
-		const calling = (callee: string) => ({
+		const running = (target: string) => ({
 			id: "warm-up",
-			body: warmUp([on, { kind: "run_function", function: callee }]),
+			body: warmUp([on, { kind: "run_function", function: target }]),
 			base: 0,
 		});
-		const goneCallee = save("warm", pointing(hourly), 0, calling("bell"), [
+		const goneTarget = save("warm", pointing(hourly), 0, running("bell"), [
 			{ id: "bell", body: placeheld("Hi"), base: 3 },
 		]);
-		const inCallee = save("warm", pointing(hourly), 0, calling("chime"), [
+		const inTarget = save("warm", pointing(hourly), 0, running("chime"), [
 			{ id: "chime", body: placeheld("Hi {nowhere}"), base: 0 },
 		]);
 		const copy = {
@@ -335,14 +337,14 @@ describe("the automation save op", () => {
 		const checked = console.check(copy);
 		const copied = console.save(copy);
 
-		expect(refusalOf(goneCallee)).toEqual({ code: "gone", record: "function", id: "bell" });
-		expect(inCallee.issues).toMatchObject([{ level: "error", record: "function", id: "chime", step: "0" }]);
+		expect(refusalOf(goneTarget)).toEqual({ code: "gone", record: "function", id: "bell" });
+		expect(inTarget.issues).toMatchObject([{ level: "error", record: "function", id: "chime", step: "0" }]);
 		expect(checked.issues).toMatchObject([{ level: "error", record: "function", step: "0" }]);
 		expect(checked.issues?.[0]).not.toHaveProperty("id");
 		expect(copied.issues).toMatchObject([{ level: "error", record: "function", id: copied.function?.id }]);
 	});
 
-	it("writes the functions its calls reach with it, new and edited, and answers their rows", () => {
+	it("writes the functions its runs reach with it, new and edited, and answers their rows", () => {
 		const { console, save } = stage();
 		const calls = warmUp([on, { kind: "run_function", function: "chime" }]);
 		const chime = (message: string): AutomationFunctionInput => ({
@@ -361,10 +363,10 @@ describe("the automation save op", () => {
 
 		expect(first).toMatchObject({
 			stored: true,
-			function: { id: "warm-up", users: ["warm"], callers: [], reads: { names: ["time"] } },
-			called: [{ id: "chime", revision: 1, users: [], callers: ["warm-up"], moves: false }],
+			function: { id: "warm-up", users: ["warm"], runBy: [], reads: { names: ["time"] } },
+			runFunctions: [{ id: "chime", revision: 1, users: [], runBy: ["warm-up"], moves: false }],
 		});
-		expect(edited).toMatchObject({ stored: true, called: [{ id: "chime", revision: 2 }] });
+		expect(edited).toMatchObject({ stored: true, runFunctions: [{ id: "chime", revision: 2 }] });
 		expect([refusalOf(stale), refusalOf(unreached)]).toEqual([
 			{ code: "changed", record: "function", id: "chime", revision: 2 },
 			{ code: "invalid", record: "function", id: "bell" },
@@ -429,22 +431,22 @@ describe("the automation save op", () => {
 	it("holds a function with no name to the one automation that runs it, until it is named", () => {
 		const { console, save } = stage();
 		const named = (name: string): AutomationFunctionInput => ({ ...warmUp([on]), name });
-		const calling: AutomationFunctionInput = {
-			name: "Caller",
+		const runBy: AutomationFunctionInput = {
+			name: "Runner",
 			params: [],
 			steps: [{ kind: "run_function", function: "warm-up", args: { room: lit(PLUG) } }],
 		};
-		const callsIt = { ...pointing(hourly), actions: [{ kind: "run_function" as const, function: "caller" }] };
+		const runsIt = { ...pointing(hourly), actions: [{ kind: "run_function" as const, function: "runner" }] };
 		const own = save("warm", pointing(hourly), 0, { id: "warm-up", body: named(""), base: 0 });
 		const second = save("ring", pointing(hourly), 0);
-		const called = save("clock", callsIt, 0, { id: "caller", body: calling, base: 0 });
+		const secondhand = save("clock", runsIt, 0, { id: "runner", body: runBy, base: 0 });
 		const renamed = save("warm", pointing(hourly), 1, { id: "warm-up", body: named("Warm up"), base: 1 });
 		const shared = save("ring", pointing(hourly), 0);
 		const cleared = save("warm", pointing(hourly), 1, { id: "warm-up", body: named(""), base: 2 });
 
 		expect([own.stored, renamed.stored, shared.stored]).toEqual([true, true, true]);
 		expect(FunctionSchema.safeParse(named("  ")).success).toBe(false);
-		expect([refusalOf(second), refusalOf(called), refusalOf(cleared)]).toEqual(
+		expect([refusalOf(second), refusalOf(secondhand), refusalOf(cleared)]).toEqual(
 			Array.from({ length: 3 }, () => ({ code: "unnamed", record: "function", id: "warm-up" })),
 		);
 		expect(console.list().serves.functions?.unnamed).toBe(true);

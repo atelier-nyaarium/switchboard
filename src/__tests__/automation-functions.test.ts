@@ -804,6 +804,11 @@ describe("an automation that runs a function", () => {
 			const stored = open(true, [
 				row("later", "function", fn([plain], [{ name: "sensors", type: "text" }])),
 				row("clock", "automation", pointing(hourly, "later", { sensors: "x" })),
+				row("gone", "automation", {
+					enabled: true,
+					trigger: hourly,
+					actions: [{ kind: "device_set", device: "aa:bb:cc:dd:ee:ff", verb: "on" }],
+				}),
 			]);
 			const byParam = (param: string) => [{ level: "warning", record: "function", id: "warm-up", param }];
 
@@ -820,8 +825,11 @@ describe("an automation that runs a function", () => {
 				[{ level: "warning", record: "function", id: "warm-up", step: "0", param: "name" }],
 				[],
 			]);
-			expect(stored.automations.rows().map((held) => [held.invalid, held.errors])).toEqual([
-				[undefined, undefined],
+			expect(
+				stored.automations.rows().map((held) => [held.id, held.invalid, held.errors, held.warnings]),
+			).toEqual([
+				["clock", undefined, undefined, 1],
+				["gone", undefined, 1, undefined],
 			]);
 		});
 

@@ -155,13 +155,13 @@ export const AutomationSaveFunctionSchema = z
 	])
 	.meta({ id: "AutomationSaveFunction" });
 
-export const AutomationSaveCalledSchema = z
+export const AutomationSaveRunFunctionSchema = z
 	.strictObject({
 		id: z.string().regex(RULE_ID_RE),
 		body: FunctionSchema,
 		base: z.number().int().nonnegative(),
 	})
-	.meta({ id: "AutomationSaveCalled" });
+	.meta({ id: "AutomationSaveRunFunction" });
 
 export const AutomationSaveOpShape = {
 	kind: z.literal("automation_save"),
@@ -172,7 +172,7 @@ export const AutomationSaveOpShape = {
 	/** Absent: flat or unchanged. */
 	function: AutomationSaveFunctionSchema.optional(),
 	/** Functions it runs, written with it; base 0 adds. */
-	called: z.array(AutomationSaveCalledSchema).max(FUNCTIONS_MAX).optional(),
+	runFunctions: z.array(AutomationSaveRunFunctionSchema).max(FUNCTIONS_MAX).optional(),
 	/** Its function's revision as shown. */
 	functionBase: z.number().int().positive().optional(),
 	/** Owner confirmed. */
@@ -200,8 +200,8 @@ export const ConsoleAutomationSaveResultSchema = z
 		stored: z.boolean(),
 		automation: AutomationRowSchema.optional(),
 		function: AutomationFunctionRowSchema.optional(),
-		/** The called functions it wrote. */
-		called: z.array(AutomationFunctionRowSchema).max(FUNCTIONS_MAX).optional(),
+		/** The functions it ran, written. */
+		runFunctions: z.array(AutomationFunctionRowSchema).max(FUNCTIONS_MAX).optional(),
 		refusal: AutomationSaveRefusalSchema.optional(),
 		/** Saved issues. */
 		issues: z.array(AutomationIssueSchema).max(AUTOMATION_ISSUES_MAX).optional(),

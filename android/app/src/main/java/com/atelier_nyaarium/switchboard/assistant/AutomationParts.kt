@@ -421,7 +421,7 @@ private fun drawsField(draft: AutomationDraft, at: SaidAt, offer: AutomationOffe
 		(draft.runs as? RunsHead.Points)?.pointing?.params?.any { it.param.name == at.param } == true
 	is SaidAt.Card -> draft.runs !is RunsHead.Unlisted && when (val step = draft.stepAt(at.key)) {
 		is StepDraft.Action -> (step.action as? ActionDraft.Filled)?.let { card -> actionFields(card, offer).any { it.param?.name == at.param } } == true
-		is StepDraft.RunFunction -> calleeParams(draft, offer, step.function).orEmpty().any { it.name == at.param }
+		is StepDraft.RunFunction -> targetParams(draft, offer, step.function).orEmpty().any { it.name == at.param }
 		is StepDraft.Variable -> at.param == NAME || at.param == VALUE
 		is StepDraft.Start -> at.param == AS
 		is StepDraft.Await -> at.param == TASK || at.param == AS

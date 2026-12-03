@@ -140,7 +140,7 @@ internal fun matchesSecret(entry: VaultEntryView, query: String): Boolean {
 		entry.description?.contains(needle, ignoreCase = true) == true
 }
 
-/** A run already handed to its session is not recalled by any of the three. */
+/** A run already handed to its session is not re-run by the three. */
 internal const val VERBS_EXPLAIN = "A run already handed over carries on either way."
 
 /** What each verb touches, before the tap. */

@@ -251,8 +251,8 @@ const pointerAt = (body: Automation, path: string): RunFunction | null => {
 
 /** A walk whose write failed is retried after this. */
 const CLOCK_RETRY_MS = 30_000;
-/** Kept for a move back. */
-export const FUNCTION_UNUSED_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+/** Unrun function lifetime. */
+export const FUNCTION_UNUSED_MS = 7 * 24 * 60 * 60 * 1000;
 
 const FUNCTION_KEY_BYTES = 32;
 const FunctionKeySchema = z.strictObject({ key: z.string().min(1) });
@@ -1008,7 +1008,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		for (const record of all.filter(isFunctionRecord)) {
 			if (used.has(record.id)) continue;
 			const at = Math.min(own(state.value.unusedFunctions, record.id) ?? now, now);
-			if (now - at >= FUNCTION_UNUSED_KEEP_MS) due.push(record.id);
+			if (now - at >= FUNCTION_UNUSED_MS) due.push(record.id);
 			else since[record.id] = at;
 		}
 		if (due.length > 0 && !write({ kind: "sweep", ids: due }).written) {
@@ -1509,7 +1509,9 @@ export function createAutomations(deps: AutomationsDeps) {
 
 	const rowOf = (record: OwnerRecord<Automation>): AutomationRow => {
 		const invalid = records.invalidOf(record.id);
-		const errors = issuesOf(record.body).filter((issue) => issue.level === "error").length;
+		const issues = issuesOf(record.body);
+		const errors = issues.filter((issue) => issue.level === "error").length;
+		const warnings = issues.filter((issue) => issue.level === "warning").length;
 		const slot = own(state.value.slots, record.id);
 		const lastRanAt = own(state.value.ran, record.id);
 		const held = own(state.value.lastRuns, record.id);
@@ -1529,6 +1531,7 @@ export function createAutomations(deps: AutomationsDeps) {
 			...(nextRunAt === null ? {} : { nextRunAt }),
 			...(lastRun ? { lastRun: lastRun.run } : {}),
 			...(errors > 0 ? { errors } : {}),
+			...(warnings > 0 ? { warnings } : {}),
 		};
 	};
 
@@ -1629,7 +1632,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		intent.kind === "save"
 			? new Set([
 					...(intent.function?.as === "edit" ? [intent.function.id] : []),
-					...(intent.called ?? []).map((each) => each.id),
+					...(intent.runFunctions ?? []).map((each) => each.id),
 				])
 			: new Set();
 
@@ -1684,14 +1687,14 @@ export function createAutomations(deps: AutomationsDeps) {
 		const eventFields = new Set(own.eventFields);
 		const seen = new Set<string>();
 		const take = (id: string): void => {
-			const callee = seen.has(id) ? null : lookup(id);
+			const target = seen.has(id) ? null : lookup(id);
 			seen.add(id);
-			if (!callee) return;
-			const declared = new Set(callee.params.map((param) => param.name));
-			const reads = functionReads(callee);
+			if (!target) return;
+			const declared = new Set(target.params.map((param) => param.name));
+			const reads = functionReads(target);
 			for (const name of reads.names) if (!declared.has(name)) names.add(name);
 			for (const field of reads.eventFields) eventFields.add(field);
-			for (const below of functionsRunBy(callee)) take(below);
+			for (const below of functionsRunBy(target)) take(below);
 		};
 		for (const run of functionsRunBy(fn)) take(run);
 		return { names: [...names].sort(), eventFields: [...eventFields].sort() };
@@ -1715,9 +1718,7 @@ export function createAutomations(deps: AutomationsDeps) {
 					users: reachers
 						.filter((each) => pointerOf(each.body)?.function === record.id)
 						.map((each) => each.id),
-					callers: held
-						.filter((each) => functionsRunBy(each.body).includes(record.id))
-						.map((each) => each.id),
+					runBy: held.filter((each) => functionsRunBy(each.body).includes(record.id)).map((each) => each.id),
 					moves: reachers.some((each) => movesWithHome(each.body)),
 					reads: readsThrough(record.body, functionOf),
 					...(invalid === null ? {} : { invalid }),
@@ -1736,14 +1737,14 @@ export function createAutomations(deps: AutomationsDeps) {
 		const row = listed.automations.find((held) => held.id === saved.automation.id);
 		const pointer = pointerOf(saved.automation.body);
 		const fn = pointer ? listed.functions.find((held) => held.id === pointer.function) : undefined;
-		const wrote = new Set((op.called ?? []).map((each) => each.id));
-		const called = listed.functions.filter((held) => wrote.has(held.id));
+		const wrote = new Set((op.runFunctions ?? []).map((each) => each.id));
+		const runFunctions = listed.functions.filter((held) => wrote.has(held.id));
 		const issues = issuesOf(saved.automation.body).slice(0, AUTOMATION_ISSUES_MAX);
 		return {
 			stored: true,
 			...(row ? { automation: row } : {}),
 			...(fn ? { function: fn } : {}),
-			...(wrote.size > 0 ? { called } : {}),
+			...(wrote.size > 0 ? { runFunctions } : {}),
 			...(issues.length > 0 ? { issues } : {}),
 		};
 	}
@@ -1778,7 +1779,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		body: op.automation,
 		base: op.automationBase,
 		...(op.function ? { function: op.function } : {}),
-		...(op.called ? { called: op.called } : {}),
+		...(op.runFunctions ? { runFunctions: op.runFunctions } : {}),
 		...(op.functionBase === undefined ? {} : { functionBase: op.functionBase }),
 		confirmed: op.confirmed === true,
 	});
@@ -1790,10 +1791,10 @@ export function createAutomations(deps: AutomationsDeps) {
 		const sent = op.function && FunctionSchema.safeParse(op.function.body);
 		const body = sent ? (sent.success ? sent.data : null) : pointer ? functionOf(pointer.function) : null;
 		// As the save would leave them.
-		const written = new Map((op.called ?? []).map((each) => [each.id, FunctionSchema.safeParse(each.body)]));
+		const written = new Map((op.runFunctions ?? []).map((each) => [each.id, FunctionSchema.safeParse(each.body)]));
 		const lookup: FunctionOf = (id) => {
-			const sentCallee = written.get(id);
-			return sentCallee ? (sentCallee.success ? sentCallee.data : null) : functionOf(id);
+			const sentTarget = written.get(id);
+			return sentTarget ? (sentTarget.success ? sentTarget.data : null) : functionOf(id);
 		};
 		const reads = body ? { reads: readsThrough(body, lookup) } : {};
 		if ("written" in verdict) return { ready: false, refusal: verdict.refusal, ...reads };

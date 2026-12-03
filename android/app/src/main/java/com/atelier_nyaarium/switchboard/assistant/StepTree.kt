@@ -73,7 +73,7 @@ internal sealed interface StepDraft {
 internal data class CaseDraft(val key: String, val values: List<String>, val steps: List<StepDraft>)
 
 /** Null when unknown. */
-internal typealias CalleeParams = (String) -> List<FunctionParam>?
+internal typealias TargetParams = (String) -> List<FunctionParam>?
 
 /** Literal or scoped expression. */
 internal sealed interface FunctionArg {
@@ -389,9 +389,9 @@ internal fun stepOfDraft(
 	draft: StepDraft,
 	offer: AutomationOffer,
 	params: List<FunctionParamDraft> = emptyList(),
-	calleeParams: CalleeParams,
+	targetParams: TargetParams,
 ): FunctionStep? {
-	fun list(steps: List<StepDraft>): List<FunctionStep>? = steps.map { stepOfDraft(it, offer, params, calleeParams) ?: return null }
+	fun list(steps: List<StepDraft>): List<FunctionStep>? = steps.map { stepOfDraft(it, offer, params, targetParams) ?: return null }
 	return when (draft) {
 		is StepDraft.Action -> stepOf(draft.action, offer, params)
 		is StepDraft.If -> {
@@ -405,7 +405,7 @@ internal fun stepOfDraft(
 			val default = list(draft.default) ?: return null
 			FunctionStep.Switch(subject = draft.subject, cases = cases, default = default.takeIf { it.isNotEmpty() })
 		}
-		is StepDraft.RunFunction -> runFunctionStepOf(draft, calleeParams(draft.function))
+		is StepDraft.RunFunction -> runFunctionStepOf(draft, targetParams(draft.function))
 		is StepDraft.Wait -> FunctionStep.Wait(StepArg.Literal(minutesOf(draft.minutes)))
 		is StepDraft.Return -> FunctionStep.Return
 		is StepDraft.Comment -> FunctionStep.Comment(draft.text)

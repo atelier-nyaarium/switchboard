@@ -95,7 +95,7 @@ internal fun plugStep(verb: String) = FunctionStep.Action(
 )
 
 /** Listed rows only. */
-internal fun listed(offer: AutomationOffer): com.atelier_nyaarium.switchboard.assistant.CalleeParams =
+internal fun listed(offer: AutomationOffer): com.atelier_nyaarium.switchboard.assistant.TargetParams =
 	{ id -> offer.functions?.row(id)?.function?.params }
 
 internal fun functionRow(

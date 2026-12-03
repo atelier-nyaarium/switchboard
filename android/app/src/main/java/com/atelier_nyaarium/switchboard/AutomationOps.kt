@@ -189,7 +189,7 @@ internal data class ChangedFunction(val id: String?)
 
 internal data class AutomationDraftKey(val gatewayId: String, val slot: AutomationSlot)
 
-/** Text, script, picker, callee. */
+/** Text, script, picker, target. */
 internal val AUTOMATION_PAGES = InnerPages<AutomationDraft>(
 	open = { draft ->
 		listOf(draft.text, draft.scriptPage, draft.picking, draft.inside)
@@ -361,7 +361,7 @@ internal class AutomationOps(
 		}
 	}
 
-	/** Open edits re-read untouched callee copies. */
+	/** Open edits re-read untouched target copies. */
 	private fun freshenEdits(gatewayId: String) {
 		val held = state.value
 		for ((key, session) in edits.state.value.held) {
@@ -447,7 +447,7 @@ internal class AutomationOps(
 			automation = save.automation,
 			automationBase = save.automationBase,
 			function = save.function,
-			called = save.called,
+			runFunctions = save.runFunctions,
 			functionBase = save.functionBase,
 			confirmed = true,
 		)
@@ -474,16 +474,16 @@ internal class AutomationOps(
 		scriptWords.update { it + (gatewayId to answer) }
 	}
 
-	/** `id`: pointer or callee. */
+	/** `id`: pointer or target. */
 	suspend fun reloadFunction(key: AutomationDraftKey, opening: Long, id: String): EditOutcome<AutomationDraft, AutomationSaid>? =
 		edits.send(key, opening) { sent ->
 			refresh(key.gatewayId)
 			val held = state.value
 			val context = automationContext(held.gateways, held.assistantHome, key.gatewayId).over(sent.context)
 			val pointing = (sent.runsDraft() as? RunsDraft.Pointing)?.takeIf { reloadable(sent.runsDraft()) == id }
-			// Pointed body beats stale callee copy.
-			val callee = sent.callees[id]?.takeIf { pointing == null }
-			val base = callee?.base ?: pointing?.base
+			// Pointed body beats stale target copy.
+			val target = sent.targets[id]?.takeIf { pointing == null }
+			val base = target?.base ?: pointing?.base
 			val row = context.offer.functions?.row(id)
 			when {
 				base == null -> EditOutcome.Stays(null)
@@ -494,7 +494,7 @@ internal class AutomationOps(
 					EditOutcome.Stays(AutomationSaid.FunctionChanged(id))
 				}
 				else -> {
-					val (draft, dropped) = if (callee != null) sent.reloadedCallee(row, context.offer) else sent.reloadedFunction(row, context.offer)
+					val (draft, dropped) = if (target != null) sent.reloadedTarget(row, context.offer) else sent.reloadedFunction(row, context.offer)
 					val line = if (dropped) "Reloaded. Your changes to its steps were dropped." else "Reloaded."
 					EditOutcome.Stays(AutomationSaid.Note(line), draft)
 				}

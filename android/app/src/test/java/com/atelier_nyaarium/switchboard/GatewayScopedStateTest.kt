@@ -185,4 +185,11 @@ class GatewayScopedStateTest {
 		assertEquals(state, written)
 		assertEquals(Lookup.Unreachable, written.runbookOn("gone", "x"))
 	}
+
+	@Test
+	fun oneGatewaysUnreachableListSaysThisGatewayAndAManyGatewayListSaysNone() {
+		assertEquals(GATEWAY_UNREACHABLE, oneGatewayLine(ListEmpty.Unreachable, "automations"))
+		assertEquals("No Gateway could be reached.", emptyLine(ListEmpty.Unreachable, "automations"))
+		assertEquals("No automations", oneGatewayLine(ListEmpty.None, "automations"))
+	}
 }

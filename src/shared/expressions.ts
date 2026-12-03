@@ -103,16 +103,16 @@ function sameType(a: ExprType, b: ExprType): boolean {
 
 /** Literal choices ignore unknowns. */
 function joinBranches(types: ExprType[], literals: (string | null)[]): ExprType | null {
-	const kept = types
+	const known = types
 		.map((type, i) => ({ type, literal: literals[i] ?? null }))
 		.filter((b) => b.type.type !== "unknown");
-	if (kept.length === 0) return { type: "unknown" };
-	if (kept.every((b) => b.literal !== null))
-		return { type: "choice", members: [...new Set(kept.map((b) => b.literal as string))] };
-	const first = (kept[0] as { type: ExprType }).type;
-	if (!kept.every((b) => sameType(b.type, first))) return null;
+	if (known.length === 0) return { type: "unknown" };
+	if (known.every((b) => b.literal !== null))
+		return { type: "choice", members: [...new Set(known.map((b) => b.literal as string))] };
+	const first = (known[0] as { type: ExprType }).type;
+	if (!known.every((b) => sameType(b.type, first))) return null;
 	if (first.type === "number")
-		return kept.every((b) => b.type.type === "number" && b.type.integral) ? INTEGER : NUMBER;
+		return known.every((b) => b.type.type === "number" && b.type.integral) ? INTEGER : NUMBER;
 	return first;
 }
 

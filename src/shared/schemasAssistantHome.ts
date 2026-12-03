@@ -64,7 +64,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export function readableSealed(raw: unknown): { sealed: unknown; dropped: number } {
 	if (!isRecord(raw) || !isRecord(raw.carried)) return { sealed: raw, dropped: 0 };
 	let dropped = 0;
-	const kept = (items: unknown, schema: z.ZodType): unknown => {
+	const onlyReadable = (items: unknown, schema: z.ZodType): unknown => {
 		if (!Array.isArray(items)) return items;
 		const readable = items.filter((item) => schema.safeParse(item).success);
 		dropped += items.length - readable.length;
@@ -72,9 +72,9 @@ export function readableSealed(raw: unknown): { sealed: unknown; dropped: number
 	};
 	const carried = {
 		...raw.carried,
-		automations: kept(raw.carried.automations, CarriedAutomationSchema),
-		functions: kept(raw.carried.functions, CarriedFunctionSchema),
-		integrations: kept(raw.carried.integrations, AssistantHomeCarriedIntegrationSchema),
+		automations: onlyReadable(raw.carried.automations, CarriedAutomationSchema),
+		functions: onlyReadable(raw.carried.functions, CarriedFunctionSchema),
+		integrations: onlyReadable(raw.carried.integrations, AssistantHomeCarriedIntegrationSchema),
 	};
 	return { sealed: { ...raw, carried }, dropped };
 }

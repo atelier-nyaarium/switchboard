@@ -1566,7 +1566,7 @@ sealed class ConsoleOp {
 		@EncodeDefault(EncodeDefault.Mode.NEVER)
 		val function: AutomationSaveFunction? = null,
 		@EncodeDefault(EncodeDefault.Mode.NEVER)
-		val called: List<AutomationSaveCalled>? = null,
+		val runFunctions: List<AutomationSaveRunFunction>? = null,
 		@EncodeDefault(EncodeDefault.Mode.NEVER)
 		val functionBase: Long? = null,
 		@EncodeDefault(EncodeDefault.Mode.NEVER)
@@ -1582,7 +1582,7 @@ sealed class ConsoleOp {
 		@EncodeDefault(EncodeDefault.Mode.NEVER)
 		val function: AutomationSaveFunction? = null,
 		@EncodeDefault(EncodeDefault.Mode.NEVER)
-		val called: List<AutomationSaveCalled>? = null,
+		val runFunctions: List<AutomationSaveRunFunction>? = null,
 		@EncodeDefault(EncodeDefault.Mode.NEVER)
 		val functionBase: Long? = null,
 		@EncodeDefault(EncodeDefault.Mode.NEVER)
@@ -3029,6 +3029,8 @@ data class AutomationRow(
 	val lastRun: AutomationLastRun? = null,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val errors: Long? = null,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val warnings: Long? = null,
 )
 
 @Serializable
@@ -3044,7 +3046,7 @@ data class AutomationFunctionRow(
 	val function: AutomationFunction,
 	val users: List<String>,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
-	val callers: List<String>? = null,
+	val runBy: List<String>? = null,
 	val moves: Boolean,
 	val reads: FunctionReads,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
@@ -3162,7 +3164,7 @@ data class ConsoleAutomationSaveResult(
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val function: AutomationFunctionRow? = null,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
-	val called: List<AutomationFunctionRow>? = null,
+	val runFunctions: List<AutomationFunctionRow>? = null,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val refusal: AutomationSaveRefusal? = null,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
@@ -5321,7 +5323,7 @@ data class SwitchCase(
 )
 
 @Serializable
-data class AutomationSaveCalled(
+data class AutomationSaveRunFunction(
 	val id: String,
 	val body: AutomationFunction,
 	val base: Long,

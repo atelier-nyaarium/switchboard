@@ -6,7 +6,7 @@ import com.atelier_nyaarium.switchboard.proto.Automation
 import com.atelier_nyaarium.switchboard.proto.AutomationAction
 import com.atelier_nyaarium.switchboard.proto.AutomationFunction
 import com.atelier_nyaarium.switchboard.proto.AutomationFunctionRow
-import com.atelier_nyaarium.switchboard.proto.AutomationSaveCalled
+import com.atelier_nyaarium.switchboard.proto.AutomationSaveRunFunction
 import com.atelier_nyaarium.switchboard.proto.AutomationSaveFunction
 import com.atelier_nyaarium.switchboard.proto.ConsoleOp
 import com.atelier_nyaarium.switchboard.proto.FunctionParam
@@ -37,7 +37,7 @@ internal enum class PointMode {
 
 /** What an automation runs, as the editor holds it. */
 internal sealed interface RunsDraft {
-	/** Its own steps. */
+	/** Flat steps. */
 	data class Flat(val steps: List<StepDraft>) : RunsDraft
 
 	data class Pointing(
@@ -75,7 +75,7 @@ internal fun RunsDraft.Pointing.argsByName(): Map<String, String> = params.mapNo
 
 /** What an automation runs, less its cards. */
 internal sealed interface RunsHead {
-	/** Own steps: flat or an unnamed function. */
+	/** Flat or unnamed. */
 	data object Unnamed : RunsHead
 
 	/** `pointing.steps` is unused; the cards are the steps. */
@@ -207,9 +207,9 @@ internal fun sentArgOf(param: FunctionParam, text: String): JsonPrimitive? =
 
 internal data class FunctionPreviewScope(val params: List<FunctionParam>, val args: JsonObject)
 
-/** Callee parameters; arguments unset. */
-internal fun calleePreviewScope(callee: CalleeDraft): FunctionPreviewScope =
-	FunctionPreviewScope(callee.params.map { it.param }, JsonObject(emptyMap()))
+/** Target parameters; arguments unset. */
+internal fun targetPreviewScope(target: TargetDraft): FunctionPreviewScope =
+	FunctionPreviewScope(target.params.map { it.param }, JsonObject(emptyMap()))
 
 internal fun functionPreviewScopeOf(runs: RunsDraft): FunctionPreviewScope? {
 	val pointing = runs as? RunsDraft.Pointing ?: return null
@@ -224,16 +224,16 @@ private fun bodyOf(
 	params: List<FunctionParamDraft>,
 	steps: List<StepDraft>,
 	offer: AutomationOffer,
-	calleeParams: CalleeParams,
+	targetParams: TargetParams,
 ): AutomationFunction? {
-	val built = steps.map { stepOfDraft(it, offer, params, calleeParams) ?: return null }
+	val built = steps.map { stepOfDraft(it, offer, params, targetParams) ?: return null }
 	return AutomationFunction(name = name.trim(), params = params.map { it.param }, steps = built)
 }
 
-private fun calledOf(sending: List<CalleeDraft>, offer: AutomationOffer, calleeParams: CalleeParams): List<AutomationSaveCalled>? =
-	sending.map { callee ->
-		val body = bodyOf(callee.name, callee.params, callee.steps, offer, calleeParams) ?: return null
-		AutomationSaveCalled(id = callee.id, body = body, base = callee.base)
+private fun runFunctionsOf(sending: List<TargetDraft>, offer: AutomationOffer, targetParams: TargetParams): List<AutomationSaveRunFunction>? =
+	sending.map { target ->
+		val body = bodyOf(target.name, target.params, target.steps, offer, targetParams) ?: return null
+		AutomationSaveRunFunction(id = target.id, body = body, base = target.base)
 	}
 
 /** Plain actions under cap. */
@@ -253,15 +253,15 @@ internal fun saveOpOf(
 	confirmed: Boolean,
 	ownFunctionId: String?,
 	/** Edited and still reached. */
-	sending: List<CalleeDraft>,
-	calleeParams: CalleeParams,
+	sending: List<TargetDraft>,
+	targetParams: TargetParams,
 	automationOf: (List<AutomationAction>) -> Automation?,
 ): ConsoleOp.AutomationSave? {
 	fun op(
 		actions: List<AutomationAction>,
 		function: AutomationSaveFunction?,
 		functionBase: Long? = null,
-		called: List<AutomationSaveCalled> = emptyList(),
+		runFunctions: List<AutomationSaveRunFunction> = emptyList(),
 	): ConsoleOp.AutomationSave? {
 		val automation = automationOf(actions) ?: return null
 		return ConsoleOp.AutomationSave(
@@ -269,7 +269,7 @@ internal fun saveOpOf(
 			automation = automation,
 			automationBase = automationBase,
 			function = function,
-			called = called.takeIf { it.isNotEmpty() },
+			runFunctions = runFunctions.takeIf { it.isNotEmpty() },
 			functionBase = functionBase,
 			confirmed = confirmed.takeIf { it },
 		)
@@ -279,9 +279,9 @@ internal fun saveOpOf(
 		is RunsDraft.Flat -> {
 			flatActions(runs.steps, offer)?.let { return op(it, null) }
 			val id = ownFunctionId?.takeIf { unnamedServed(offer) } ?: return null
-			val body = bodyOf("", emptyList(), runs.steps, offer, calleeParams) ?: return null
-			val called = calledOf(sending, offer, calleeParams) ?: return null
-			op(listOf(AutomationAction.RunFunction(function = id)), AutomationSaveFunction.Edit(id = id, body = body, base = 0L), called = called)
+			val body = bodyOf("", emptyList(), runs.steps, offer, targetParams) ?: return null
+			val runFunctions = runFunctionsOf(sending, offer, targetParams) ?: return null
+			op(listOf(AutomationAction.RunFunction(function = id)), AutomationSaveFunction.Edit(id = id, body = body, base = 0L), runFunctions = runFunctions)
 		}
 		is RunsDraft.Pointing -> {
 			if (runs.name.isBlank()) {
@@ -293,14 +293,14 @@ internal fun saveOpOf(
 			}
 			val args = runs.params.mapNotNull { row -> runs.args[row.key]?.let { sentArgOf(row.param, it) }?.let { row.param.name to it } }
 			val pointer = runs.held.copy(function = runs.functionId, args = JsonObject(args.toMap()).takeIf { args.isNotEmpty() })
-			val body = bodyOf(runs.name, runs.params, runs.steps, offer, calleeParams) ?: return null
-			val called = calledOf(sending, offer, calleeParams) ?: return null
+			val body = bodyOf(runs.name, runs.params, runs.steps, offer, targetParams) ?: return null
+			val runFunctions = runFunctionsOf(sending, offer, targetParams) ?: return null
 			val function = when (runs.mode) {
 				PointMode.SHARED -> if (body == runs.original) null else AutomationSaveFunction.Edit(id = runs.functionId, body = body, base = runs.base)
 				PointMode.UNIQUE -> AutomationSaveFunction.Copy(from = runs.functionId, fromBase = runs.base, body = body)
 				PointMode.NEW -> AutomationSaveFunction.Edit(id = runs.functionId, body = body, base = 0L)
 			}
-			op(listOf(pointer), function, runs.base.takeIf { function == null && runs.mode == PointMode.SHARED }, called)
+			op(listOf(pointer), function, runs.base.takeIf { function == null && runs.mode == PointMode.SHARED }, runFunctions)
 		}
 	}
 }
@@ -389,14 +389,14 @@ internal fun AutomationDraft.pointedTo(row: AutomationFunctionRow, offer: Automa
 	val current = (runs as? RunsHead.Points)?.pointing?.functionId
 	if (current == row.id) return copy(picking = false)
 	// Its edited copy becomes the pointer's cards.
-	val edited = callees[row.id]?.takeIf { it.edited() }
+	val edited = targets[row.id]?.takeIf { it.edited() }
 	val pointing = pointedAt(runsDraft(), id, row, offer).let { at ->
 		edited?.let { at.copy(base = it.base, params = it.params, steps = it.steps, original = it.original) } ?: at
 	}
-	val swapped = swappedOwn(pointing, edited?.script, edited?.scripted == true)
+	val swapped = swappedRuns(pointing, edited?.script, edited?.scripted == true)
 	return swapped.copy(
 		picking = false,
-		callees = swapped.callees - row.id,
+		targets = swapped.targets - row.id,
 		inside = swapped.inside - row.id,
 		text = swapped.text?.takeIf { swapped.treeHolding(it.key) != row.id },
 		scriptPage = swapped.scriptPage?.takeIf { it.tree != row.id },
@@ -405,12 +405,12 @@ internal fun AutomationDraft.pointedTo(row: AutomationFunctionRow, offer: Automa
 
 /** A fresh empty body, a function once named. */
 internal fun AutomationDraft.freshBody(): AutomationDraft =
-	swappedOwn(RunsDraft.Flat(emptyList())).copy(picking = false, newFunctionId = null)
+	swappedRuns(RunsDraft.Flat(emptyList())).copy(picking = false, newFunctionId = null)
 
 /** Other automations, then functions that run it. */
 internal fun othersOf(runs: RunsDraft.Pointing, selfId: String, functions: FunctionOffer?): List<String> {
 	val row = functions?.row(runs.functionId) ?: return emptyList()
-	return row.users.filter { it != selfId } + row.callers.orEmpty()
+	return row.users.filter { it != selfId } + row.runBy.orEmpty()
 }
 
 /** Its name names a body others run. */
@@ -420,7 +420,7 @@ internal fun AutomationDraft.reloadedFunction(row: AutomationFunctionRow, offer:
 	val runs = runsDraft() as? RunsDraft.Pointing ?: return this to false
 	if (runs.mode !in setOf(PointMode.SHARED, PointMode.UNIQUE) || runs.functionId != row.id) return this to false
 	val dropped = runs.mode == PointMode.UNIQUE || script?.unread() == true ||
-		bodyOf(runs.name, runs.params, runs.steps, offer, calleeParamsOf(this, offer)) != runs.original
+		bodyOf(runs.name, runs.params, runs.steps, offer, targetParamsOf(this, offer)) != runs.original
 	val oldArgs = runs.params.associate { it.param.name to (it.param.type to runs.args[it.key]) }
 	val params = paramDrafts(row.function.params)
 	val args = params.mapNotNull { param ->
@@ -436,7 +436,7 @@ internal fun AutomationDraft.reloadedFunction(row: AutomationFunctionRow, offer:
 		mode = PointMode.SHARED,
 		original = row.function,
 	)
-	return swappedOwn(reloaded) to dropped
+	return swappedRuns(reloaded) to dropped
 }
 
 /** A card back as an automation's action; null for any card but a filled action. */

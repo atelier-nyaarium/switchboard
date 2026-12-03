@@ -113,7 +113,7 @@ describe("A re-provision", () => {
 		expect(builders.sort()).toEqual(Object.keys(CONSTRUCTS).sort());
 	});
 
-	it("is never checked against a generation the callee read for itself", () => {
+	it("is never checked against a generation it read for itself", () => {
 		const offenders = files.filter(({ text }) => DEFAULTED.test(text)).map(({ file }) => relative(file));
 		expect(offenders).toEqual([]);
 	});

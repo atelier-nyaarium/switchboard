@@ -388,8 +388,8 @@ export function reachOf(automation: Walked, functionOf: FunctionOf): Set<string>
 	return seen;
 }
 
-/** Remap nested run targets. */
-export const recalled = (fn: { steps: Sealed<FunctionStep> }, to: (id: string) => string): FunctionStep[] => {
+/** Remap nested run function ids. */
+export const remappedFunctions = (fn: { steps: Sealed<FunctionStep> }, to: (id: string) => string): FunctionStep[] => {
 	const each = (steps: readonly FunctionStep[]): FunctionStep[] =>
 		steps.map(
 			(step): FunctionStep =>

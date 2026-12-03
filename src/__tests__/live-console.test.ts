@@ -391,7 +391,7 @@ describe("placeholders in an automation's text", () => {
 		};
 
 		expect(at("It is {value} at {device}, {round(value, 1)} and {sensors.list.count()}.")).toBeNull();
-		expect(at("a \\{not a hole\\} b")).toBeNull();
+		expect(at("a \\{not a placeholder\\} b")).toBeNull();
 		expect(at("It is {value")).toBe("{value");
 		expect(placeholderIssue("It is {value +} now", ["value"], scope)).toMatchObject({ start: 14, end: 14 });
 		expect(at("It is {a = 1} now")).toBe("{a = 1}");

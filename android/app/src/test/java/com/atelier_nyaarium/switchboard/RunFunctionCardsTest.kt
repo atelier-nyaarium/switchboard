@@ -59,7 +59,7 @@ class RunFunctionCardsTest {
 		emptyList(),
 		params = listOf(FunctionParam("count", "number"), FunctionParam("label", "text")),
 		steps = listOf(plugStep("on")),
-	).copy(callers = listOf("warm-up"))
+	).copy(runBy = listOf("warm-up"))
 	private val warmUp = functionRow("warm-up", "Warm up", listOf("mine"), steps = listOf(call("chime", "count" to StepArg.Literal(JsonPrimitive(2)))))
 	private val offer = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, chime))
 	private val pointer = Automation(enabled = true, trigger = CROSSING, actions = listOf(AutomationAction.RunFunction(function = "warm-up")))
@@ -71,7 +71,7 @@ class RunFunctionCardsTest {
 		draft.steps.single { it is StepDraft.RunFunction }.key
 
 	@Test
-	fun aRunFunctionReadsItsArgsAsTypedOrReadAndWritesThemBackByTheCalleesTypes() {
+	fun aRunFunctionReadsItsArgsAsTypedOrReadAndWritesThemBackByTheTargetsTypes() {
 		val stored = call(
 			"chime",
 			"count" to StepArg.Literal(JsonPrimitive(3)),
@@ -84,34 +84,34 @@ class RunFunctionCardsTest {
 			mapOf("count" to FunctionArg.Typed("3"), "label" to FunctionArg.Typed("hall"), "room" to FunctionArg.Read("device")),
 			card.args,
 		)
-		assertEquals(stored, stepOfDraft(card, offer, calleeParams = listed(offer)))
+		assertEquals(stored, stepOfDraft(card, offer, targetParams = listed(offer)))
 		assertTrue(treeOf(call("chime", "count" to StepArg.Literal(JsonPrimitive(true))), offer) is StepDraft.ScriptOnly)
 		// Blank typed args are dropped.
-		assertEquals(call("chime"), stepOfDraft(card.copy(args = mapOf("count" to FunctionArg.Typed(" "))), offer, calleeParams = listed(offer)))
+		assertEquals(call("chime"), stepOfDraft(card.copy(args = mapOf("count" to FunctionArg.Typed(" "))), offer, targetParams = listed(offer)))
 	}
 
 	@Test
-	fun aSaveSendsTheCalleesItStillReachesAndChangedEachWithTheBaseItRead() {
+	fun aSaveSendsTheTargetsItStillReachesAndChangedEachWithTheBaseItRead() {
 		val draft = opened()
-		val callee = draft.openedCallee("chime", offer)
-		val edited = callee.plusStep(Slot(null, null, 1), StepDraft.Return("stop"), tree = "chime")
-		val made = edited.withNewCallee(callKey(edited), "Bell")
-		val bell = made.callees.values.single { it.name == "Bell" }.id
+		val target = draft.openedTarget("chime", offer)
+		val edited = target.plusStep(Slot(null, null, 1), StepDraft.Return("stop"), tree = "chime")
+		val made = edited.withNewTarget(callKey(edited), "Bell")
+		val bell = made.targets.values.single { it.name == "Bell" }.id
 		val ringing = made.plusStep(Slot(null, null, 0), StepDraft.Action("ring", plugDraft(SANDBOX_DEVICE, "toggle")), tree = bell)
 
-		assertNull(functionSaveOf(callee, none, offer, false)!!.called)
-		assertEquals(listOf("chime" to 3L), functionSaveOf(edited, none, offer, false)!!.called!!.map { it.id to it.base })
-		// The card now calls Bell, so Chime is no longer reached.
-		val sent = functionSaveOf(ringing, none, offer, false)!!.called!!
+		assertNull(functionSaveOf(target, none, offer, false)!!.runFunctions)
+		assertEquals(listOf("chime" to 3L), functionSaveOf(edited, none, offer, false)!!.runFunctions!!.map { it.id to it.base })
+		// The card now runs Bell, so Chime is no longer reached.
+		val sent = functionSaveOf(ringing, none, offer, false)!!.runFunctions!!
 		assertEquals(listOf(bell to 0L), sent.map { it.id to it.base })
 		assertEquals("Bell", sent.single().body.name)
 	}
 
 	@Test
-	fun aCalleeWithNothingToRunIsNamedOnTheAutomationsPage() {
-		val made = opened().let { it.withNewCallee(callKey(it), "Bell") }
+	fun aTargetWithNothingToRunIsNamedOnTheAutomationsPage() {
+		val made = opened().let { it.withNewTarget(callKey(it), "Bell") }
 
-		assertEquals(RunsIssue.InCallee("Bell"), draftRunsIssue(made, none, offer))
+		assertEquals(RunsIssue.InTarget("Bell"), draftRunsIssue(made, none, offer))
 		assertNull(functionSaveOf(made, none, offer, false))
 	}
 
@@ -129,13 +129,13 @@ class RunFunctionCardsTest {
 	}
 
 	@Test
-	fun aCalleesCardsAreEditedMovedAndRemovedInItsOwnTreeAndSavedThatWay() {
-		val draft = opened().openedCallee("chime", offer)
+	fun aTargetCardsAreEditedMovedAndRemovedInItsOwnTreeAndSavedThatWay() {
+		val draft = opened().openedTarget("chime", offer)
 		val top = draft.stepsOf("chime").single().key
 		val added = draft.plusStep(Slot(null, null, 1), StepDraft.Comment("n", "hello"), tree = "chime")
 		val renamed = added.movedTo("n", Slot(null, null, 0)).withStep("n") { (it as StepDraft.Comment).copy(text = "bye") }
 		fun saved(of: com.atelier_nyaarium.switchboard.assistant.AutomationDraft) =
-			functionSaveOf(of, none, offer, false)!!.called?.single()?.body?.let { com.atelier_nyaarium.switchboard.assistant.written(it) }
+			functionSaveOf(of, none, offer, false)!!.runFunctions?.single()?.body?.let { com.atelier_nyaarium.switchboard.assistant.written(it) }
 
 		assertEquals(listOf(FunctionStep.Comment("bye"), plugStep("on")), saved(renamed))
 		assertEquals(functionSaveOf(draft, none, offer, false)!!.function, functionSaveOf(renamed, none, offer, false)!!.function)
@@ -144,18 +144,18 @@ class RunFunctionCardsTest {
 	}
 
 	@Test
-	fun aRefusalNamingACalledFunctionLandsOnItsCard() {
-		val draft = opened().openedCallee("chime", offer)
-		val calleeCard = draft.stepsOf("chime").single().key
+	fun aRefusalNamingARunFunctionLandsOnItsCard() {
+		val draft = opened().openedTarget("chime", offer)
+		val targetCard = draft.stepsOf("chime").single().key
 		val refused = AutomationSaved.Refused("invalid", at = RefusedAt.Step("0", "device", "chime"))
 
 		val said = (outcomeOf(refused, draft, deleting = false, draft.context) as AutomationOutcome.Said).said as AutomationSaid.Field
-		assertEquals(SaidAt.Card(calleeCard, "device"), said.at)
+		assertEquals(SaidAt.Card(targetCard, "device"), said.at)
 	}
 
 	@Test
-	fun backClosesTheTextPageThenThePickerThenTheInnermostCallee() {
-		val deep = opened().openedCallee("chime", offer).copy(picking = true)
+	fun backClosesTheTextPageThenThePickerThenTheInnermostTarget() {
+		val deep = opened().openedTarget("chime", offer).copy(picking = true)
 		val withText = deep.copy(text = com.atelier_nyaarium.switchboard.assistant.TextRef("k", "message"))
 		val first = AUTOMATION_PAGES.close(withText)
 		val second = AUTOMATION_PAGES.close(first)
@@ -167,19 +167,19 @@ class RunFunctionCardsTest {
 	}
 
 	@Test
-	fun aCalleesCardReadsTheCalleesParamsAndTheAutomationsReadItsOwn() {
-		val draft = opened().openedCallee("chime", offer)
-		val calleeCard = draft.stepsOf("chime").single().key
+	fun aTargetCardReadsTheTargetsParamsAndTheAutomationsReadItsOwn() {
+		val draft = opened().openedTarget("chime", offer)
+		val targetCard = draft.stepsOf("chime").single().key
 
-		assertEquals(listOf("count", "label"), com.atelier_nyaarium.switchboard.assistant.scopeAt(draft, calleeCard)!!.params.map { it.name })
+		assertEquals(listOf("count", "label"), com.atelier_nyaarium.switchboard.assistant.scopeAt(draft, targetCard)!!.params.map { it.name })
 		assertEquals(emptyList<String>(), com.atelier_nyaarium.switchboard.assistant.scopeAt(draft, callKey(draft))!!.params.map { it.name })
-		val names = com.atelier_nyaarium.switchboard.assistant.namesAt(draft, offer, calleeCard, null).map { it.name }
+		val names = com.atelier_nyaarium.switchboard.assistant.namesAt(draft, offer, targetCard, null).map { it.name }
 		assertTrue(names.containsAll(listOf("count", "label")))
 	}
 
 	@Test
-	fun aChangedRefusalNamingACalleeOffersThatCalleesReloadAndBlocksSave() {
-		val draft = opened().openedCallee("chime", offer)
+	fun aChangedRefusalNamingATargetOffersThatTargetsReloadAndBlocksSave() {
+		val draft = opened().openedTarget("chime", offer)
 		fun said(id: String?) = outcomeOf(
 			AutomationSaved.Refused("changed", functionChanged = ChangedFunction(id)),
 			draft,
@@ -196,22 +196,22 @@ class RunFunctionCardsTest {
 	}
 
 	@Test
-	fun aRunFunctionCardSaysWhenItsCalleeHoldsARefusalOrAProblem() {
-		val draft = opened().openedCallee("chime", offer)
-		val calleeCard = draft.stepsOf("chime").single().key
-		val inCallee = AutomationSaid.Field(SaidAt.Card(calleeCard, "device"), "invalid", "")
+	fun aRunFunctionCardSaysWhenItsTargetHoldsARefusalOrAProblem() {
+		val draft = opened().openedTarget("chime", offer)
+		val targetCard = draft.stepsOf("chime").single().key
+		val inTarget = AutomationSaid.Field(SaidAt.Card(targetCard, "device"), "invalid", "")
 		val atCall = AutomationSaid.Field(SaidAt.Card(callKey(draft), "count"), "invalid", "")
 		val broken = draft.plusStep(Slot(null, null, 1), StepDraft.RunFunction("c2", "", emptyMap()), tree = "chime")
 
-		assertEquals(RunFunctionLine.CannotSave, runFunctionLine(draft, offer, inCallee, "chime"))
+		assertEquals(RunFunctionLine.CannotSave, runFunctionLine(draft, offer, inTarget, "chime"))
 		assertEquals(null, runFunctionLine(draft, offer, atCall, "chime"))
 		assertEquals(RunFunctionLine.CannotSave, runFunctionLine(broken, offer, null, "chime"))
 		assertEquals(null, runFunctionLine(draft, offer, null, "chime"))
 	}
 
 	@Test
-	fun aCalleesIssueLandsOnItsOwnCardAndMarksTheRunFunctionCard() {
-		val draft = opened().openedCallee("chime", offer)
+	fun aTargetsIssueLandsOnItsOwnCardAndMarksTheRunFunctionCard() {
+		val draft = opened().openedTarget("chime", offer)
 		val issue = AutomationIssue(level = "error", record = "function", id = "chime", step = "0", param = "device", line = "no such plug")
 		val drawn = drawnIssuesOf(listOf(issue), draft, flat = false, offer)
 		val unopened = drawnIssuesOf(listOf(issue), opened(), flat = false, offer)
@@ -224,10 +224,10 @@ class RunFunctionCardsTest {
 	}
 
 	@Test
-	fun aCalleeTheAutomationNoLongerCallsNeitherBlocksSaveNorCountsAsAChange() {
+	fun aTargetTheAutomationNoLongerRunsNeitherBlocksSaveNorCountsAsAChange() {
 		val draft = opened()
 		val orphaned = draft.plusStep(Slot(null, null, 1), StepDraft.RunFunction("c2", "", emptyMap()))
-			.let { it.withNewCallee("c2", "Bell") }
+			.let { it.withNewTarget("c2", "Bell") }
 			.minusStep("c2")
 
 		assertEquals(null, draftRunsIssue(orphaned, none, offer))
@@ -242,9 +242,9 @@ class RunFunctionCardsTest {
 		val edited = offerOf(SANDBOX_SERVES, away = false, functions = listOf(plain, chime, bell))
 		val draft = opened(edited)
 			.plusStep(Slot(null, null, 1), StepDraft.RunFunction("c", "chime", emptyMap()))
-			.openedCallee("chime", edited)
+			.openedTarget("chime", edited)
 			.plusStep(Slot(null, null, 1), StepDraft.RunFunction("c3", "bell", emptyMap()), tree = "chime")
-			.openedCallee("bell", edited)
+			.openedTarget("bell", edited)
 
 		assertEquals(false, functionChoices(draft, edited, tree = "chime").contains(FunctionChoice.Existing("warm-up", "Warm up")))
 		assertEquals(RunFunctionLine.Changed("bell"), runFunctionLine(draft, edited, AutomationSaid.FunctionChanged("bell"), "chime"))
@@ -267,7 +267,7 @@ class RunFunctionCardsTest {
 	}
 
 	@Test
-	fun aCalleesPageNamesTheOtherAutomationsItsEditsReach() {
+	fun aTargetsPageNamesTheOtherAutomationsItsEditsReach() {
 		val shared = warmUp.copy(users = listOf("mine", "theirs"))
 		val wide = offerOf(SANDBOX_SERVES, away = false, functions = listOf(shared, chime))
 		val rows = listOf(AutomationRow("theirs", 1L, pointer, "Every hour"))
@@ -277,8 +277,8 @@ class RunFunctionCardsTest {
 	}
 
 	@Test
-	fun aChangedCalleeTheAutomationNoLongerRunsLeavesSaveAlone() {
-		val draft = opened().openedCallee("chime", offer)
+	fun aChangedTargetTheAutomationNoLongerRunsLeavesSaveAlone() {
+		val draft = opened().openedTarget("chime", offer)
 		val unhooked = draft.withStep(callKey(draft)) { (it as StepDraft.RunFunction).copy(function = "") }
 		val changed = AutomationSaid.FunctionChanged("chime")
 
@@ -287,7 +287,7 @@ class RunFunctionCardsTest {
 	}
 
 	@Test
-	fun theFreshListDecidesReachAndAListedInvalidCalleeMarksItsCard() {
+	fun theFreshListDecidesReachAndAListedInvalidTargetMarksItsCard() {
 		val bell = functionRow("bell", "Bell", emptyList(), steps = listOf(plugStep("off")))
 		val draft = opened(offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, chime, bell)))
 		val callsBack = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, chime, bell.copy(function = bell.function.copy(steps = listOf(call("warm-up"))))))
@@ -299,35 +299,35 @@ class RunFunctionCardsTest {
 	}
 
 	@Test
-	fun anAnswerThatReplacesACalleeRebuildsTheEditorsCopyAndTypingDoesNot() {
-		val draft = opened().openedCallee("chime", offer)
+	fun anAnswerThatReplacesATargetRebuildsTheEditorsCopyAndTypingDoesNot() {
+		val draft = opened().openedTarget("chime", offer)
 		val typed = draft.plusStep(Slot(null, null, 1), StepDraft.Return("x"), tree = "chime")
-		val reloaded = typed.reloadedCallee(chime.copy(revision = 9L), offer).first
+		val reloaded = typed.reloadedTarget(chime.copy(revision = 9L), offer).first
 
 		assertEquals(mirrorKey(draft), mirrorKey(typed))
 		assertEquals(false, mirrorKey(typed) == mirrorKey(reloaded))
 	}
 
 	@Test
-	fun aFunctionPointedAtKeepsTheRunsItsEditsAddedSoThePickerSeesTheLoop() {
+	fun aFunctionPointedAtHoldsTheRunsItsEditsAddedSoThePickerSeesTheLoop() {
 		val bell = functionRow("bell", "Bell", emptyList(), steps = listOf(plugStep("off")))
 		val wide = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, chime, bell))
 		val draft = opened(wide)
-			.openedCallee("chime", wide)
+			.openedTarget("chime", wide)
 			.plusStep(Slot(null, null, 1), StepDraft.RunFunction("cb", "bell", emptyMap()), tree = "chime")
-			.openedCallee("bell", wide)
+			.openedTarget("bell", wide)
 			.pointedTo(chime, wide)
 
 		assertEquals(false, functionChoices(draft, wide, tree = "bell").contains(FunctionChoice.Existing("chime", "Chime")))
 	}
 
 	@Test
-	fun pointingAtAnOpenedCalleeDropsItsCopySoARefusalLandsOnTheCardsShown() {
-		val draft = opened().openedCallee("chime", offer).pointedTo(chime, offer)
+	fun pointingAtAnOpenedTargetDropsItsCopySoARefusalLandsOnTheCardsShown() {
+		val draft = opened().openedTarget("chime", offer).pointedTo(chime, offer)
 		val refused = AutomationSaved.Refused("invalid", at = RefusedAt.Step("0", "device", "chime"))
 		val said = (outcomeOf(refused, draft, deleting = false, draft.context) as AutomationOutcome.Said).said as AutomationSaid.Field
 
-		assertEquals(listOf(false, emptyList<String>()), listOf("chime" in draft.callees, draft.inside))
+		assertEquals(listOf(false, emptyList<String>()), listOf("chime" in draft.targets, draft.inside))
 		assertEquals(SaidAt.Card(draft.steps.single().key, "device"), said.at)
 	}
 
@@ -365,10 +365,10 @@ class RunFunctionCardsTest {
 	}
 
 	@Test
-	fun anUntouchedCalleeIsReadFromItsListedRowEverywhere() {
+	fun anUntouchedTargetIsReadFromItsListedRowEverywhere() {
 		val bell = functionRow("bell", "Bell", emptyList(), steps = listOf(plugStep("off")))
 		val first = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, chime, bell))
-		val opened = opened(first).openedCallee("bell", first).copy(inside = emptyList()).openedCallee("chime", first).copy(inside = emptyList())
+		val opened = opened(first).openedTarget("bell", first).copy(inside = emptyList()).openedTarget("chime", first).copy(inside = emptyList())
 		val callsBack = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, chime, bell.copy(function = bell.function.copy(steps = listOf(call("warm-up"))))))
 		val narrowed = chime.copy(revision = 4L, function = chime.function.copy(params = listOf(FunctionParam("count", "number"))))
 		val fewer = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, narrowed, bell))
@@ -376,24 +376,24 @@ class RunFunctionCardsTest {
 		val gone = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, bell))
 
 		assertEquals(false, functionChoices(opened, callsBack, tree = null).contains(FunctionChoice.Existing("bell", "Bell")))
-		assertEquals(listOf("count"), com.atelier_nyaarium.switchboard.assistant.calleeParams(opened, fewer, "chime")!!.map { it.name })
+		assertEquals(listOf("count"), com.atelier_nyaarium.switchboard.assistant.targetParams(opened, fewer, "chime")!!.map { it.name })
 		assertNull(draftRunsIssue(labelled, none, fewer))
-		assertNull(com.atelier_nyaarium.switchboard.assistant.calleeParams(opened, gone, "chime"))
-		assertEquals(4L, opened.openedCallee("chime", fewer).callees.getValue("chime").base)
+		assertNull(com.atelier_nyaarium.switchboard.assistant.targetParams(opened, gone, "chime"))
+		assertEquals(4L, opened.openedTarget("chime", fewer).targets.getValue("chime").base)
 	}
 
 	@Test
-	fun aSaveSendsAnEditedCalleeReachedThroughALiveRowNotThroughAStaleCopy() {
+	fun aSaveSendsAnEditedTargetReachedThroughALiveRowNotThroughAStaleCopy() {
 		val bell = functionRow("bell", "Bell", emptyList(), steps = listOf(plugStep("off")))
 		val first = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, chime, bell))
 		val ringing = chime.copy(revision = 4L, function = chime.function.copy(steps = listOf(call("bell"))))
 		val now = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, ringing, bell))
-		val draft = opened(first).openedCallee("chime", first).copy(inside = emptyList())
-			.openedCallee("bell", first)
+		val draft = opened(first).openedTarget("chime", first).copy(inside = emptyList())
+			.openedTarget("bell", first)
 			.plusStep(Slot(null, null, 1), StepDraft.Return("stop"), tree = "bell")
 
-		assertEquals(listOf("bell"), functionSaveOf(draft, none, now, false)!!.called!!.map { it.id })
-		assertNull(functionSaveOf(draft, none, first, false)!!.called)
+		assertEquals(listOf("bell"), functionSaveOf(draft, none, now, false)!!.runFunctions!!.map { it.id })
+		assertNull(functionSaveOf(draft, none, first, false)!!.runFunctions)
 	}
 
 	@Test
@@ -401,13 +401,13 @@ class RunFunctionCardsTest {
 		val bell = functionRow("bell", "Bell", emptyList(), steps = listOf(plugStep("off")))
 		val ringing = chime.copy(function = chime.function.copy(steps = listOf(call("bell"))))
 		val first = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, ringing, bell))
-		val draft = opened(first).openedCallee("chime", first).openedCallee("bell", first)
+		val draft = opened(first).openedTarget("chime", first).openedTarget("bell", first)
 			.plusStep(Slot(null, null, 1), StepDraft.Return("stop"), tree = "bell")
 		val quiet = offerOf(SANDBOX_SERVES, away = false, functions = listOf(warmUp, chime.copy(revision = 4L), bell))
 		val fresh = draft.freshened(quiet)
 
-		assertEquals(4L, fresh.callees.getValue("chime").base)
-		assertEquals(draft.callees.getValue("bell"), fresh.callees.getValue("bell"))
+		assertEquals(4L, fresh.targets.getValue("chime").base)
+		assertEquals(draft.targets.getValue("bell"), fresh.targets.getValue("bell"))
 		assertEquals(emptyList<String>(), droppedEdits(draft, first).map { it.name })
 		assertEquals(listOf("Bell"), droppedEdits(fresh, quiet).map { it.name })
 		assertEquals(true, fresh.changedFrom(opened(first)))
@@ -422,8 +422,8 @@ class RunFunctionCardsTest {
 	}
 
 	@Test
-	fun pointingAtAnEditedCalleeCarriesItsEditsAndTheBaseItRead() {
-		val draft = opened().openedCallee("chime", offer).plusStep(Slot(null, null, 1), StepDraft.Return("stop"), tree = "chime")
+	fun pointingAtAnEditedTargetCarriesItsEditsAndTheBaseItRead() {
+		val draft = opened().openedTarget("chime", offer).plusStep(Slot(null, null, 1), StepDraft.Return("stop"), tree = "chime")
 		val pointing = draft.pointedTo(chime, offer).runsDraft() as RunsDraft.Pointing
 
 		assertEquals(chime.revision, pointing.base)
@@ -431,11 +431,11 @@ class RunFunctionCardsTest {
 	}
 
 	@Test
-	fun openingACalleeChangesNothingAndEditingItDoes() {
+	fun openingATargetChangesNothingAndEditingItDoes() {
 		val draft = opened()
-		val callee = draft.openedCallee("chime", offer)
+		val target = draft.openedTarget("chime", offer)
 
-		assertEquals(false, callee.changedFrom(draft))
-		assertEquals(true, callee.plusStep(Slot(null, null, 0), StepDraft.Return("x"), tree = "chime").changedFrom(draft))
+		assertEquals(false, target.changedFrom(draft))
+		assertEquals(true, target.plusStep(Slot(null, null, 0), StepDraft.Return("x"), tree = "chime").changedFrom(draft))
 	}
 }

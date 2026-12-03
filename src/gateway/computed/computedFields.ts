@@ -22,7 +22,7 @@ import { createOwnerRecords, type OwnerIssue, type OwnerRecord } from "../ownerR
 
 export const COMPUTED_FIELDS_MAX = 256;
 export const COMPUTED_KIND = "computed_field";
-/** Transitions kept per field. */
+/** Transitions per field. */
 export const CHANGES_MAX = 16;
 
 export const ComputedFieldSchema = z.strictObject({

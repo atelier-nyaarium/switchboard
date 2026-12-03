@@ -375,7 +375,7 @@ export const AutomationLastStepSchema = z
 	.meta({ id: "AutomationLastStep" });
 export type AutomationLastStep = z.infer<typeof AutomationLastStepSchema>;
 
-/** Kept until the next run or an edit of what it runs. */
+/** Served while its stamp holds. */
 export const AutomationLastRunSchema = z
 	.object({
 		at: z.number().int(),
@@ -410,6 +410,8 @@ export const AutomationRowSchema = z
 		lastRun: AutomationLastRunSchema.optional(),
 		/** Automation error count. */
 		errors: z.number().int().positive().optional(),
+		/** Automation warning count. */
+		warnings: z.number().int().positive().optional(),
 	})
 	.meta({ id: "AutomationRow" });
 
@@ -427,8 +429,8 @@ export const AutomationFunctionRowSchema = z
 		/** The automations that point at it, in list order. */
 		users: z.array(z.string()).max(AUTOMATIONS_MAX),
 		// skew:function-row-callers.
-		/** The functions that call it. */
-		callers: z.array(z.string()).max(FUNCTIONS_MAX).optional(),
+		/** The functions whose steps run it. */
+		runBy: z.array(z.string()).max(FUNCTIONS_MAX).optional(),
 		/** An automation that reaches it moves with the home. */
 		moves: z.boolean(),
 		reads: FunctionReadsSchema,
@@ -560,7 +562,7 @@ export const ConsoleAutomationListResultSchema = z
 						paramTypes: z.array(z.string().max(16)).max(8),
 						/** Absent: `action` only. skew:function-serves. */
 						statements: z.array(z.string().max(16)).max(32).optional(),
-						/** It holds a function with no name. skew:function-serves. */
+						/** It holds an unnamed function. skew:function-serves. */
 						unnamed: z.boolean().optional(),
 						/** It prints and parses a function as script. skew:function-serves. */
 						script: z.boolean().optional(),

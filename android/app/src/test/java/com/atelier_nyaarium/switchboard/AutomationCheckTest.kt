@@ -95,10 +95,10 @@ class AutomationCheckTest {
 
 	@Test
 	fun checkRefusalsUseTheSaveMappingAndOnlyCurrentBlockingKinds() {
-		val movedFunction = refused(Protocol.Wire.AutomationSaveRefusalCode.CHANGED.wire, Protocol.Wire.AutomationSaveRecord.FUNCTION.wire)
-		val movedAutomation = refused(Protocol.Wire.AutomationSaveRefusalCode.CHANGED.wire, Protocol.Wire.AutomationSaveRecord.AUTOMATION.wire)
+		val changedFunction = refused(Protocol.Wire.AutomationSaveRefusalCode.CHANGED.wire, Protocol.Wire.AutomationSaveRecord.FUNCTION.wire)
+		val changedAutomation = refused(Protocol.Wire.AutomationSaveRefusalCode.CHANGED.wire, Protocol.Wire.AutomationSaveRecord.AUTOMATION.wire)
 		val confirmation = refused(Protocol.Wire.AutomationSaveRefusalCode.CONFIRM.wire)
-		val hole = refused(
+		val placeholder = refused(
 			Protocol.Wire.AutomationSaveRefusalCode.PLACEHOLDER.wire,
 			Protocol.Wire.AutomationSaveRecord.FUNCTION.wire,
 			path = "0",
@@ -114,13 +114,13 @@ class AutomationCheckTest {
 
 		assertNull(checkSaidOf(null, draft, context))
 		assertNull(checkSaidOf(ConsoleAutomationCheckResult(ready = true), draft, context))
-		assertNull(checkSaidOf(movedAutomation, draft, context))
+		assertNull(checkSaidOf(changedAutomation, draft, context))
 		assertNull(checkSaidOf(confirmation, draft, context))
-		assertEquals(AutomationSaid.FunctionChanged("shared"), checkSaidOf(movedFunction, draft, context))
+		assertEquals(AutomationSaid.FunctionChanged("shared"), checkSaidOf(changedFunction, draft, context))
 		assertTrue(checkSaidOf(refused(Protocol.Wire.AutomationSaveRefusalCode.NO_KEY.wire), draft, context) is AutomationSaid.Line)
 		assertEquals(
 			AutomationSaid.Placeholder::class,
-			checkSaidOf(hole, fieldDraft, context)?.let { it::class },
+			checkSaidOf(placeholder, fieldDraft, context)?.let { it::class },
 		)
 		val field = checkSaidOf(invalid, fieldDraft, context) as AutomationSaid.Field
 		assertEquals(SaidAt.Card(fieldDraft.steps.single().key, "message"), field.at)
@@ -134,7 +134,7 @@ class AutomationCheckTest {
 		val issues = listOf(
 			AutomationIssue(level = "warning", record = "function", id = "shared", step = "0", line = "shadows an entity"),
 			AutomationIssue(level = "error", record = "function", id = "shared", step = "0", param = "device", line = "no such plug"),
-			AutomationIssue(level = "unarmed", record = "automation", line = "unknown source"),
+			AutomationIssue(level = "inactive", record = "automation", line = "unknown source"),
 			AutomationIssue(level = "error", record = "function", id = "elsewhere", line = "gone"),
 		)
 		val read = CheckRead(op, ConsoleAutomationCheckResult(ready = true, issues = issues))

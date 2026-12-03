@@ -102,9 +102,9 @@ const sameValue = (a: string, b: string): boolean => a.toLowerCase() === b.toLow
 
 /** Trimmed, unique, singleton string. */
 function canonicalValue(values: readonly string[]): ConditionValue {
-	const kept = [...new Set(values.map(trimRuleValue))];
-	if (kept.length === 0) return "";
-	return kept.length === 1 ? (kept[0] as string) : kept;
+	const trimmed = [...new Set(values.map(trimRuleValue))];
+	if (trimmed.length === 0) return "";
+	return trimmed.length === 1 ? (trimmed[0] as string) : trimmed;
 }
 
 const specOf = (specs: readonly AssistantFieldSpec[], field: string) => specs.find((spec) => spec.field === field);

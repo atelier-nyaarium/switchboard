@@ -579,19 +579,19 @@ export function createAutomationValidity(
 	type RunFunctionStep = Extract<FunctionStep, { kind: "run_function" }>;
 
 	/** Literals typed; expressions judged at entry. */
-	function runFunctionFits(body: Automation, step: RunFunctionStep, callee: AutomationFunction): boolean {
+	function runFunctionFits(body: Automation, step: RunFunctionStep, target: AutomationFunction): boolean {
 		const literal: Record<string, FunctionArg> = {};
 		const unjudged = new Set<string>();
 		for (const [name, arg] of Object.entries(step.args ?? {})) {
-			if (!callee.params.some((param) => param.name === name)) return false;
-			const declared = callee.params.find((param) => param.name === name);
+			if (!target.params.some((param) => param.name === name)) return false;
+			const declared = target.params.find((param) => param.name === name);
 			// Strings never fit numbers.
 			if (arg.kind === "expression" && declared?.type === "number" && writesText(arg.text)) return false;
 			if (arg.kind !== "literal") unjudged.add(name);
 			else if (typeof arg.value === "boolean") return false;
 			else literal[name] = arg.value;
 		}
-		return boundIssue(body, callee, literal, unjudged) === null;
+		return boundIssue(body, target, literal, unjudged) === null;
 	}
 
 	/** Read arguments only. */
@@ -644,10 +644,10 @@ export function createAutomationValidity(
 					action: own,
 					run_function: (held): BodyIssue[] => {
 						const id = held.step.function;
-						const callee = functions?.(id);
-						if (callee && unnamed(callee))
+						const target = functions?.(id);
+						if (target && unnamed(target))
 							return [...own(held), { at: "runFunction", function: id, why: "unnamed" }];
-						if (!callee || runFunctionFits(body, held.step, callee)) return own(held);
+						if (!target || runFunctionFits(body, held.step, target)) return own(held);
 						const place = { via: held.via, step: placeOf(held) };
 						return [...own(held), { at: "fit", function: id, issue: { kind: "unfit" }, place }];
 					},
@@ -669,7 +669,7 @@ export function createAutomationValidity(
 		}
 		const pointer = functions ? pointerOf(body) : null;
 		const fn = pointer ? functions?.(pointer.function) : null;
-		// Its own steps, shared.
+		// Unnamed, shared.
 		if (pointer && fn && unnamed(fn) && pointing(pointer.function) > 1)
 			yield { at: "runFunction", function: pointer.function, why: "unnamed" };
 		const unfit = pointer && fn ? pointerIssue(body, fn) : null;

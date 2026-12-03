@@ -32,7 +32,7 @@ class StatementCardsTest {
 	private fun read(json: String) = treeOf(wireJson.decodeFromString(FunctionStep.serializer(), json), FN_OFFER)
 
 	private fun written(step: StepDraft): String? =
-		stepOfDraft(step, FN_OFFER, calleeParams = listed(FN_OFFER))?.let { wireJson.encodeToString(FunctionStep.serializer(), it) }
+		stepOfDraft(step, FN_OFFER, targetParams = listed(FN_OFFER))?.let { wireJson.encodeToString(FunctionStep.serializer(), it) }
 
 	/** Gateway-written bodies. */
 	private val stored = listOf(

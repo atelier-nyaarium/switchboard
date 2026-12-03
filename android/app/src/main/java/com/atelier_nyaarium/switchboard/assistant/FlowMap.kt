@@ -67,7 +67,7 @@ internal sealed interface FlowNote {
 
 internal data class FlowNode(val key: FlowKey, val label: String, val notes: List<FlowNote> = emptyList())
 
-internal enum class FlowAct { STARTS, POINTS, CALLS, ACTS }
+internal enum class FlowAct { STARTS, POINTS, RUNS, ACTS }
 
 /** Switch side, per body. */
 internal data class FlowCase(
@@ -298,20 +298,20 @@ internal fun flowGraph(input: FlowInput): FlowGraph {
 					when (val step = entry.step) {
 						is FunctionStep.Action -> {
 							reached[entry.path] = FlowStep(owner, guarded)
-							val target = when (step.action) {
+							val acted = when (step.action) {
 								ACTION_DEVICE_SET -> deviceOf(step.args[DEVICE], site, sites, owner, b)
 								ACTION_TELL -> FlowKey.Assistant.also { b.node(it, ASSISTANT_LABEL) }
 								ACTION_IFTTT -> FlowKey.Ifttt.also { b.node(it, IFTTT_LABEL) }
 								else -> FlowKey.Other(step.action).also { b.node(it, step.action) }
 							}
-							target?.let { b.line(owner, it, FlowAct.ACTS, caught, row.id, entry.path, case) }
+							acted?.let { b.line(owner, it, FlowAct.ACTS, caught, row.id, entry.path, case) }
 						}
 						is FunctionStep.RunFunction -> {
 							reached[entry.path] = FlowStep(owner, guarded, enters = step.function)
 							sites[entry.path] = Site(step.args.orEmpty().mapNotNull { (k, v) -> givenOf(v)?.let { k to it } }.toMap(), site)
 							if (entry.path !in unfollowed && b.named(step.function)) {
 								b.node(FlowKey.Function(step.function), b.functionOf(step.function)!!.name)
-								b.line(owner, FlowKey.Function(step.function), FlowAct.CALLS, caught, row.id, entry.path, case)
+								b.line(owner, FlowKey.Function(step.function), FlowAct.RUNS, caught, row.id, entry.path, case)
 							}
 						}
 						is FunctionStep.Unparsed -> {
@@ -476,7 +476,7 @@ internal fun flowFacts(graph: FlowGraph, runs: Map<String, AutomationLastRun>, p
 			FlowAct.STARTS -> (line.to as FlowKey.Automation).id.let { id ->
 				runs[id]?.let { ActAt(it.at, -1) } ?: toldAt(listOf(id))?.let { ActAt(it, -1) }
 			}
-			FlowAct.POINTS, FlowAct.CALLS, FlowAct.ACTS ->
+			FlowAct.POINTS, FlowAct.RUNS, FlowAct.ACTS ->
 				newest(line.steps)?.at ?: toldAt(line.steps.keys)?.let { ActAt(it, -1) }
 		}
 	}
@@ -486,7 +486,7 @@ internal fun flowFacts(graph: FlowGraph, runs: Map<String, AutomationLastRun>, p
 				val id = (line.to as FlowKey.Automation).id
 				if (runs[id] == null && toldAt(listOf(id)) == null) NONE else told
 			}
-			FlowAct.POINTS, FlowAct.CALLS, FlowAct.ACTS ->
+			FlowAct.POINTS, FlowAct.RUNS, FlowAct.ACTS ->
 				newest(line.steps)?.let { (id, run, held) -> factsOver(run, held, starts.getValue(id), line.onFailure) }
 					?: (if (toldAt(line.steps.keys) != null) told else NONE).copy(onFailure = line.onFailure)
 		}
@@ -575,7 +575,7 @@ internal fun flowReach(graph: FlowGraph, key: FlowKey): Set<FlowLine> {
 	return lines
 }
 
-/** Reach nodes and target. */
+/** Reach nodes and key. */
 internal fun reachedNodes(key: FlowKey, lines: Set<FlowLine>): Set<FlowKey> = lines.flatMap { listOf(it.from, it.to) }.toSet() + key
 
 /** Colour shows outcome. */

@@ -65,11 +65,11 @@ internal fun boxHeight(role: FlowRole): Float = when (role) {
 
 /** Depth below deepest caller. */
 internal fun functionDepths(graph: FlowGraph): Map<String, Int> {
-	val callers = graph.lines.filter { it.to is FlowKey.Function && it.act != FlowAct.STARTS }
+	val runBy = graph.lines.filter { it.to is FlowKey.Function && it.act != FlowAct.STARTS }
 		.groupBy({ (it.to as FlowKey.Function).id }, { it.from })
 	val depth = mutableMapOf<String, Int>()
 	fun of(id: String, above: Set<String>): Int = depth[id] ?: run {
-		val deepest = callers[id].orEmpty().mapNotNull { (it as? FlowKey.Function)?.id }
+		val deepest = runBy[id].orEmpty().mapNotNull { (it as? FlowKey.Function)?.id }
 			.filter { it !in above }
 			.maxOfOrNull { of(it, above + id) + 1 } ?: 0
 		deepest.also { depth[id] = it }

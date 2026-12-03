@@ -9,7 +9,7 @@ import {
 	type RunFunction,
 	reached,
 	reachOf,
-	recalled,
+	remappedFunctions,
 	steering,
 	visit,
 	written,
@@ -53,7 +53,7 @@ export type AutomationIntent =
 			base: number;
 			function?: SavedFunction;
 			/** Functions it runs, written with it. */
-			called?: readonly { id: string; body: unknown; base: number }[];
+			runFunctions?: readonly { id: string; body: unknown; base: number }[];
 			/** Its function's shown revision. */
 			functionBase?: number;
 			confirmed?: boolean;
@@ -332,8 +332,8 @@ function judgeSave(
 	/** The automation's own function first, then the ones it runs. */
 	const fnWrites = new Map<string, { body: AutomationFunction; base: number; revive?: true }>();
 	if (fnWrite) fnWrites.set(fnWrite.id, fnWrite);
-	const called = intent.kind === "save" ? (intent.called ?? []) : [];
-	for (const each of called) {
+	const runFunctions = intent.kind === "save" ? (intent.runFunctions ?? []) : [];
+	for (const each of runFunctions) {
 		const body = FunctionSchema.safeParse(each.body);
 		if (!body.success) {
 			const path = body.error.issues[0]?.path.join(".") ?? "";
@@ -346,7 +346,7 @@ function judgeSave(
 		fnWrites.set(each.id, { body: body.data, base: each.base });
 	}
 	const pointer = pointerOf(next);
-	const toggle = !sent && called.length === 0 && onlyEnabledMoved(next, held?.body);
+	const toggle = !sent && runFunctions.length === 0 && onlyEnabledMoved(next, held?.body);
 
 	const functionNext = (id: string): AutomationFunction | null =>
 		fnWrites.get(id)?.body ?? functionAt(id)?.body ?? null;
@@ -639,10 +639,10 @@ function judgeCarry(
 		const at = landing.get(source);
 		if (!body || at === undefined || built.has(source)) return;
 		built.add(source);
-		const steps = recalled(body, (callee) => land(callee) ?? callee);
+		const steps = remappedFunctions(body, (target) => land(target) ?? target);
 		const landed = FunctionSchema.parse({ name: body.name, params: body.params, steps });
 		fnPuts.push(putFunction(at, landed, functionAt(at)?.revision ?? 0, { revive: true, unfit: true }));
-		for (const callee of functionsRunBy(body)) build(callee);
+		for (const target of functionsRunBy(body)) build(target);
 	};
 	const puts: OwnerWrite[] = [];
 	for (const [id, automation] of wanted) {

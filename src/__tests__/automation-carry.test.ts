@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import vectors from "../../tests/fixtures/automation-carry/vectors.json" with { type: "json" };
 import { openAutomationPair } from "../gateway/compose/composeAutomations.js";
-import { FUNCTION_UNUSED_KEEP_MS } from "../gateway/computed/automations.js";
+import { FUNCTION_UNUSED_MS } from "../gateway/computed/automations.js";
 import { FUNCTION_LEFT, FUNCTION_UNNAMED } from "../gateway/computed/automationValidity.js";
 import { placeholdersOver } from "../gateway/liveConsole/placeholders.js";
 import { createConsoleRegistry } from "../gateway/liveConsole/registry.js";
@@ -289,15 +289,15 @@ describe("a carry claiming a derived id", () => {
 	});
 });
 
-describe("a carry through calls", () => {
-	const calling = (name: string, ...callees: string[]) => ({
+describe("a carry through runs", () => {
+	const running = (name: string, ...targets: string[]) => ({
 		name,
 		params: [],
 		steps: [
 			{
 				kind: "try",
 				steps: [tell],
-				catch: callees.map((callee) => ({ kind: "run_function", function: callee })),
+				catch: targets.map((target) => ({ kind: "run_function", function: target })),
 			},
 		],
 	});
@@ -313,13 +313,13 @@ describe("a carry through calls", () => {
 	};
 	const c = carryId("chime");
 
-	it("lands a called function beside a stayer's of its id, and the call follows it there", () => {
+	it("lands a run function beside a stayer's of its id, and the run follows it there", () => {
 		const { automations, functions } = destination([
 			["clock", "chimes"],
 			["chime", "function", "Stays"],
 		]);
 		const moved = carry(automations, [
-			["warm-up", calling("Moved", "chime")],
+			["warm-up", running("Moved", "chime")],
 			["chime", fn("Called")],
 		]);
 
@@ -334,12 +334,12 @@ describe("a carry through calls", () => {
 		);
 	});
 
-	it("binds a call whose function did not come to no stayer's, and the automation reads why", () => {
+	it("binds a run whose function did not come to no stayer's, and the automation reads why", () => {
 		const { automations, functions } = destination([
 			["clock", "chimes"],
 			["chime", "function", "Stays"],
 		]);
-		carry(automations, [["warm-up", calling("Moved", "chime")]]);
+		carry(automations, [["warm-up", running("Moved", "chime")]]);
 
 		expect(calls(automations, "warm-up")).toEqual([c]);
 		expect(automations.invalidOf("a")).toBe(FUNCTION_LEFT);
@@ -351,7 +351,7 @@ describe("a carry through calls", () => {
 		);
 	});
 
-	it("lands a pointer and a call whose function did not come where nothing is held, never on a function a let-go kept", () => {
+	it("lands a pointer and a run whose function did not come where nothing is held, never on a function a let-go left", () => {
 		const { automations, functions } = destination([
 			["chime", "function", "Kept"],
 			["bell", "function", "Kept too"],
@@ -362,7 +362,7 @@ describe("a carry through calls", () => {
 				{ id: "a", automation: AutomationSchema.parse(SHAPES.event) },
 				{ id: "b", automation: AutomationSchema.parse({ ...SHAPES.event, actions: SHAPES.chimes?.actions }) },
 			],
-			functions: [{ id: "warm-up", function: FunctionSchema.parse(calling("Moved", "bell")) }],
+			functions: [{ id: "warm-up", function: FunctionSchema.parse(running("Moved", "bell")) }],
 		});
 		const pointed = automations.list().find((record) => record.id === "b")?.body;
 
@@ -380,18 +380,18 @@ describe("a carry through calls", () => {
 		);
 	});
 
-	it("writes over no function a move in place keeps, lands an arriving function beside it, and binds no arriving call to one that did not come", () => {
+	it("writes over no function a move in place holds, lands an arriving function beside it, and binds no arriving run to one that did not come", () => {
 		const k = carryId("x");
 		const { automations, functions, revisionOf } = destination(
 			[
 				["a", "event"],
 				["x", "flat"],
 				["warm-up", "function", "Held"],
-				[k, "function", "Held callee"],
+				[k, "function", "Held target"],
 				["chime", "function", "Held too"],
 			],
 			{ at: 1_000 },
-			{ "warm-up": calling("Held", k, "chime") },
+			{ "warm-up": running("Held", k, "chime") },
 		);
 		const runs = (fn: string) =>
 			AutomationSchema.parse({ ...SHAPES.event, actions: [{ kind: "run_function", function: fn }] });
@@ -404,8 +404,8 @@ describe("a carry through calls", () => {
 			],
 			functions: [
 				{ id: "x", function: FunctionSchema.parse(fn("Moved")) },
-				{ id: "warm-up", function: FunctionSchema.parse(calling("Stale", k, "chime")) },
-				{ id: "bell", function: FunctionSchema.parse(calling("Bell", "chime")) },
+				{ id: "warm-up", function: FunctionSchema.parse(running("Stale", k, "chime")) },
+				{ id: "bell", function: FunctionSchema.parse(running("Bell", "chime")) },
 			],
 		});
 
@@ -416,7 +416,7 @@ describe("a carry through calls", () => {
 		expect([calls(automations, "bell"), automations.invalidOf("c")]).toEqual([[carryId("chime")], FUNCTION_LEFT]);
 		expect(functions()).toEqual(
 			[
-				[k, "Held callee"],
+				[k, "Held target"],
 				[carryId(k), "Moved"],
 				["bell", "Bell"],
 				["chime", "Held too"],
@@ -448,7 +448,7 @@ describe("a carry through calls", () => {
 						{ id: "a", automation: runs("chime") },
 						{ id: "b", automation: runs("warm-up") },
 					],
-					functions: [{ id: "warm-up", function: FunctionSchema.parse(calling("Moved", "chime")) }],
+					functions: [{ id: "warm-up", function: FunctionSchema.parse(running("Moved", "chime")) }],
 				});
 			const rows = () => [
 				automations.list().map((record) => [record.id, pointerOf(record.body)?.function, record.revision]),
@@ -493,10 +493,10 @@ describe("a carry through calls", () => {
 				["a", "event"],
 				["x", "flat"],
 				["warm-up", "function", "Held"],
-				[k, "function", "Held callee"],
+				[k, "function", "Held target"],
 			],
 			{ at: 1_000 },
-			{ "warm-up": calling("Held", k) },
+			{ "warm-up": running("Held", k) },
 		);
 		automations.write({
 			kind: "carry",
@@ -512,22 +512,22 @@ describe("a carry through calls", () => {
 			],
 			functions: [
 				{ id: "x", function: FunctionSchema.parse(fn("Moved")) },
-				{ id: k, function: FunctionSchema.parse(fn("Stale callee")) },
-				{ id: "warm-up", function: FunctionSchema.parse(calling("Stale", k)) },
+				{ id: k, function: FunctionSchema.parse(fn("Stale target")) },
+				{ id: "warm-up", function: FunctionSchema.parse(running("Stale", k)) },
 			],
 		});
 
 		expect([revisionOf(k), revisionOf("warm-up")]).toEqual([1, 1]);
 		expect(functions()).toEqual(
 			[
-				[k, "Held callee"],
+				[k, "Held target"],
 				[carryId(k), "Moved"],
 				["warm-up", "Held"],
 			].sort(),
 		);
 	});
 
-	it("judges a move over functions that call each other many ways without walking every way", () => {
+	it("judges a move over functions that run each other many ways without walking every way", () => {
 		const ids = Array.from({ length: 32 }, (_, at) => `f${at}`);
 		const bodies = Object.fromEntries(
 			ids.map((id, at) => [
@@ -538,7 +538,7 @@ describe("a carry through calls", () => {
 					steps:
 						at === 31
 							? [tell]
-							: ids.slice(at + 1, at + 9).map((callee) => ({ kind: "run_function", function: callee })),
+							: ids.slice(at + 1, at + 9).map((target) => ({ kind: "run_function", function: target })),
 				},
 			]),
 		);
@@ -564,25 +564,25 @@ describe("a carry through calls", () => {
 		expect(moved.written).toBe(true);
 	});
 
-	it("keeps what its own function calls as held in a move in place, and writes no second copy", () => {
+	it("holds what its own function runs as held in a move in place, and writes no second copy", () => {
 		const { automations, functions, revisionOf } = destination(
 			[
 				["a", "event"],
 				["warm-up", "function", "Held"],
-				["chime", "function", "Held callee"],
+				["chime", "function", "Held target"],
 			],
 			{ at: 1_000 },
-			{ "warm-up": calling("Held", "chime") },
+			{ "warm-up": running("Held", "chime") },
 		);
 		carry(automations, [
-			["warm-up", calling("Stale", "chime")],
-			["chime", fn("Stale callee")],
+			["warm-up", running("Stale", "chime")],
+			["chime", fn("Stale target")],
 		]);
 
 		expect([calls(automations, "warm-up"), automations.invalidOf("a")]).toEqual([["chime"], null]);
 		expect([functions(), revisionOf("warm-up"), revisionOf("chime")]).toEqual([
 			[
-				["chime", "Held callee"],
+				["chime", "Held target"],
 				["warm-up", "Held"],
 			],
 			1,
@@ -590,15 +590,15 @@ describe("a carry through calls", () => {
 		]);
 	});
 
-	it("takes the id of a held function only a moving automation's function calls", () => {
+	it("takes the id of a held function only a moving automation's function runs", () => {
 		const { automations, functions } = destination(
 			[
 				["gone", "event"],
 				["warm-up", "function", "Old"],
-				["chime", "function", "Old callee"],
+				["chime", "function", "Old target"],
 			],
 			{ at: 1_000 },
-			{ "warm-up": calling("Old", "chime") },
+			{ "warm-up": running("Old", "chime") },
 		);
 		automations.write({
 			kind: "carry",
@@ -618,7 +618,7 @@ describe("a carry through calls", () => {
 });
 
 describe("a carried function with no name", () => {
-	it("reads invalid for every automation when a move lands it shared or called", () => {
+	it("reads invalid for every automation when a move lands it shared or run", () => {
 		const { automations } = destination([]);
 		const points = (fn: string) =>
 			AutomationSchema.parse({ ...SHAPES.event, actions: [{ kind: "run_function", function: fn }] });
@@ -647,14 +647,14 @@ describe("a carried function with no name", () => {
 	});
 });
 
-describe("a function reached only through calls", () => {
-	const calling = (name: string, callee: string) => ({
+describe("a function reached only through runs", () => {
+	const running = (name: string, target: string) => ({
 		name,
 		params: [],
-		steps: [{ kind: "run_function", function: callee }],
+		steps: [{ kind: "run_function", function: target }],
 	});
 
-	it("is listed with who calls it and whether a reacher moves, and is swept with what called it once nothing runs either", () => {
+	it("is listed with who runs it and whether a reacher moves, and is swept with what ran it once nothing runs either", () => {
 		const now = { at: 1_000 };
 		const { automations, functions } = destination(
 			[
@@ -665,11 +665,11 @@ describe("a function reached only through calls", () => {
 				["bell", "function", "Bell"],
 			],
 			now,
-			{ "warm-up": calling("Warm up", "chime"), idle: calling("Idle", "bell") },
+			{ "warm-up": running("Warm up", "chime"), idle: running("Idle", "bell") },
 		);
-		const listed = automations.listing().functions.map((row) => [row.id, row.users, row.callers, row.moves]);
+		const listed = automations.listing().functions.map((row) => [row.id, row.users, row.runBy, row.moves]);
 		automations.sweepFunctions();
-		now.at += FUNCTION_UNUSED_KEEP_MS;
+		now.at += FUNCTION_UNUSED_MS;
 		automations.sweepFunctions();
 
 		expect(listed).toEqual([
@@ -694,7 +694,7 @@ describe("a carried function written unfit", () => {
 		});
 		automations.write({
 			kind: "carry",
-			rows: ["hole", "field"].map((id) => ({
+			rows: ["placeholder", "field"].map((id) => ({
 				id,
 				automation: AutomationSchema.parse({
 					enabled: true,
@@ -703,13 +703,13 @@ describe("a carried function written unfit", () => {
 				}),
 			})),
 			functions: [
-				{ id: "hole-fn", function: FunctionSchema.parse(telling("{nowhere}")) },
+				{ id: "placeholder-fn", function: FunctionSchema.parse(telling("{nowhere}")) },
 				{ id: "field-fn", function: FunctionSchema.parse(telling("{event.repo}")) },
 			],
 		});
 
 		expect(automations.rows().map((row) => [row.id, row.invalid, row.errors])).toEqual([
-			["hole", undefined, 1],
+			["placeholder", undefined, 1],
 			["field", undefined, 1],
 		]);
 		expect(automations.listing().automations.map((row) => row.errors)).toEqual([1, 1]);
@@ -734,7 +734,7 @@ describe("a sealed carry from a newer build", () => {
 });
 
 describe("a function a let-go left without users", () => {
-	it("is kept unlisted for a week, then swept, and one a user still runs is never swept", () => {
+	it("stays unlisted for a week, then is swept, and one a user still runs is never swept", () => {
 		const now = { at: 1_000 };
 		const { automations, functions } = destination(
 			[
@@ -749,9 +749,9 @@ describe("a function a let-go left without users", () => {
 		automations.sweepFunctions();
 		const left = functions();
 		const listed = automations.listing().functions.map((row) => row.id);
-		now.at += FUNCTION_UNUSED_KEEP_MS - 1;
+		now.at += FUNCTION_UNUSED_MS - 1;
 		automations.sweepFunctions();
-		const kept = functions();
+		const afterWeek = functions();
 		now.at += 1;
 		automations.sweepFunctions();
 
@@ -759,7 +759,7 @@ describe("a function a let-go left without users", () => {
 			["chime", "Chime"],
 			["warm-up", "Warm up"],
 		];
-		expect([left, listed, kept]).toEqual([both, ["chime"], both]);
+		expect([left, listed, afterWeek]).toEqual([both, ["chime"], both]);
 		expect(functions()).toEqual([["chime", "Chime"]]);
 	});
 });

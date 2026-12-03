@@ -327,7 +327,7 @@ class AutomationDraftTest {
 	}
 
 	@Test
-	fun aRefusedSaveOffersWhatIsHeldAsksForAGoAheadOrMarksTheHoleItFailedOn() {
+	fun aRefusedSaveOffersWhatIsHeldAsksForAGoAheadOrMarksThePlaceholderItFailedOn() {
 		val opened = automationDraftOf(row("a", event(reason("mention")), revision = 2L), HERE)!!
 		val draft = opened.withAction(opened.steps[0].key, quietly)
 		val newer = row("a", event(reason("review_requested")), revision = 5L)
@@ -337,7 +337,7 @@ class AutomationDraftTest {
 		val save = outcomeOf(refused, draft, false, HERE) as AutomationOutcome.Offer
 		val delete = outcomeOf(refused, draft, deleting = true, HERE) as AutomationOutcome.Offer
 		val asks = outcomeOf(AutomationSaved.Refused("confirm", confirm = listOf("Send to IFTTT")), draft, false, HERE)
-		val hole = outcomeOf(AutomationSaved.Refused("no name x here", placeholder =refusedPlaceholderOf(span)), draft, false, HERE)
+		val placeholder = outcomeOf(AutomationSaved.Refused("no name x here", placeholder =refusedPlaceholderOf(span)), draft, false, HERE)
 
 		assertEquals(5L, save.draft.revision)
 		assertEquals(listOf(reason("mention")), save.draft.conditions)
@@ -353,7 +353,7 @@ class AutomationDraftTest {
 			outcomeOf(AutomationSaved.Refused("same", row("a", event(), revision = 2L)), draft, false, HERE),
 		)
 		assertEquals(AutomationOutcome.Said(AutomationSaid.Confirm(listOf("Send to IFTTT"))), asks)
-		assertEquals(AutomationOutcome.Said(AutomationSaid.Placeholder(draft.steps[0].key, "message", 3, 6, "no name x here", "")), hole)
+		assertEquals(AutomationOutcome.Said(AutomationSaid.Placeholder(draft.steps[0].key, "message", 3, 6, "no name x here", "")), placeholder)
 	}
 
 	@Test
@@ -763,7 +763,7 @@ class AutomationPartsTest {
 		val body = javaClass.classLoader!!.getResourceAsStream("protocol/automation-list-result-serves.json")!!.bufferedReader().use { it.readText() }
 		val served = wireJson.decodeFromString<ConsoleAutomationListResult>(body).serves
 		val offer = offerOf(served, away = false)
-		val called = AutomationAction.RunFunction(
+		val runFunction = AutomationAction.RunFunction(
 			"warm-up",
 			args = buildJsonObject { put("room", "aa:bb:cc:dd:ee:01") },
 		)
@@ -771,14 +771,14 @@ class AutomationPartsTest {
 			AutomationAction.TellAssistant("quietly", "It is {value}"),
 			AutomationAction.DeviceSet("aa:bb:cc:dd:ee:ff", "toggle"),
 			AutomationAction.IftttTrigger("door_open", value2 = "two"),
-			called,
+			runFunction,
 		)
 		val drafts = stored.map { actionDraftOf(it, offer) }
 
 		assertEquals(listOf(true, true, true, false), offer.actions.map { it.drawable })
 		assertEquals(listOf(true, true, true, false), drafts.map { it is ActionDraft.Filled })
-		assertEquals(ActionDraft.Unsupported(called), drafts.last())
-		assertEquals("Run function", offer.labelOf(kindOf(called)))
+		assertEquals(ActionDraft.Unsupported(runFunction), drafts.last())
+		assertEquals("Run function", offer.labelOf(kindOf(runFunction)))
 		assertEquals(listOf("tell_assistant", "device_set", "ifttt_trigger"), addableActions(offer, emptyList()).map { it.kind })
 		assertEquals(stored, drafts.map { actionOf(it, offer) })
 		assertEquals(SANDBOX_SERVES.actions, served.actions)
@@ -840,9 +840,9 @@ class AutomationPartsTest {
 	}
 
 	@Test
-	fun aTextWithAHoleShowsWhatTheGatewayMadeOfItAndAPlainOneAsksNothing() {
-		val answered = { filled: String?, hole: AutomationPreviewPlaceholder? ->
-			PreviewRead(ConsoleAutomationPreviewResult(0L, 0L, emptyList(), filled = filled, placeholder = hole))
+	fun aTextWithAPlaceholderShowsWhatTheGatewayMadeOfItAndAPlainOneAsksNothing() {
+		val answered = { filled: String?, placeholder: AutomationPreviewPlaceholder? ->
+			PreviewRead(ConsoleAutomationPreviewResult(0L, 0L, emptyList(), filled = filled, placeholder = placeholder))
 		}
 		val text = "It is {valu} out"
 
