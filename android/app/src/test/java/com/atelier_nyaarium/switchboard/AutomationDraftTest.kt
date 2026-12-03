@@ -92,6 +92,8 @@ import com.atelier_nyaarium.switchboard.assistant.triggerDraftOf
 import com.atelier_nyaarium.switchboard.assistant.triggerHint
 import com.atelier_nyaarium.switchboard.assistant.triggerIssue
 import com.atelier_nyaarium.switchboard.assistant.triggerOf
+import com.atelier_nyaarium.switchboard.assistant.readKept
+import com.atelier_nyaarium.switchboard.assistant.withReadType
 import com.atelier_nyaarium.switchboard.assistant.unopenedLine
 import com.atelier_nyaarium.switchboard.assistant.usesText
 import com.atelier_nyaarium.switchboard.assistant.withValue
@@ -559,7 +561,7 @@ class AutomationPartsTest {
 	}
 
 	@Test
-	fun anExpressionPreviewAsksWhileIncompleteAndLandsOnlyForTheSourceAndTypeItAsked() {
+	fun anExpressionPreviewAsksWhileIncompleteAndLandsOnlyForTheSourceItAsked() {
 		val number = TriggerDraft.Expression("queues.max(\"backlog\")", ExpressionType.NUMBER)
 		val filled = number.copy(band = number.band.copy(threshold = "500"))
 		val answer = { preview: AutomationExpressionPreview -> ConsoleAutomationPreviewResult(0L, 0L, emptyList(), expression = preview) }
@@ -584,7 +586,7 @@ class AutomationPartsTest {
 			expressionSaidOf(filled, read(number, twelve)),
 		)
 		assertEquals(
-			ExpressionSaid.Value(ValueLine("Evaluates to: ", "\"ok\"", ValueType.TEXT, " (Text)"), "Type mismatch: expected Number, got Text"),
+			ExpressionSaid.Value(ValueLine("Evaluates to: ", "\"ok\"", ValueType.TEXT, " (Text)"), "Type mismatch: expected Boolean or Number, got Text"),
 			expressionSaidOf(number, read(number, text)),
 		)
 		assertEquals(
@@ -592,9 +594,48 @@ class AutomationPartsTest {
 			expressionSaidOf(number, read(number, AutomationExpressionPreview(issue = AutomationExpressionIssue(0L, 6L, "unknown name")))),
 		)
 		assertEquals(null, expressionSaidOf(number.copy(source = "queues"), read(number, twelve)))
-		assertEquals(null, expressionSaidOf(number.copy(type = ExpressionType.BOOLEAN), read(number, twelve)))
 		assertEquals(null, expressionSaidOf(number, PreviewRead(answer(twelve))))
 		assertEquals(null, expressionSaidOf(number, read(number, twelve).copy(failed = true)))
+	}
+
+	@Test
+	fun anExpressionTakesTheTypeItEvaluatesToAndKeepsItsBand() {
+		val source = "queues.max(\"backlog\")"
+		val number = TriggerDraft.Expression(source, ExpressionType.NUMBER, BandDraft("below", "500", "50"))
+		val boolean = number.copy(type = ExpressionType.BOOLEAN)
+		val ask = { trigger: TriggerDraft.Expression -> previewAsk(expressionAsk(trigger, FULL), null, null) }
+		val read = { preview: AutomationExpressionPreview ->
+			PreviewRead(ConsoleAutomationPreviewResult(0L, 0L, emptyList(), expression = preview), asked = ask(boolean))
+		}
+		val twelve = read(AutomationExpressionPreview(shown = "12", type = "Number", mismatch = true))
+		val unfit = listOf(
+			PreviewRead(),
+			twelve.copy(failed = true),
+			read(AutomationExpressionPreview(shown = "\"ok\"", type = "Text", mismatch = true)),
+			read(AutomationExpressionPreview(issue = AutomationExpressionIssue(0L, 6L, "unknown name"))),
+		)
+
+		assertEquals(number, withReadType(boolean, twelve))
+		assertEquals(boolean, withReadType(number, read(AutomationExpressionPreview(shown = "true", type = "Boolean"))))
+		assertEquals(unfit.map { number }, unfit.map { withReadType(number, it) })
+		assertEquals(boolean.copy(source = "other"), withReadType(boolean.copy(source = "other"), twelve))
+		// The new type's ask keeps the value drawn.
+		assertEquals(twelve, readKept(twelve, ask(number)))
+		assertEquals(PreviewRead(), readKept(twelve, ask(number.copy(source = "other"))))
+		assertEquals(PreviewRead(), readKept(twelve, previewAsk(expressionAsk(number, FULL), "{value}", null)))
+	}
+
+	@Test
+	fun aTypeFromThePreviewAloneChangesNothingAndATypedBandDoes() {
+		val number = TriggerDraft.Expression("x", ExpressionType.NUMBER, BandDraft("below", "500", "50"))
+		val opened = eventDraft().copy(trigger = number)
+		val fresh = opened.copy(trigger = TriggerDraft.Expression("x", ExpressionType.BOOLEAN))
+		val flipped = TriggerDraft.Expression("x", ExpressionType.NUMBER)
+
+		assertEquals(false, opened.copy(trigger = number.copy(type = ExpressionType.BOOLEAN)).changedFrom(opened))
+		assertEquals(false, opened.copy(trigger = flipped).changedFrom(fresh))
+		assertEquals(true, opened.copy(trigger = flipped.copy(band = number.band)).changedFrom(fresh))
+		assertEquals(true, opened.copy(trigger = number.copy(source = "y")).changedFrom(opened))
 	}
 
 	@Test

@@ -15,6 +15,7 @@ import com.atelier_nyaarium.switchboard.proto.AutomationConditionServes
 import com.atelier_nyaarium.switchboard.proto.AutomationGateServes
 import com.atelier_nyaarium.switchboard.proto.AutomationFunctionRow
 import com.atelier_nyaarium.switchboard.proto.AutomationServes
+import com.atelier_nyaarium.switchboard.proto.AutomationExpressionPreview
 import com.atelier_nyaarium.switchboard.proto.AutomationTrigger
 import com.atelier_nyaarium.switchboard.proto.AutomationTriggerName
 import com.atelier_nyaarium.switchboard.proto.ConsoleOp
@@ -397,6 +398,12 @@ internal fun unkeyed(trigger: TriggerDraft): TriggerDraft = when (trigger) {
 	is TriggerDraft.Time, is TriggerDraft.Interval -> trigger
 }
 
+/** An expression's type follows its source. */
+internal fun sameTrigger(held: TriggerDraft, opened: TriggerDraft): Boolean {
+	val typed = if (held is TriggerDraft.Expression && opened is TriggerDraft.Expression) opened.copy(type = held.type) else opened
+	return unkeyed(held) == unkeyed(typed)
+}
+
 /** An event's time fields alone. */
 internal fun eventTimesIssue(event: TriggerDraft.Event): String? = gateIssue(event.gate, GateKind.EVENT)
 
@@ -551,16 +558,34 @@ internal fun expressionAsk(trigger: TriggerDraft.Expression, offer: AutomationOf
 	)
 }
 
-/** Null until an answer for this source and type. */
+/** Null until an answer for this source. */
+private fun expressionRead(trigger: TriggerDraft.Expression, read: PreviewRead): AutomationExpressionPreview? {
+	val asked = read.asked?.trigger as? AutomationTrigger.Expression
+	return read.answer?.expression.takeIf { asked?.source == trigger.source && !read.failed }
+}
+
+/** The evaluated type; any other keeps the held one. */
+internal fun withReadType(trigger: TriggerDraft.Expression, read: PreviewRead): TriggerDraft.Expression {
+	val got = expressionRead(trigger, read)?.takeIf { it.issue == null }?.type
+	return trigger.copy(type = ExpressionType.entries.find { it.label == got } ?: trigger.type)
+}
+
+/** An expression's own answer outlives its other fields' edits. */
+internal fun readKept(read: PreviewRead, ask: ConsoleOp.AutomationPreview?): PreviewRead {
+	val source = (ask?.trigger as? AutomationTrigger.Expression)?.source
+	val kept = source != null && source == (read.asked?.trigger as? AutomationTrigger.Expression)?.source &&
+		ask.text == null && read.asked.text == null && ask.condition == null && read.asked.condition == null
+	return if (kept) read else PreviewRead()
+}
+
 internal fun expressionSaidOf(trigger: TriggerDraft.Expression, read: PreviewRead): ExpressionSaid? {
-	val asked = read.asked?.trigger as? AutomationTrigger.Expression ?: return null
-	if (asked.source != trigger.source || asked.type != trigger.type.wire || read.failed) return null
-	val answer = read.answer?.expression ?: return null
+	val answer = expressionRead(trigger, read) ?: return null
 	answer.issue?.let { return ExpressionSaid.Issue(issueText(it.message), it.start.toInt(), it.end.toInt()) }
 	val shown = answer.shown ?: return null
 	val got = answer.type
 	val line = ValueLine("Evaluates to: ", shown, valueTypeNamed(got), got?.let { " ($it)" }.orEmpty())
-	val mismatch = if (answer.mismatch == true) "Type mismatch: expected ${trigger.type.label}, got ${got ?: "Nothing"}" else null
+	val types = ExpressionType.entries.map { it.label }
+	val mismatch = "Type mismatch: expected ${types.joinToString(" or ")}, got $got".takeIf { got != null && got !in types }
 	return ExpressionSaid.Value(line, mismatch)
 }
 

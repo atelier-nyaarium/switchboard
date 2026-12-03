@@ -43,7 +43,7 @@ private const val PREVIEW_DEBOUNCE_MS = 400L
 internal fun previewRead(ops: AutomationOps, gatewayId: String, ask: ConsoleOp.AutomationPreview?): PreviewRead {
 	var read by remember(gatewayId) { mutableStateOf(PreviewRead()) }
 	LaunchedEffect(gatewayId, ask) {
-		read = PreviewRead()
+		read = readKept(read, ask)
 		val asked = ask ?: return@LaunchedEffect
 		delay(PREVIEW_DEBOUNCE_MS)
 		val answer = ops.preview(gatewayId, asked)
@@ -142,6 +142,7 @@ internal fun AutomationEditorPage(
 
 	val edit: ((AutomationDraft) -> AutomationDraft) -> Unit = { change -> draft = change(draft) }
 
+	LaunchedEffect(triggerRead, busy) { if (!busy) edit { it.onExpression { held -> withReadType(held, triggerRead) } } }
 	ScriptParses(ops, gatewayId, draft, offer, edit)
 	val functions = offer.functions
 	if (draft.picking && functions != null) {

@@ -1,5 +1,6 @@
 package com.atelier_nyaarium.switchboard
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -15,6 +16,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 
 /** Field and rows share one label. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -26,6 +29,8 @@ internal fun <T> PickMenu(
 	labelOf: (T) -> String,
 	onPick: (T) -> Unit,
 	trailingOf: (T) -> String? = { null },
+	/** One line under its label. */
+	underOf: (T) -> String? = { null },
 	enabled: Boolean = true,
 	enabledOf: (T) -> Boolean = { true },
 	placeholder: String? = null,
@@ -51,7 +56,20 @@ internal fun <T> PickMenu(
 			for (choice in choices) {
 				DropdownMenuItem(
 					enabled = enabledOf(choice),
-					text = { Text(labelOf(choice)) },
+					text = {
+						Column {
+							Text(labelOf(choice))
+							underOf(choice)?.let { under ->
+								Text(
+									under,
+									style = MaterialTheme.typography.bodySmall,
+									color = if (enabledOf(choice)) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
+									maxLines = 1,
+									overflow = TextOverflow.Ellipsis,
+								)
+							}
+						}
+					},
 					trailingIcon = trailingOf(choice)?.let { note ->
 						{
 							Text(

@@ -1,6 +1,7 @@
 package com.atelier_nyaarium.switchboard.assistant
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -193,10 +194,13 @@ private fun Field(
 
 @Composable
 private fun ToolRow(tool: McpTool) {
-	Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-		Text(tool.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
-		for (tag in toolTags(tool)) {
-			Text(tag, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+	Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+		Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+			Text(tool.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
+			for (tag in toolTags(tool)) {
+				Text(tag, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+			}
 		}
+		ServerDescription(tool.description, lines = 1)
 	}
 }

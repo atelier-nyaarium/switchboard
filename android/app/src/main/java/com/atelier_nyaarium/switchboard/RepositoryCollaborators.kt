@@ -296,6 +296,8 @@ internal class ChatRepositoryAutomationHost(private val repo: ChatRepository) : 
 
 	override suspend fun carried(gatewayId: String, write: suspend () -> Unit): Boolean =
 		repo.assistantOps.carriedWrite(gatewayId, write)
+
+	override suspend fun usersMoved(gatewayId: String) = repo.mcpOps.refreshServed(gatewayId)
 }
 
 internal class ChatRepositoryAssistantHost(private val repo: ChatRepository) : AssistantHost {

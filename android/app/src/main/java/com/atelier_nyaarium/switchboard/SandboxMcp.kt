@@ -29,8 +29,10 @@ internal const val SANDBOX_FAILING_WATCH = "sandbox-deploys"
 private val TOOLS = listOf(
 	McpTool(
 		name = "queue_status",
+		description = "Reads every queue in a region.\n\nAnswers each queue's backlog, whether it is paused, and the build that serves it. " +
+			"Counts are up to a minute old. A region with no queues answers an empty list, and a paused queue keeps its backlog.",
 		inputSchema = Json.parseToJsonElement(
-			"""{"type":"object","required":["region"],"properties":{"region":{"enum":["eu","us"]},"limit":{"type":"integer"},""" +
+			"""{"type":"object","required":["region"],"properties":{"region":{"enum":["eu","us"],"description":"Where the queues run."},"limit":{"type":"integer"},""" +
 				""""paused":{"type":"boolean"},"filter":{"type":"object"}}}""",
 		),
 		readOnly = true,
@@ -39,8 +41,9 @@ private val TOOLS = listOf(
 	McpTool(name = "deploy_status", readOnly = true, destructive = false),
 	McpTool(
 		name = "retry_job",
+		description = "Puts a queue's failed jobs back in line.",
 		inputSchema = Json.parseToJsonElement(
-			"""{"type":"object","required":["queue"],"properties":{"queue":{"type":"string"},"tries":{"type":"integer"},""" +
+			"""{"type":"object","required":["queue"],"properties":{"queue":{"type":"string","description":"The queue's name, as queue_status lists it."},"tries":{"type":"integer"},""" +
 				""""force":{"type":"boolean"}}}""",
 		),
 		readOnly = false,

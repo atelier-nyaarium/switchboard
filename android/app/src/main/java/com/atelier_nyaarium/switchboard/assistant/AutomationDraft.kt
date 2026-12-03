@@ -283,7 +283,7 @@ internal data class AutomationDraft(
 	private fun savedRetry(): Long? = retryForMin.trim().toLongOrNull()
 
 	fun changedFrom(opened: AutomationDraft): Boolean =
-		unkeyed(trigger) != unkeyed(opened.trigger) ||
+		!sameTrigger(trigger, opened.trigger) ||
 			unkeyed(steps) != unkeyed(opened.steps) ||
 			enabled != opened.enabled ||
 			runs != opened.runs ||

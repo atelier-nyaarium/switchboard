@@ -28,6 +28,13 @@ class ValueLineTest {
 	}
 
 	@Test
+	fun onlyALoneValueWithALineBreakIsABlock() {
+		val filled = listOf("Hi Sam", "Hi Sam\nBye").map { TextPreview.Filled(it).line.block }
+		assertEquals(listOf(false, true), filled)
+		assertEquals(false, ValueLine("Evaluates to: ", "a\nb", ValueType.TEXT).block)
+	}
+
+	@Test
 	fun aMismatchNamesBothTypesAndAWaitSaysItsRange() {
 		assertEquals("Type mismatch: expected Number, but the trigger gives Text.", paramMismatchLine("number", GivenType.TEXT))
 		assertEquals("count: type mismatch, expected Number, but the trigger gives Text.", argMismatchLine("count", "number", GivenType.TEXT))

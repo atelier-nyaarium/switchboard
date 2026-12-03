@@ -195,6 +195,16 @@ class McpRulesTest {
 	}
 
 	@Test
+	fun aServersDescriptionsReachItsFieldsAndAnAbsentOneDrawsNothing() {
+		val schema = json("""{"type":"object","properties":{"a":{"type":"string","description":"First"},"b":{"enum":["x"]}}}""")
+		val fields = argsFormOf(schema) as ArgsForm.Fields
+
+		assertEquals(listOf("First", null), fields.fields.map { it.description })
+		assertEquals(listOf("One Two", "One\n\nTwo"), listOf(false, true).map { describedText(" One\n\nTwo ", it) })
+		assertEquals(listOf(null, null, null), listOf(describedText(null, false), describedText(" ", false), describedText("\n", true)))
+	}
+
+	@Test
 	fun aWatchPastItsLimitsSaysSoAndIsNotSent() {
 		val watch = WatchDraft(id = "w", name = "Queues", tool = "bare")
 		val most = Protocol.Wire.MCP_INTERVAL_MAX_MIN

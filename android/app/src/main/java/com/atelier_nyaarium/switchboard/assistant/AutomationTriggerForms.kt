@@ -308,14 +308,6 @@ private fun ExpressionForm(
 		edit { it.copy(text = TextRef.TRIGGER_SOURCE) }
 	}
 	ExpressionSaidBlock(said)
-	Text("Expression type", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-	ChoiceRow(
-		choices = ExpressionType.entries,
-		picked = trigger.type,
-		labelOf = { it.label },
-		enabledOf = { enabled },
-		onPick = { type -> edit { it.onExpression { held -> held.copy(type = type) } } },
-	)
 	val onGate: ((GateDraft) -> GateDraft) -> Unit = { change -> edit { it.withGate(change) } }
 	when (trigger.type) {
 		ExpressionType.NUMBER -> BandFields(trigger.band, "", enabled, { change -> edit { it.withBand(change) } }) {

@@ -152,6 +152,12 @@ internal class McpOps(
 		}
 	}
 
+	/** Silent where MCP is not served. */
+	suspend fun refreshServed(gatewayId: String) = when (state.value.gateways.entry(gatewayId)?.mcpWatches) {
+		null, GatewayList.NotServed -> Unit
+		GatewayList.Unread, GatewayList.Unreachable, is GatewayList.Listed -> refresh(gatewayId)
+	}
+
 	/** Reads its server again. */
 	suspend fun readTools(gatewayId: String, connectionId: String) {
 		val ticket = slots.begin(gatewayId, McpSlot.Tools(connectionId))

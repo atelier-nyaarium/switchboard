@@ -47,9 +47,11 @@ import com.atelier_nyaarium.switchboard.proto.ConsoleScriptPrintResult
 import com.atelier_nyaarium.switchboard.proto.Protocol
 import com.atelier_nyaarium.switchboard.assistant.automationGroups
 import com.atelier_nyaarium.switchboard.assistant.runningOn
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -124,6 +126,9 @@ internal interface AutomationHost {
 		write()
 		return true
 	}
+
+	/** Other lists name their users. */
+	suspend fun usersMoved(gatewayId: String)
 }
 
 /** One write's answer, or why there is none. */
@@ -306,14 +311,11 @@ internal class AutomationOps(
 		return when (val written = write(gatewayId, functionMoves) { it.save(gatewayId, op) }) {
 			Written.Moved -> AutomationSaved.Refused(HOME_MOVED)
 			Written.Unreachable -> AutomationSaved.Unreachable
-			is Written.Answered -> {
-				refresh(gatewayId)
-				automationSavedOf(
-					written.answer,
-					op.automationId,
-					foundRow(state.value.gateways.automationOn(gatewayId, op.automationId)),
-				)
-			}
+			is Written.Answered -> automationSavedOf(
+				written.answer,
+				op.automationId,
+				foundRow(state.value.gateways.automationOn(gatewayId, op.automationId)),
+			)
 		}
 	}
 
@@ -400,13 +402,18 @@ internal class AutomationOps(
 		}
 	}
 
-	/** Stored or sent row that moves takes the lock. */
+	/** Takes the lock when moving; re-reads once answered. */
 	private suspend fun <T : Any> write(gatewayId: String, moves: Boolean, call: suspend (AutomationGateway) -> T): Written<T> {
 		if (gatewayId.isBlank()) return Written.Unreachable
 		var answer: T? = null
 		val send: suspend () -> Unit = { answer = host.gateway?.let { client -> attempt { call(client) } } }
 		if (!moves) send() else if (!host.carried(gatewayId, send)) return Written.Moved
-		return answer?.let { Written.Answered(it) } ?: Written.Unreachable
+		val landed = answer ?: return Written.Unreachable
+		coroutineScope {
+			launch { host.usersMoved(gatewayId) }
+			refresh(gatewayId)
+		}
+		return Written.Answered(landed)
 	}
 
 	private suspend fun put(
@@ -421,10 +428,7 @@ internal class AutomationOps(
 		return when (val written = write(gatewayId, moves) { it.put(gatewayId, id, automation, base, confirmed) }) {
 			Written.Moved -> AutomationSaved.Refused(HOME_MOVED)
 			Written.Unreachable -> AutomationSaved.Unreachable
-			is Written.Answered -> {
-				refresh(gatewayId)
-				saved(written.answer)
-			}
+			is Written.Answered -> saved(written.answer)
 		}
 	}
 
@@ -444,7 +448,6 @@ internal class AutomationOps(
 			Written.Moved -> AutomationSaved.Refused(HOME_MOVED)
 			Written.Unreachable -> AutomationSaved.Unreachable
 			is Written.Answered -> {
-				refresh(gatewayId)
 				val deleted = written.answer
 				if (deleted.deleted) AutomationSaved.Stored(null)
 				else AutomationSaved.Refused(deleted.reason ?: "This Gateway did not delete it.", foundRow(state.value.gateways.automationOn(gatewayId, id)))

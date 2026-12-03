@@ -85,6 +85,9 @@ internal fun mcpServers(registry: GatewayRegistry): Map<String, List<McpConnecti
 internal fun connectionLine(row: McpConnectionRow): String? =
 	row.failure?.let(::mcpFailureLine) ?: row.toolCount?.let { "$it ${plural(it, "tool")}" }
 
+/** Null where none is served. */
+internal fun describedText(text: String?, open: Boolean): String? = if (open) text?.trim()?.takeIf { it.isNotEmpty() } else oneLine(text)
+
 internal fun toolTags(tool: McpTool): List<String> =
 	listOfNotNull("readOnly".takeIf { tool.readOnly }, "destructive".takeIf { tool.destructive })
 

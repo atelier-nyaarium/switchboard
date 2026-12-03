@@ -25,7 +25,13 @@ internal sealed interface ArgKind {
 	data object Raw : ArgKind
 }
 
-internal data class ArgField(val name: String, val type: String, val kind: ArgKind, val required: Boolean) {
+internal data class ArgField(
+	val name: String,
+	val type: String,
+	val kind: ArgKind,
+	val required: Boolean,
+	val description: String? = null,
+) {
 	val label: String get() = "$name${if (required) "" else "?"}: $type"
 }
 
@@ -45,15 +51,16 @@ private fun argField(name: String, schema: JsonElement, required: Boolean): ArgF
 	val held = schema as? JsonObject ?: JsonObject(emptyMap())
 	val type = held.text("type")
 	val enum = (held["enum"] as? JsonArray)?.map { it as? JsonPrimitive }?.takeIf { options -> options.isNotEmpty() && options.all { it != null && it !is JsonNull } }
-	return when {
-		enum != null -> ArgField(name, "enum", ArgKind.Choice(enum.filterNotNull()), required)
-		"enum" in held -> ArgField(name, "JSON", ArgKind.Raw, required)
-		type == "string" -> ArgField(name, type, ArgKind.Text, required)
-		type == "integer" -> ArgField(name, type, ArgKind.Integer, required)
-		type == "number" -> ArgField(name, type, ArgKind.Number, required)
-		type == "boolean" -> ArgField(name, type, ArgKind.Choice(BOOLEANS), required)
-		else -> ArgField(name, "JSON", ArgKind.Raw, required)
+	val (shown, kind) = when {
+		enum != null -> "enum" to ArgKind.Choice(enum.filterNotNull())
+		"enum" in held -> "JSON" to ArgKind.Raw
+		type == "string" -> type to ArgKind.Text
+		type == "integer" -> type to ArgKind.Integer
+		type == "number" -> type to ArgKind.Number
+		type == "boolean" -> type to ArgKind.Choice(BOOLEANS)
+		else -> "JSON" to ArgKind.Raw
 	}
+	return ArgField(name, shown, kind, required, held.text("description"))
 }
 
 internal fun argsFormOf(schema: JsonElement?): ArgsForm {

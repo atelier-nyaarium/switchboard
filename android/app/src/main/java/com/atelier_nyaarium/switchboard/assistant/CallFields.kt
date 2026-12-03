@@ -1,5 +1,6 @@
 package com.atelier_nyaarium.switchboard.assistant
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,9 +13,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import com.atelier_nyaarium.switchboard.ArgField
 import com.atelier_nyaarium.switchboard.ArgKind
 import com.atelier_nyaarium.switchboard.EXACT_KEYBOARD
@@ -22,6 +28,7 @@ import com.atelier_nyaarium.switchboard.EXACT_TEXT_KEYBOARD
 import com.atelier_nyaarium.switchboard.GATEWAY_UNREACHABLE
 import com.atelier_nyaarium.switchboard.PickMenu
 import com.atelier_nyaarium.switchboard.ToolsRead
+import com.atelier_nyaarium.switchboard.describedText
 import com.atelier_nyaarium.switchboard.hapticClick
 import com.atelier_nyaarium.switchboard.mcpFailureLine
 import com.atelier_nyaarium.switchboard.proto.McpTool
@@ -49,20 +56,51 @@ internal fun ConnectionPick(label: String, value: String, offer: AutomationOffer
 }
 
 @Composable
+internal fun ToolMenu(
+	label: String,
+	tools: List<McpTool>,
+	value: String,
+	enabled: Boolean = true,
+	enabledOf: (McpTool) -> Boolean = { true },
+	onPick: (String) -> Unit,
+) {
+	val choices = toolChoices(tools, value)
+	val picked = choices.find { it.name == value }
+	PickMenu(
+		label = label,
+		choices = choices,
+		picked = picked,
+		labelOf = { it.name },
+		onPick = { onPick(it.name) },
+		trailingOf = { toolTags(it).joinToString(" ").ifEmpty { null } },
+		underOf = { describedText(it.description, open = false) },
+		enabled = enabled,
+		enabledOf = enabledOf,
+	)
+	ServerDescription(picked?.description)
+}
+
+/** The server's own words; tap expands. */
+@Composable
+internal fun ServerDescription(text: String?, lines: Int = 3) {
+	var open by remember(text) { mutableStateOf(false) }
+	val shown = describedText(text, open) ?: return
+	Text(
+		shown,
+		Modifier.fillMaxWidth().clickable(onClick = hapticClick { open = !open }),
+		style = MaterialTheme.typography.bodySmall,
+		color = MaterialTheme.colorScheme.onSurfaceVariant,
+		maxLines = if (open) Int.MAX_VALUE else lines,
+		overflow = TextOverflow.Ellipsis,
+	)
+}
+
+@Composable
 internal fun ToolPick(label: String, connection: String, value: String, calls: CallTools, enabled: Boolean, onPick: (String) -> Unit) {
 	LaunchedEffect(connection) { if (connection.isNotBlank()) calls.ask(connection) }
 	val read = calls.read(connection)
 	val tools = toolsOf(read)
-	val choices = toolChoices(tools, value)
-	PickMenu(
-		label = label,
-		choices = choices,
-		picked = choices.find { it.name == value },
-		labelOf = { it.name },
-		onPick = { onPick(it.name) },
-		trailingOf = { toolTags(it).joinToString(" ").ifEmpty { null } },
-		enabled = enabled && connection.isNotBlank(),
-	)
+	ToolMenu(label, tools, value, enabled && connection.isNotBlank(), onPick = onPick)
 	when (read) {
 		ToolsRead.Unreachable -> IssueLine(GATEWAY_UNREACHABLE)
 		is ToolsRead.Read -> IssueLine(read.failure?.let(::mcpFailureLine))
@@ -96,6 +134,7 @@ internal fun CallArgsBlock(
 				val arg = view.args[field.name]
 				CallArgRow(field, arg, names, enabled) { next -> onSource(withCallArg(view, field.name, next)) }
 				IssueLine(callArgIssue(field, arg))
+				ServerDescription(field.description)
 			}
 		}
 	}

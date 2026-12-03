@@ -37,8 +37,6 @@ import com.atelier_nyaarium.switchboard.jsonIssue
 import com.atelier_nyaarium.switchboard.mcpNameIssue
 import com.atelier_nyaarium.switchboard.openingDraft
 import com.atelier_nyaarium.switchboard.rememberEdit
-import com.atelier_nyaarium.switchboard.toolChoices
-import com.atelier_nyaarium.switchboard.toolTags
 import com.atelier_nyaarium.switchboard.toolsFailureLine
 import com.atelier_nyaarium.switchboard.toolsOf
 import com.atelier_nyaarium.switchboard.watchDraftOf
@@ -89,22 +87,16 @@ internal fun McpWatchEditor(repo: ChatRepository, state: ChatState, key: WatchKe
 			singleLine = true,
 			modifier = Modifier.fillMaxWidth(),
 		)
-		val choices = toolChoices(tools, draft.tool)
-		PickMenu(
-			label = "Tool",
-			choices = choices,
-			picked = choices.find { it.name == draft.tool },
-			labelOf = { it.name },
-			onPick = { draft = draft.withTool(it.name) },
-			trailingOf = { toolTags(it).joinToString(" ").ifEmpty { null } },
-			enabledOf = { it.readOnly },
-		)
+		ToolMenu("Tool", tools, draft.tool, enabledOf = { it.readOnly }) { draft = draft.withTool(it) }
 		IssueLine(view.toolsFailureLine(key.connectionId))
 		if (draft.tool.isNotBlank()) {
 			when (val form = watchForm(draft, tools)) {
 				is ArgsForm.Fields -> {
 					if (form.fields.isNotEmpty()) Text("Arguments", style = MaterialTheme.typography.labelLarge)
-					for (field in form.fields) ArgEntry(field, draft) { draft = draft.withArg(field.name, it) }
+					for (field in form.fields) {
+						ArgEntry(field, draft) { draft = draft.withArg(field.name, it) }
+						ServerDescription(field.description)
+					}
 				}
 				ArgsForm.Raw -> JsonEntry("Arguments: JSON", draft.json.orEmpty(), jsonIssue(draft)) { draft = draft.copy(json = it) }
 			}

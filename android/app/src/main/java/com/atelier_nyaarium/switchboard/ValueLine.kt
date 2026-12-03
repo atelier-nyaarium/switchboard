@@ -27,6 +27,9 @@ internal data class ValueLine(
 	val suffix: String = "",
 ) {
 	val text: String get() = prefix + value.orEmpty() + suffix
+
+	/** Lone and multi-line; otherwise a span. */
+	val block: Boolean get() = prefix.isEmpty() && suffix.isEmpty() && value?.contains('\n') == true
 }
 
 /** A type the Gateway names. */

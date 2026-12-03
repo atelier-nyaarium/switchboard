@@ -13,6 +13,7 @@ import com.atelier_nyaarium.switchboard.proto.ConsoleAutomationPreviewResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleAutomationPutResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleAutomationSaveResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleAutomationRunResult
+import com.atelier_nyaarium.switchboard.proto.ConsoleMcpListResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleOp
 import com.atelier_nyaarium.switchboard.proto.ConsoleScriptParseResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleScriptPrintResult
@@ -183,7 +184,60 @@ class AutomationOpsTest {
 		}
 	}
 
-	private class Host(override val gateway: AutomationGateway?) : AutomationHost
+	private class Host(override val gateway: AutomationGateway?) : AutomationHost {
+		override suspend fun usersMoved(gatewayId: String) = Unit
+	}
+
+	/** Every automation reads its watch. */
+	private class WatchedGateway(private val fake: FakeGateway, private val shelf: McpGateway = SandboxMcpGateway(pause = {})) : McpGateway by shelf {
+		val asked = mutableListOf<String>()
+
+		override suspend fun list(gatewayId: String): ListAnswer<ConsoleMcpListResult> {
+			asked += gatewayId
+			return when (val answer = shelf.list(gatewayId)) {
+				is ListAnswer.Listed -> ListAnswer.Listed(
+					answer.rows.map { row ->
+						row.copy(watches = row.watches.map { it.copy(users = fake.shelves[gatewayId].orEmpty().map { held -> held.id }) })
+					},
+				)
+				ListAnswer.NotServed -> ListAnswer.NotServed
+				ListAnswer.Unreachable -> ListAnswer.Unreachable
+			}
+		}
+	}
+
+	@Test
+	fun aWriteLeavesAWatchNamingItsUsersAsStoredAndAsksNothingWhereMcpIsNotServed() = runBlocking {
+		val state = admitting("sakura", SECOND_SANDBOX_GATEWAY)
+		val fake = FakeGateway()
+		val watched = WatchedGateway(fake)
+		val mcp = McpOps(
+			state,
+			object : McpHost {
+				override val gateway = watched
+				override val generation = ProvisionFence()
+			},
+		)
+		val ops = AutomationOps(
+			state,
+			object : AutomationHost {
+				override val gateway = fake
+				override suspend fun usersMoved(gatewayId: String) = mcp.refreshServed(gatewayId)
+			},
+		)
+		fun users() = foundRow(state.value.gateways.mcpWatchOn("sakura", SANDBOX_WATCH))?.users
+		mcp.refreshAll()
+		assertEquals(emptyList<String>(), users())
+
+		ops.save("sakura", "backlog", automation(), 0L, stored = null)
+		assertEquals(listOf("backlog"), users())
+		ops.delete("sakura", "backlog", 1L, automation())
+		assertEquals(emptyList<String>(), users())
+
+		watched.asked.clear()
+		ops.save(SECOND_SANDBOX_GATEWAY, "backlog", automation(), 0L, stored = null)
+		assertEquals(emptyList<String>(), watched.asked)
+	}
 
 	/** Counts the writes made while the move lock is held. */
 	private class LockingHost(private val fake: FakeGateway) : AutomationHost {
@@ -191,6 +245,8 @@ class AutomationOpsTest {
 		var writes = 0
 
 		var home = "sakura"
+
+		override suspend fun usersMoved(gatewayId: String) = Unit
 
 		override suspend fun carried(gatewayId: String, write: suspend () -> Unit): Boolean {
 			if (gatewayId != home) return false
