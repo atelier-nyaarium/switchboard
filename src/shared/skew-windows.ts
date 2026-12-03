@@ -22,7 +22,7 @@ export interface SkewWindow {
 	moved?: string;
 }
 
-/** The owner's phone, ql and matrix-edward are on builds this host cannot read. */
+/** matrix-edward's build is unread. */
 const UNSEEN = "a writer's build could not be read when its date passed";
 
 export const SKEW_WINDOWS = {
@@ -167,10 +167,11 @@ export const SKEW_WINDOWS = {
 		moved: "the Router holds homes an older phone sealed",
 	},
 	"vault-required": {
-		closes: "2026-12-03",
+		closes: "2026-12-10",
 		from: ["gateway"],
 		in: ["phone"],
 		ends: "The vault field marked with it becomes required.",
+		moved: UNSEEN,
 	},
 	"assistant-plugin-word": {
 		closes: "2026-12-12",
