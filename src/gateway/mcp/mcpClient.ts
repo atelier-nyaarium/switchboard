@@ -246,20 +246,23 @@ export function createMcpClient(deps: McpClientDeps) {
 			target: McpTarget,
 			name: string,
 			args: Record<string, unknown>,
-			/** Just before the call leaves. */
-			sending?: () => void,
+			/** True just before the call leaves; false once a 404 proved it never ran. */
+			sent?: (left: boolean) => void,
 		): Promise<unknown> =>
 			bounded(async (signal) => {
 				const call = async () => {
 					if (!eras.has(target.id)) await listAll(target, signal);
 					const era = eras.get(target.id) ?? { kind: "modern" };
 					const params = { name, arguments: args };
-					sending?.();
+					// Past its bound, it never leaves.
+					if (signal.aborted) throw new McpError("timeout");
+					sent?.(true);
 					return { era, answer: await send(target, era, "tools/call", params, signal, CALL_MAX_BYTES) };
 				};
 				let { era, answer } = await call();
 				// An ended session; nothing ran.
 				if (answer.status === 404 && era.kind === "legacy") {
+					sent?.(false);
 					eras.delete(target.id);
 					({ era, answer } = await call());
 				}

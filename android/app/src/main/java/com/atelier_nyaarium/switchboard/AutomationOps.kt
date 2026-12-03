@@ -3,6 +3,7 @@ package com.atelier_nyaarium.switchboard
 import com.atelier_nyaarium.switchboard.assistant.AutomationDraft
 import com.atelier_nyaarium.switchboard.assistant.AutomationOffer
 import com.atelier_nyaarium.switchboard.assistant.AutomationOutcome
+import com.atelier_nyaarium.switchboard.assistant.issueText
 import com.atelier_nyaarium.switchboard.assistant.FunctionOffer
 import com.atelier_nyaarium.switchboard.assistant.AutomationSaid
 import com.atelier_nyaarium.switchboard.assistant.AutomationSlot
@@ -137,6 +138,17 @@ private sealed interface Written<out T> {
 private const val RUN_READ_MS = 5_000L
 
 internal const val HOME_MOVED ="The assistant moved to another Gateway"
+
+internal const val NOTHING_NEWER = "Nothing newer was found. Try Reload again shortly."
+
+internal const val TOGGLE_CHANGED = "Changed elsewhere. Refresh and try again."
+
+/** Never the store's own words. */
+internal fun toggleLine(saved: AutomationSaved, base: Long): String? = when (saved) {
+	is AutomationSaved.Stored -> null
+	is AutomationSaved.Refused -> if (saved.heldRow?.revision?.let { it != base } == true) TOGGLE_CHANGED else issueText(saved.reason)
+	AutomationSaved.Unreachable -> GATEWAY_UNREACHABLE
+}
 
 internal fun functionWriteMoves(bodies: List<Automation?>, gatewayId: String, home: String?, functions: FunctionOffer?): Boolean =
 	bodies.filterNotNull().any { body ->
@@ -440,15 +452,9 @@ internal class AutomationOps(
 		}
 
 	suspend fun setEnabled(gatewayId: String, row: AutomationRow, enabled: Boolean): AutomationSaved =
-		toggles.run(gatewayId, row.id, ::toggleLine) {
+		toggles.run(gatewayId, row.id, { toggleLine(it, row.revision) }) {
 			put(gatewayId, row.id, row.automation.copy(enabled = enabled), row.revision, row.automation, false)
 		}
-
-	private fun toggleLine(saved: AutomationSaved): String? = when (saved) {
-		is AutomationSaved.Stored -> null
-		is AutomationSaved.Refused -> saved.reason
-		AutomationSaved.Unreachable -> GATEWAY_UNREACHABLE
-	}
 
 	suspend fun preview(gatewayId: String, ask: ConsoleOp.AutomationPreview): ConsoleAutomationPreviewResult? {
 		val client = host.gateway ?: return null
@@ -507,7 +513,7 @@ internal class AutomationOps(
 				row == null -> EditOutcome.Stays(AutomationSaid.Line("That function is no longer listed."))
 				// Nothing newer was read.
 				row.revision == base -> {
-					tell(leftLine("", "Automation", GATEWAY_UNREACHABLE))
+					tell(leftLine("", "Automation", NOTHING_NEWER))
 					EditOutcome.Stays(AutomationSaid.FunctionChanged(id))
 				}
 				else -> {
@@ -521,7 +527,7 @@ internal class AutomationOps(
 	private fun saved(answer: ConsoleAutomationPutResult): AutomationSaved = when {
 		answer.stored && answer.row != null -> AutomationSaved.Stored(answer.row)
 		else -> AutomationSaved.Refused(
-			answer.reason ?: "This Gateway holds a different copy",
+			answer.reason ?: "Changed elsewhere.",
 			answer.row,
 			answer.confirm.orEmpty(),
 			answer.placeholder?.let(::refusedPlaceholderOf),

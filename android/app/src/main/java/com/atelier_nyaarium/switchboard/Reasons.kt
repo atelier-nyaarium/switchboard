@@ -385,7 +385,7 @@ private fun invalidLine(refusal: AutomationSaveRefusal?): String {
 	val parts = path.split(".")
 	val step = parts.getOrNull(1)?.toIntOrNull()?.plus(1)
 	return when {
-		parts.size == 3 && parts[0] == "steps" && step != null -> refusal?.line ?: "Step $step holds a value it cannot use."
+		parts.size == 3 && parts[0] == "steps" && step != null -> refusal?.line ?: "Step $step has an argument it cannot use."
 		parts.size == 2 && parts[0] == "steps" && step != null -> "Step $step cannot run here."
 		parts.size > 1 && (parts[0] == "steps" || parts[0] == "actions") && step != null -> "Step $step cannot be saved."
 		path == "name" && refusal?.record == Protocol.Wire.AutomationSaveRecord.FUNCTION.wire -> "That function name cannot be saved."
@@ -399,6 +399,8 @@ internal const val FUNCTION_CHANGED_HERE = "This function changed elsewhere."
 
 internal const val CANNOT_SAVE = "Cannot be saved"
 
+private const val FUNCTION_DELETED = "That function was deleted elsewhere."
+
 /** A refused save's line; `code` null if unknown. */
 internal fun automationSaveLine(
 	code: Protocol.Wire.AutomationSaveRefusalCode?,
@@ -409,20 +411,20 @@ internal fun automationSaveLine(
 		Protocol.Wire.AutomationSaveRefusalCode.CHANGED ->
 			if (function) FUNCTION_CHANGED_LINE else "Changed elsewhere."
 		Protocol.Wire.AutomationSaveRefusalCode.GONE ->
-			if (function) "That function no longer exists." else "That automation no longer exists."
+			if (function) FUNCTION_DELETED else "Deleted elsewhere."
 		Protocol.Wire.AutomationSaveRefusalCode.FULL -> {
 			val max = refusal?.max
 			// No kind: the total cap.
 			when {
 				max == null -> "This Gateway holds as many as it can."
-				refusal?.kind == Protocol.Wire.AutomationSaveRecord.FUNCTION.wire -> "This Gateway holds $max functions already."
-				refusal?.kind == Protocol.Wire.AutomationSaveRecord.AUTOMATION.wire -> "This Gateway holds $max automations already."
-				else -> "This Gateway holds $max automations and functions already."
+				refusal?.kind == Protocol.Wire.AutomationSaveRecord.FUNCTION.wire -> "This Gateway already has the maximum of $max functions."
+				refusal?.kind == Protocol.Wire.AutomationSaveRecord.AUTOMATION.wire -> "This Gateway already has the maximum of $max automations."
+				else -> "This Gateway already has the maximum of $max automations and functions."
 			}
 		}
 		Protocol.Wire.AutomationSaveRefusalCode.INVALID -> invalidLine(refusal)
-		Protocol.Wire.AutomationSaveRefusalCode.UNKNOWN_FUNCTION -> "That function no longer exists."
-		Protocol.Wire.AutomationSaveRefusalCode.MIXED -> "A function runs alone."
+		Protocol.Wire.AutomationSaveRefusalCode.UNKNOWN_FUNCTION -> FUNCTION_DELETED
+		Protocol.Wire.AutomationSaveRefusalCode.MIXED -> "A Run function action can't be combined with other actions."
 		Protocol.Wire.AutomationSaveRefusalCode.NEWER_APP -> "Edit this in the newer app."
 		Protocol.Wire.AutomationSaveRefusalCode.NOT_HOME -> "Only the assistant's Gateway can save this."
 		Protocol.Wire.AutomationSaveRefusalCode.CONFIRM -> "Needs your confirmation."
@@ -431,7 +433,7 @@ internal fun automationSaveLine(
 		Protocol.Wire.AutomationSaveRefusalCode.UNWRITTEN -> "The Gateway could not save it. Try again."
 		Protocol.Wire.AutomationSaveRefusalCode.NEWER_AUTOMATION -> "Edit this automation in the newer app."
 		Protocol.Wire.AutomationSaveRefusalCode.NO_FREE_ID -> "This Gateway has no room for another copy of that function."
-		Protocol.Wire.AutomationSaveRefusalCode.LOOP -> "A function it runs leads back to itself."
+		Protocol.Wire.AutomationSaveRefusalCode.LOOP -> "A function it runs is recursive: it leads back to itself."
 		Protocol.Wire.AutomationSaveRefusalCode.UNNAMED -> "An unnamed function belongs to one automation. Name it to share it."
 		null -> refusal?.line ?: "The Gateway refused it."
 	}
@@ -455,6 +457,17 @@ internal fun typeWordText(word: TypeWord): String = when (word) {
 	}
 }
 
+/** The trigger fills a parameter of another type. */
+internal fun triggerMismatchLine(wants: String, gets: Protocol.Wire.GivenType): String =
+	"expected ${typeWordText(TypeWord.Declared(wants))}, but the trigger gives ${typeWordText(TypeWord.Given(gets))}."
+
+/** A parameter row's line. */
+internal fun paramMismatchLine(wants: String, gets: Protocol.Wire.GivenType): String = "Type mismatch: ${triggerMismatchLine(wants, gets)}"
+
+/** An argument row's line. */
+internal fun argMismatchLine(name: String, wants: String, gets: Protocol.Wire.GivenType): String =
+	"$name: type mismatch, ${triggerMismatchLine(wants, gets)}"
+
 /** What blocks Save in the Runs block. */
 internal fun runsIssueLine(issue: RunsIssue): String = when (issue) {
 	RunsIssue.NoSteps -> "Add a step first."
@@ -472,7 +485,7 @@ internal fun runsNoteLine(note: RunsNote): String = when (note) {
 	is RunsNote.Unset -> "Set a value for ${note.name}."
 	is RunsNote.BadValue -> when (note.issue) {
 		ValueIssue.UNKNOWN_DEVICE -> "Pick a device for ${note.name} again."
-		ValueIssue.NOT_A_NUMBER -> "${note.name} is a number."
+		ValueIssue.NOT_A_NUMBER -> "${note.name} expects a Number."
 	}
 }
 
@@ -509,9 +522,9 @@ internal fun runLine(ran: AutomationRan): String? = when (ran) {
 	AutomationRan.NotServed -> "This Gateway cannot run it by hand yet."
 	AutomationRan.Unreachable -> GATEWAY_UNREACHABLE
 	is AutomationRan.Refused -> when (ran.refusal) {
-		Protocol.Wire.AutomationRunRefusal.GONE -> "It is no longer stored."
+		Protocol.Wire.AutomationRunRefusal.GONE -> "This automation was deleted."
 		Protocol.Wire.AutomationRunRefusal.OFF -> "Turn it on to run it."
-		Protocol.Wire.AutomationRunRefusal.INVALID -> "It cannot run as it stands."
+		Protocol.Wire.AutomationRunRefusal.INVALID -> "It has errors, so it cannot run. Fix them first."
 		Protocol.Wire.AutomationRunRefusal.AWAY -> "Only the assistant's Gateway runs this one."
 		Protocol.Wire.AutomationRunRefusal.NOT_ADMITTED -> "Too much is waiting to run. Try again shortly."
 		null -> "This Gateway did not run it."

@@ -202,10 +202,10 @@ describe("a crossing", () => {
 			of: 0,
 			matches: [],
 			names: [
-				{ name: "reading", shown: "-18 C" },
-				{ name: "device", shown: "Freezer" },
-				{ name: "measure", shown: "Temperature" },
-				{ name: "threshold", shown: "-10 C" },
+				{ name: "reading", shown: "-18 C", type: "Number" },
+				{ name: "device", shown: "Freezer", type: "Text" },
+				{ name: "measure", shown: "Temperature", type: "Text" },
+				{ name: "threshold", shown: "-10 C", type: "Number" },
 			],
 			filled: "It is -18 C, past -10 C",
 		});
@@ -225,7 +225,7 @@ describe("a crossing", () => {
 			args: { degrees: "21" },
 		});
 
-		expect(preview.names?.at(-1)).toEqual({ name: "degrees", shown: "21" });
+		expect(preview.names?.at(-1)).toMatchObject({ name: "degrees", shown: "21" });
 		expect(preview.filled).toBe("Set 21 degrees");
 		const unset = await previewAutomation(deps, {
 			trigger,
@@ -252,7 +252,7 @@ describe("a crossing", () => {
 			args: { room: FREEZER },
 		});
 
-		expect(preview.names?.at(-1)).toEqual({ name: "room", shown: "Freezer" });
+		expect(preview.names?.at(-1)).toMatchObject({ name: "room", shown: "Freezer" });
 		expect(preview.filled).toBe("Warm Freezer");
 	});
 
@@ -302,8 +302,8 @@ describe("a crossing", () => {
 			},
 		);
 
-		expect(preview.names?.[0]).toEqual({ name: "reading", shown: "-18 C" });
-		expect(preview.names?.at(-1)).toEqual({ name: "reading", shown: "function value" });
+		expect(preview.names?.[0]).toEqual({ name: "reading", shown: "-18 C", type: "Number" });
+		expect(preview.names?.at(-1)).toMatchObject({ name: "reading", shown: "function value" });
 		expect(preview.filled).toBe("At -18 C");
 	});
 

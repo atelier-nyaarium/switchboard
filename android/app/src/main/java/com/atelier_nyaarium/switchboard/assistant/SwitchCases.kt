@@ -90,8 +90,8 @@ internal sealed interface CaseAdd {
 internal data class CaseView(val case: CaseDraft, val chips: List<CaseChip>, val issue: CardIssue?, val add: CaseAdd)
 
 private fun issueLine(issue: SwitchIssue): String = when (issue.cause) {
-	SwitchCause.EMPTY_CASE -> "A case holds no value"
-	SwitchCause.REPEATED_VALUE -> "Given before"
+	SwitchCause.EMPTY_CASE -> "A case needs at least one value"
+	SwitchCause.REPEATED_VALUE -> "Already in an earlier case"
 	SwitchCause.VANISHED -> "No longer one of its values"
 }
 

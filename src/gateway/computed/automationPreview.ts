@@ -7,6 +7,7 @@ import {
 	type EventTrigger,
 	type ExpressionTrigger,
 	triggerNamesOf,
+	valueTypeOf,
 } from "../../shared/schemasAutomation.js";
 import { oneLine } from "../../shared/system-reminder.js";
 import { toldMessage } from "./automationOutbox.js";
@@ -89,12 +90,16 @@ export async function previewAutomation(
 	const listed = triggerNamesOf(trigger)
 		.flatMap((name) => {
 			const held = names?.[name];
-			return held ? [{ name, shown: shownOf(held) }] : [{ name }];
+			return held ? [{ name, shown: shownOf(held), type: valueTypeOf(held.value) }] : [{ name }];
 		})
 		.concat(
 			params.map((param) =>
 				paramNames[param.name]
-					? { name: param.name, shown: shownOf(paramNames[param.name]) }
+					? {
+							name: param.name,
+							shown: shownOf(paramNames[param.name]),
+							type: valueTypeOf(paramNames[param.name]?.value),
+						}
 					: { name: param.name },
 			),
 		);

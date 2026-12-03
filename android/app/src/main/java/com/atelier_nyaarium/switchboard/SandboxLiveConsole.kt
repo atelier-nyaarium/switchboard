@@ -2,6 +2,8 @@ package com.atelier_nyaarium.switchboard
 
 import com.atelier_nyaarium.switchboard.proto.ConsoleBuiltinDescription
 import com.atelier_nyaarium.switchboard.proto.ConsoleBuiltinParam
+import com.atelier_nyaarium.switchboard.proto.ConsoleConnectionIds
+import com.atelier_nyaarium.switchboard.proto.ConsoleToolIds
 import com.atelier_nyaarium.switchboard.proto.ConsoleCut
 import com.atelier_nyaarium.switchboard.proto.ConsoleDescribeResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleDescription
@@ -92,10 +94,26 @@ internal val SANDBOX_DESCRIPTION =
 					method("read", "WatchReading", "One watch now: its result, and any failure.", WATCH),
 					method("result", "Value", "One watch's result now.", WATCH),
 				),
+				entity(
+					"mcp",
+					"MCP tools an automation calls.",
+					ConsoleMemberDescription(
+						"call",
+						"doing",
+						"Value",
+						"Call MCP tool.",
+						listOf(
+							param("connection", "Connection name.", "connections"),
+							param("tool", "Tool name.", "tools"),
+							ConsoleParamDescription("args", "Record", "Arguments.", true),
+						),
+						false,
+					),
+				),
 			),
 	)
 
-private val SANDBOX_IDS =
+internal val SANDBOX_IDS =
 	ConsoleIds(
 		devices =
 			listOf(
@@ -107,6 +125,18 @@ private val SANDBOX_IDS =
 		sources = listOf(ConsoleLabelledId("github", "GitHub notifications")),
 		definitions = listOf("govee-h5110"),
 		watches = listOf("Queues", "Deploys"),
+		connections = listOf(
+			ConsoleConnectionIds(
+				"sandbox-mcp",
+				"Ops",
+				listOf(
+					ConsoleToolIds("queue_status", readOnly = true, destructive = false, args = listOf("region", "limit", "paused", "filter")),
+					ConsoleToolIds("deploy_status", readOnly = true, destructive = false, args = emptyList()),
+					ConsoleToolIds("retry_job", readOnly = false, destructive = false, args = listOf("queue", "tries", "force")),
+					ConsoleToolIds("purge_queue", readOnly = false, destructive = true, args = emptyList()),
+				),
+			),
+		),
 	)
 
 private const val OUTSIDE = """sensors.read("Outside thermometer")"""

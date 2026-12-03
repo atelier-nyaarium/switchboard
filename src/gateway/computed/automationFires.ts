@@ -8,7 +8,7 @@ import {
 	FunctionArgsSchema,
 	ResolvedActionSchema,
 } from "../../shared/schemasAutomation.js";
-import { FUNCTION_STEPS_MAX, RUN_BRANCHES_MAX } from "../../shared/schemasFunction.js";
+import { FRAME_VARIABLES_MAX, FUNCTION_STEPS_MAX, RUN_BRANCHES_MAX } from "../../shared/schemasFunction.js";
 import { FAILURE_CODES, FAILURE_MESSAGE_MAX } from "./automationFrames.js";
 import { BEHIND, CROWDED, type LostReason, REPLACED, TOO_MANY } from "./automationLog.js";
 import { type AutomationEffect, natureOf } from "./automationRunner.js";
@@ -47,7 +47,9 @@ export const FailureSchema = OneFailureSchema.extend({
 });
 
 /** One variable's JSON. */
-export const FRAME_VARIABLE_BYTES_MAX = 1_024;
+export const FRAME_VARIABLE_BYTES_MAX = 32 * 1024;
+/** A run's variables together, across its frames. */
+export const RUN_VARIABLES_BYTES_MAX = 128 * 1024;
 
 export const FrameSchema = z.strictObject({
 	function: z.string(),
@@ -67,6 +69,41 @@ export const FrameSchema = z.strictObject({
 	args: FunctionArgsSchema.optional(),
 });
 export type Frame = z.infer<typeof FrameSchema>;
+
+export const TOO_MANY_VARIABLES = `more than ${FRAME_VARIABLES_MAX} variables`;
+export const VALUE_TOO_LARGE = "its value is too large for a variable";
+
+type JsonValue = z.infer<ReturnType<typeof z.json>>;
+const bytesOf = (value: unknown): number => Buffer.byteLength(JSON.stringify(value) ?? "", "utf8");
+
+/** A fire's variables in every frame but one. */
+export const variableBytes = (frames: Readonly<Record<string, Frame>> | undefined, except: string): number =>
+	Object.entries(frames ?? {}).reduce(
+		(sum, [site, frame]) => (site === except || !frame.variables ? sum : sum + bytesOf(frame.variables)),
+		0,
+	);
+
+/** Sole writer of a frame's variables. */
+export function withVariable(
+	frame: Frame,
+	name: string,
+	value: unknown,
+	elsewhere = 0,
+): { frame: Frame } | { refused: string } {
+	let stored: JsonValue;
+	try {
+		const json = JSON.stringify(value);
+		if (json === undefined || Buffer.byteLength(json, "utf8") > FRAME_VARIABLE_BYTES_MAX)
+			return { refused: VALUE_TOO_LARGE };
+		stored = JSON.parse(json) as JsonValue;
+	} catch {
+		return { refused: VALUE_TOO_LARGE };
+	}
+	const variables = { ...frame.variables, [name]: stored };
+	if (Object.keys(variables).length > FRAME_VARIABLES_MAX) return { refused: TOO_MANY_VARIABLES };
+	if (bytesOf(variables) + elsewhere > RUN_VARIABLES_BYTES_MAX) return { refused: VALUE_TOO_LARGE };
+	return { frame: { ...frame, variables } };
+}
 
 export const frameKey = (frame: Pick<Frame, "function" | "incarnation" | "revision">): string =>
 	`${frame.function}:${frame.incarnation}:${frame.revision}`;

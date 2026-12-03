@@ -20,6 +20,7 @@ import {
 	RUN_BRANCHES_MAX,
 	STEP_TEXT_MAX,
 } from "./schemasFunction.js";
+import { MCP_TOOL_NAME_MAX, McpArgsSchema, McpIdSchema } from "./schemasMcp.js";
 import { ASSISTANT_RULE_CONDITIONS_MAX, CONDITION_VALUES_MAX } from "./wire-vocabulary.js";
 
 export const AUTOMATIONS_MAX = 256;
@@ -174,6 +175,13 @@ export const AutomationActionSchema = z
 			value2: z.string().max(IFTTT_VALUE_MAX).optional(),
 			value3: z.string().max(IFTTT_VALUE_MAX).optional(),
 		}),
+		z.strictObject({
+			kind: z.literal("mcp_call"),
+			connection: McpIdSchema,
+			tool: z.string().min(1).max(MCP_TOOL_NAME_MAX),
+			/** A record expression as written; the record once read. */
+			args: z.union([z.string().max(STEP_TEXT_MAX), McpArgsSchema]).optional(),
+		}),
 		/** Function pointer, not effect. */
 		z.strictObject({
 			kind: z.literal("run_function"),
@@ -188,7 +196,17 @@ export type AutomationAction = z.infer<typeof AutomationActionSchema>;
 export type AutomationActionKind = AutomationAction["kind"];
 
 /** How a parameter is filled in. */
-export const ACTION_PARAM_KINDS = ["text", "word", "device", "choice", "function", "args"] as const;
+export const ACTION_PARAM_KINDS = [
+	"text",
+	"word",
+	"device",
+	"choice",
+	"function",
+	"args",
+	"connection",
+	"tool",
+	"record",
+] as const;
 export type ActionParamKind = (typeof ACTION_PARAM_KINDS)[number];
 
 export interface AutomationActionParam {
@@ -215,7 +233,7 @@ export interface AutomationActionRow {
 	/** In the order an editor draws them. */
 	params: readonly AutomationActionParam[];
 	/** Result type under `as`. */
-	gives?: FunctionParamType;
+	gives?: FunctionParamType | "json";
 	/** The doing method a script names. */
 	doing: { entity: string; method: string };
 }
@@ -273,6 +291,19 @@ export const AUTOMATION_ACTIONS = {
 			iftttValue(1),
 			iftttValue(2),
 			iftttValue(3),
+		],
+	},
+	mcp_call: {
+		label: "Call MCP tool",
+		runs: "gateway",
+		confirm: true,
+		home: false,
+		doing: { entity: "mcp", method: "call" },
+		gives: "json",
+		params: [
+			{ name: "connection", label: "Connection", kind: "connection" },
+			{ name: "tool", label: "Tool", kind: "tool", max: MCP_TOOL_NAME_MAX },
+			{ name: "args", label: "Arguments", kind: "record", optional: true },
 		],
 	},
 	run_function: {
@@ -423,6 +454,30 @@ export const RUN_OUTCOMES = ["done", "failed", "unsure", "skipped"] as const;
 export const LAST_RUN_STEPS_MAX = AUTOMATION_ACTIONS_MAX + RUN_FRAMES_MAX * FUNCTION_STEPS_TOTAL_MAX;
 export const LAST_STEP_REASON_MAX = 200;
 
+/** A value's type, as an editor names it. */
+export const VALUE_TYPES = ["Boolean", "Number", "Text", "Nothing", "List", "Record"] as const;
+export type ValueType = (typeof VALUE_TYPES)[number];
+export const SHOWN_VALUE_MAX = 200;
+/** A value on one line, with its type. */
+export const ShownValueSchema = z
+	.strictObject({ shown: z.string().max(SHOWN_VALUE_MAX), type: z.enum(VALUE_TYPES) })
+	.meta({ id: "ShownValue" });
+export type ShownValue = z.infer<typeof ShownValueSchema>;
+
+export const valueTypeOf = (value: unknown): ValueType => {
+	if (typeof value === "number") return "Number";
+	if (typeof value === "boolean") return "Boolean";
+	if (typeof value === "string") return "Text";
+	if (value === null || value === undefined) return "Nothing";
+	return Array.isArray(value) ? "List" : "Record";
+};
+
+/** Text as it is; anything else as JSON. */
+export const shownValue = (value: unknown): ShownValue => {
+	const text = typeof value === "string" ? value : (JSON.stringify(value) ?? "none");
+	return { shown: text.replace(/\s+/g, " ").slice(0, SHOWN_VALUE_MAX), type: valueTypeOf(value) };
+};
+
 export const AutomationLastStepSchema = z
 	.object({
 		path: z.string().regex(STEP_PATH_RE),
@@ -435,6 +490,8 @@ export const AutomationLastStepSchema = z
 		side: z.enum(["then", "else"]).optional(),
 		/** Taken case index. */
 		case: z.number().int().nonnegative().optional(),
+		/** What a switch, a wait or a variable read. */
+		value: ShownValueSchema.optional(),
 		/** The function it ran in. */
 		function: z.string().optional(),
 		/** From the run's start; absent from older builds. */
@@ -516,6 +573,7 @@ export const FUNCTION_STEP_KINDS = [
 	"tell_assistant",
 	"device_set",
 	"ifttt_trigger",
+	"mcp_call",
 ] as const satisfies readonly Exclude<AutomationActionKind, "run_function">[];
 
 /** The kinds this Gateway's automations can hold. */
@@ -543,6 +601,7 @@ export const AUTOMATION_SERVES = {
 			...param,
 			...(options ? { options: [...options] } : {}),
 		})),
+		...((row as AutomationActionRow).gives === undefined ? {} : { gives: (row as AutomationActionRow).gives }),
 	})),
 };
 
@@ -619,6 +678,8 @@ export const ConsoleAutomationListResultSchema = z
 								confirm: z.boolean(),
 								home: z.boolean(),
 								params: z.array(AutomationActionParamSchema).max(16),
+								/** Its result's type, where a step may name one. */
+								gives: z.string().max(16).optional(),
 							})
 							.meta({ id: "AutomationActionOffer" }),
 					)
@@ -722,7 +783,11 @@ export const ConsoleAutomationPreviewResultSchema = z
 		names: z
 			.array(
 				z
-					.object({ name: z.string().max(32), shown: z.string().max(200).optional() })
+					.object({
+						name: z.string().max(32),
+						shown: z.string().max(200).optional(),
+						type: z.enum(VALUE_TYPES).optional(),
+					})
 					.meta({ id: "AutomationPreviewName" }),
 			)
 			.max(16)

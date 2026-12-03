@@ -21,7 +21,18 @@ The client (`mcpClient.ts`) sends `tools/list` and `tools/call` over HTTP POST a
 
 - **Two protocols:** a server is asked the stateless way first. One that does not answer is asked again with an `initialize` handshake and its session. Which one worked is remembered for each connection, until a call gets no result.
 - **A call is sent once.** A server is always listed before it is called, so finding the protocol never repeats a call. Only a 404 for an ended session is sent again, since nothing ran.
-- **A failure is a code** (`MCP_FAILURE_CODES`), never a thrown message. No redirect is followed. A request ends at 15 seconds.
+- **A failure is a code** (`MCP_FAILURE_CODES`), never a thrown message. No redirect is followed. A request ends at 15 seconds, a key read at 10, and a call past its bound never leaves.
+
+## Calling a tool from an automation
+
+`mcp_call` is an action a function's step or an automation can hold: a connection, a tool and one record of arguments, written `found = mcp.call("Ops", "retry_job", {job: name})` in script. A save that adds one is always confirmed, and the confirm names the tool and the connection.
+
+- **Arguments are one expression** that reads as a record, evaluated at the step's turn. The connection and the tool are constants.
+- **Checked before it leaves:** `McpService.call` reads the tool list when it is older than a day, and refuses a tool that is not listed or arguments that do not fit its input schema (`mcpArgsIssue`). Nothing was sent.
+- **Sent once.** A failure to read the key or the tool list is tried again inside the step's window. Once the request is being sent it never is, a failed connect included, since nothing tells that apart from a request that arrived (`mcpAttempt`). A tool's own error ends the step failed, which a `try` catches.
+- **Bounded before it leaves:** the key read and the tool list have 15 seconds together, and a call past that never leaves.
+- **Its answer** is stored under the step's name in the same write that ends the step (`withVariable`), within 32 KiB a variable and 128 KiB across a run's frames. An answer too large to keep, or one holding a task key (`$task`, `$all`, `$any`), fails the step saying the call ran.
+- **A restart** ends a call that was out as one that may have run. It is not sent again.
 
 ## Polling
 

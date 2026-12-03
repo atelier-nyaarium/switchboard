@@ -100,11 +100,8 @@ export const UNPARSED_ALONE = "a script with errors stands alone in its function
 const RESERVED_NAMES = new Set<string>([...SCRIPT_RESERVED, ...CONSOLE_WORD_OPS, "true", "false", "null"]);
 export const GIVES_NOTHING = "this action gives no value";
 
-type Giving = {
-	[K in keyof typeof AUTOMATION_ACTIONS]: (typeof AUTOMATION_ACTIONS)[K] extends { gives: unknown } ? K : never;
-}[keyof typeof AUTOMATION_ACTIONS];
-/** The first action that gives stops the build here: a step's end must then store its result. */
-const STORES_RESULTS: [Giving] extends [never] ? false : never = false;
+export const NO_CONNECTION = "no such connection on this Gateway";
+export const NOT_A_RECORD = "its arguments are a record: {name: value}";
 export const WAIT_RANGE = "a wait is between 0 minutes and a day";
 
 /** Spans as written. */
@@ -377,6 +374,8 @@ export function createAutomationValidity(
 		return trigger.kind === "event" && field !== null ? (deps.eventChoices?.(trigger.source, field) ?? null) : null;
 	};
 
+	const connectionHeld = (connection: unknown): boolean =>
+		typeof connection === "string" && (deps.actions?.connectionName?.(connection) ?? null) !== null;
 	const deviceHeld = (device: unknown): boolean =>
 		typeof device === "string" && (deps.actions?.deviceName(device) ?? null) !== null;
 
@@ -423,12 +422,23 @@ export function createAutomationValidity(
 			if (!arg) continue;
 			if (arg.kind === "expression") {
 				literalOnly = false;
+				// A confirm names both.
+				if (param.kind === "connection" || param.kind === "tool")
+					return { param: param.name, message: `${param.label} is written as a constant` };
 				const issue = expressionIn(arg.text, names ?? []);
 				if (issue) return { param: param.name, ...issue };
 				continue;
 			}
 			const { value } = arg;
 			literal[param.name] = value;
+			if (param.kind === "record") {
+				// Written, it is an expression's source.
+				if (typeof value !== "string") continue;
+				if (names === null) return { param: param.name, message: NOT_A_RECORD };
+				const issue = expressionIn(value, names);
+				if (issue) return { param: param.name, ...issue };
+				continue;
+			}
 			if (names !== null && typeof value === "string" && hasPlaceholders(value)) {
 				if (param.kind !== "text")
 					return {
@@ -442,6 +452,10 @@ export function createAutomationValidity(
 				continue;
 			}
 			if (param.kind === "device" && !deviceHeld(value)) return { param: param.name, message: NO_DEVICE };
+			if (param.kind === "connection" && !connectionHeld(value))
+				return { param: param.name, message: NO_CONNECTION };
+			if (param.kind === "tool" && (typeof value !== "string" || value === ""))
+				return { param: param.name, message: `${param.label} is a name in quotes` };
 			if (param.kind === "choice" && !(param.options ?? []).some((option) => option.value === value))
 				return { param: param.name, message: `${String(value)} is not one of its values` };
 		}
@@ -454,7 +468,11 @@ export function createAutomationValidity(
 	type Checked = Pick<AutomationFunction, "params" | "steps">;
 
 	const variableName = (step: FunctionStep): string | undefined =>
-		step.kind === "variable" ? step.name : step.kind === "start" || step.kind === "await" ? step.as : undefined;
+		step.kind === "variable"
+			? step.name
+			: step.kind === "start" || step.kind === "await" || step.kind === "action"
+				? step.as
+				: undefined;
 
 	const variableNames = (fn: Checked): string[] =>
 		stepsOf(fn).flatMap(({ step }) => {
@@ -535,8 +553,7 @@ export function createAutomationValidity(
 		action: (fn, step) => {
 			if (!stepAction(step.action)) return { message: UNRUNNABLE, cause: "unrunnable" };
 			const row: AutomationActionRow = AUTOMATION_ACTIONS[step.action];
-			const gives = STORES_RESULTS && row.gives !== undefined;
-			if (step.as !== undefined && !gives) return { param: "as", message: GIVES_NOTHING };
+			if (step.as !== undefined && row.gives === undefined) return { param: "as", message: GIVES_NOTHING };
 			if (step.as !== undefined && nameTaken(fn, step.as)) return { param: "as", message: NAME_TAKEN };
 			return argsIssue(step.action, step.args, namesIn(fn));
 		},

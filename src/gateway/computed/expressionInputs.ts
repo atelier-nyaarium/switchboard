@@ -2,7 +2,7 @@
 
 import { type FieldRef, known, refKey, unknown, type Value } from "../../shared/expressions.js";
 import type { TemperatureUnit } from "../../shared/schemasAssistant.js";
-import type { ExpressionType } from "../../shared/schemasAutomation.js";
+import { type ExpressionType, valueTypeOf } from "../../shared/schemasAutomation.js";
 import { fireAndForget } from "../fireAndForget.js";
 import type { FieldInput } from "./computedFields.js";
 
@@ -39,13 +39,7 @@ export const NOT_FINITE = "not a finite number";
 const TYPE_NAMES: Readonly<Record<ExpressionType, string>> = { boolean: "Boolean", number: "Number" };
 
 /** An editor's type name. */
-export const typeNameOf = (value: unknown): string => {
-	if (typeof value === "number") return "Number";
-	if (typeof value === "boolean") return "Boolean";
-	if (typeof value === "string") return "Text";
-	if (value === null || value === undefined) return "Nothing";
-	return Array.isArray(value) ? "List" : "Record";
-};
+export const typeNameOf = valueTypeOf;
 
 export const typeMismatch = (type: ExpressionType, value: unknown): string =>
 	`type mismatch: expected ${TYPE_NAMES[type]}, got ${typeNameOf(value)}`;

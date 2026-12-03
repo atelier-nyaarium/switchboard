@@ -28,13 +28,24 @@ function world(options: FakeMcpOptions = {}) {
 		},
 	} as unknown as DurableStore;
 	let landed = 0;
+	let keyGate: Promise<void> = Promise.resolve();
+	const holdKey = () => {
+		let release = () => {};
+		keyGate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		return release;
+	};
 	const service = createMcpService({
 		store,
 		ambient,
 		client: createMcpClient({ fetch: server.fetch, ambient }),
 		vault: {
 			grant: (id, entries) => void grants.set(id, entries),
-			read: async (_id, entry) => ({ kind: "released", value: `${entry}\n` }),
+			read: async (_id, entry) => {
+				await keyGate;
+				return { kind: "released", value: `${entry}\n` };
+			},
 		},
 		users: () => new Map([["Health", ["backlog"]]]),
 		onLanded: () => {
@@ -50,7 +61,7 @@ function world(options: FakeMcpOptions = {}) {
 		service.tick();
 		for (let at = 0; at < 20; at++) await tick();
 	};
-	return { server, service, grants, connect, watch, pass, landed: () => landed };
+	return { server, service, grants, connect, watch, pass, holdKey, landed: () => landed };
 }
 
 const calls = (w: ReturnType<typeof world>) => w.server.requests.filter((request) => request.method === "tools/call");
@@ -243,6 +254,32 @@ describe("a call", () => {
 			{ ok: false, failure: { code: "unreachable" }, sent: true },
 		]);
 		expect(await w.service.call("none", "health", {})).toMatchObject({ sent: false });
+	});
+
+	it("never leaves once its key has taken longer than its bound to read", async () => {
+		const w = world({ key: "k1" });
+		await w.connect("k1");
+		const release = w.holdKey();
+		const answer = await w.service.call("ops", "health", {}, 0);
+		release();
+		await tick();
+		await tick();
+
+		expect(answer).toEqual({ ok: false, failure: { code: "timeout" }, sent: false });
+		expect(calls(w)).toEqual([]);
+	});
+
+	it("is refused unsent when its arguments do not fit the tool, or the tool is not listed", async () => {
+		const w = world({ tools: [{ name: "retry", inputSchema: { type: "object", required: ["job"] } }] });
+		await w.connect();
+
+		expect(await w.service.call("ops", "retry", {})).toEqual({
+			ok: false,
+			sent: false,
+			refused: "job: job is missing",
+		});
+		expect(await w.service.call("ops", "other", {})).toMatchObject({ ok: false, sent: false });
+		expect(calls(w)).toEqual([]);
 	});
 
 	it.each([

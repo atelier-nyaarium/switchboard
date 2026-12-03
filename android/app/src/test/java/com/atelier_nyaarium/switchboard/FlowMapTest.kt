@@ -198,7 +198,7 @@ class FlowMapTest {
 			listOf(Triple(FlowColour.FAINT, FlowPattern.DOTS, FlowWeight.THIN), Triple(FlowColour.FAINT, FlowPattern.DOTS, FlowWeight.THIN)),
 			listOf(styles(facts.nodes.getValue(FlowKey.Automation("never"))), styles(facts.nodes.getValue(FlowKey.Automation("broken")))),
 		)
-		assertEquals(listOf(FlowNote.Invalid("its plug is gone")), graph.node(FlowKey.Automation("broken"))?.notes)
+		assertEquals(listOf(FlowNote.Invalid("Its plug is gone")), graph.node(FlowKey.Automation("broken"))?.notes)
 	}
 
 	@Test

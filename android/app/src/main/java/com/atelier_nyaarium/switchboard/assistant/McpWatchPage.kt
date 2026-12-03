@@ -33,9 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.atelier_nyaarium.switchboard.AutomationDraftKey
+import com.atelier_nyaarium.switchboard.ValueLineText
 import com.atelier_nyaarium.switchboard.ChatRepository
 import com.atelier_nyaarium.switchboard.ChatState
 import com.atelier_nyaarium.switchboard.ConfirmDialog
@@ -168,7 +168,7 @@ private fun RowScope.ValueRow(row: TreeRow.Value, onToggle: () -> Unit, onPick: 
 	) {
 		val mono = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace)
 		row.label?.let { Text(it, style = mono, color = MaterialTheme.colorScheme.primary) }
-		Text(row.text, style = mono, maxLines = 1, overflow = TextOverflow.Ellipsis)
+		ValueLineText(row.line, mono, MaterialTheme.colorScheme.onSurface, maxLines = 1)
 	}
 }
 

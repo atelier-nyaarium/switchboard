@@ -202,6 +202,7 @@ const WATCHES = {
 		},
 	],
 	result: () => ({ value: { backlog: 7 } }),
+	catalogue: () => [],
 };
 
 describe("live console stage", () => {
@@ -326,7 +327,13 @@ describe("live console stage", () => {
 					.filter((member) => member.kind === "doing")
 					.map((member) => `${entity.name}.${member.name}`),
 			);
-			expect(doing.sort()).toEqual(["assistant.tell", "devices.set", "functions.run", "ifttt.trigger"]);
+			expect(doing.sort()).toEqual([
+				"assistant.tell",
+				"devices.set",
+				"functions.run",
+				"ifttt.trigger",
+				"mcp.call",
+			]);
 			expect(
 				described.description.entities.flatMap((entity) => entity.members.map((member) => member.kind)),
 			).not.toContain("doing");
@@ -502,6 +509,7 @@ const EVERY_DOING: Readonly<Record<string, string>> = {
 	"devices.set": 'devices.set("Freezer", "on")',
 	"ifttt.trigger": 'ifttt.trigger("go")',
 	"functions.run": 'functions.run("Blink")',
+	"mcp.call": 'mcp.call("ops", "health")',
 };
 
 describe("live console read-only fence", () => {

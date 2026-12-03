@@ -370,7 +370,7 @@ class FunctionDraftTest {
 		// Rows unread: a restart.
 		val view = runsView(automationDraftOf(shared, context)!!, none, context.offer, emptyList())!!
 
-		assertEquals(broken.invalid, view.invalid)
+		assertEquals("It reads a plug this Gateway no longer has", view.invalid)
 		assertEquals(Triple(true, emptyList<String>(), false), Triple(view.makeUnique, view.reach, view.reachHeader))
 	}
 

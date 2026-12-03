@@ -216,9 +216,9 @@ class StepCardsTest {
 		assertEquals(listOf("0:t@0", "1:i@0.0.0", "2:k@0.0.0.0.0"), nested.map { "${it.depth}:${it.step.key}@${it.path}" })
 		assertTrue(nested.last().step is StepDraft.Variable)
 		val cards = rows.filterIsInstance<CardRow.Card>().associateBy { it.step.key }
-		assertEquals("Last run: the condition did not hold", lastStepLine(cards.getValue("a"), running = true))
-		assertEquals("Last run: Failed: not home", lastStepLine(cards.getValue("c"), running = true))
-		assertEquals("Running now", lastStepLine(cards.getValue("d"), running = true))
+		assertEquals(ValueLine("Last run evaluated: ", "false", ValueType.BOOLEAN), lastStepLine(cards.getValue("a"), running = true))
+		assertEquals(ValueLine("Last run: Failed: not home"), lastStepLine(cards.getValue("c"), running = true))
+		assertEquals(ValueLine("Running now"), lastStepLine(cards.getValue("d"), running = true))
 		assertNull(lastStepLine(cards.getValue("b"), running = true))
 	}
 
@@ -308,7 +308,10 @@ class StepCardsTest {
 		// Unused choices only.
 		assertEquals(CaseAdd.Pick(listOf(reasons[2])), cases[0].view.add)
 		assertEquals("Review requested, and anything new", rows.filterIsInstance<CardRow.Branch>().firstNotNullOf { it.label as? BranchLabel.Default }.falls)
-		assertEquals("Last run: Case Assign,  MENTION ", lastStepLine(rows.first() as CardRow.Card, running = false))
+		assertEquals(
+			ValueLine("Last run matched: Case ", "\"Assign\", \" MENTION \"", ValueType.TEXT),
+			lastStepLine(rows.first() as CardRow.Card, running = false),
+		)
 
 		val text = cardsDraw(listOf(switch.copy(subject = "event.title")), { null }, null, pointing = false) { null }
 		val typed = text.filterIsInstance<CardRow.Branch>()
@@ -375,7 +378,7 @@ class StepCardsTest {
 			shapeOf(rows),
 		)
 		val links = rows.filterIsInstance<CardRow.Branch>().mapNotNull { it.label as? BranchLabel.Link }
-		assertEquals(listOf(null, "Last run: the condition held"), links.map { lastLineOf(it.step, it.last) })
+		assertEquals(listOf(null, "Last run evaluated: true"), links.map { lastLineOf(it.step, it.last)?.text })
 
 		val draft = opened().copy(steps = chain, newFunctionId = "fn-own")
 		val longer = addedBranch(draft, rows.filterIsInstance<CardRow.AddBranch>().single())

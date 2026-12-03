@@ -116,7 +116,7 @@ internal fun UsesSection(
 				verticalArrangement = Arrangement.spacedBy(2.dp),
 			) {
 				Text(row.sentence, style = MaterialTheme.typography.bodyLarge, color = if (on) Color.Unspecified else dim)
-				row.invalid?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+				row.invalid?.let { Text(issueText(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 			}
 		}
 	}

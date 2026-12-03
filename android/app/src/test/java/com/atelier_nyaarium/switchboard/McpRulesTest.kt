@@ -104,6 +104,10 @@ class McpTreeTest {
 		assertEquals(listOf(null, "queues", "build info", "first", "rows", "same", "mixed", "none"), labels(TREE_ROOT))
 		assertEquals(listOf(null, "queues", "[0]", "[1]", "build info"), labels(opened).take(5))
 		assertEquals(labels(TREE_ROOT), labels(toggledTree(opened, queues)))
+		// Scalars carry their JSON kind.
+		val typed = treeRows(json("""{"a":"x","b":2,"c":true,"d":null,"e":[1]}"""), TREE_ROOT).map { (it as TreeRow.Value).type }
+		assertEquals(listOf(null, ValueType.TEXT, ValueType.NUMBER, ValueType.BOOLEAN, ValueType.NOTHING, null), typed)
+		assertEquals(ValueLine("[1]"), (treeRows(json("""[[1]]"""), TREE_ROOT)[1] as TreeRow.Value).line)
 		assertEquals(TreeRow.More(emptyList(), 5), treeRows(long, TREE_ROOT).last())
 		assertEquals(TREE_PAGE + 6, treeRows(long, moreOfTree(TREE_ROOT, emptyList())).size)
 	}

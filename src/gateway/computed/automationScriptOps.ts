@@ -33,6 +33,7 @@ export interface StepIssueAt {
 export interface ScriptOpsDeps {
 	devices: () => ScriptTables["devices"];
 	functions: () => readonly ScriptFunction[];
+	connections?: () => NonNullable<ScriptTables["connections"]>;
 	/** Throws for a trigger it cannot read. */
 	givenOf: (trigger: AutomationTrigger) => TriggerGiven;
 	vocabulary: () => ConsoleDescription;
@@ -54,7 +55,11 @@ export function scriptOps(deps: ScriptOpsDeps) {
 	const tables = (context: Context): ScriptTables => {
 		const drafted = context.functions ?? [];
 		const stored = deps.functions().filter((held) => !drafted.some((draft) => draft.id === held.id));
-		return { devices: deps.devices(), functions: [...drafted, ...stored] };
+		return {
+			devices: deps.devices(),
+			functions: [...drafted, ...stored],
+			connections: deps.connections?.() ?? [],
+		};
 	};
 
 	const given = (trigger: AutomationTrigger | undefined): TriggerGiven | undefined => {

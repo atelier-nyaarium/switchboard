@@ -136,7 +136,7 @@ internal fun ScriptSection(
 	val printed = print.answer
 	fun open(at: Int?) = edit { it.startedScript(tree, (draft.scriptOf(tree)?.text ?: printed?.text).orEmpty(), printed?.names.orEmpty(), printed?.types.orEmpty(), at) }
 	when (val shown = scriptShown(draft, tree, offer, printed, print.failed)) {
-		ScriptShown.Reading -> Text("Reading", style = MaterialTheme.typography.bodySmall, color = dim)
+		ScriptShown.Reading -> Text("Loading", style = MaterialTheme.typography.bodySmall, color = dim)
 		ScriptShown.Unread -> Text("The script could not be read now.", style = MaterialTheme.typography.bodySmall, color = dim)
 		ScriptShown.Unwritable -> Text("Finish the cards first; the script is written from them.", style = MaterialTheme.typography.bodySmall, color = dim)
 		is ScriptShown.Text -> {
@@ -149,8 +149,8 @@ internal fun ScriptSection(
 				IssueRow(shown.text, issue, enabled && shown.editable) { open(issue.start.toInt()) }
 			}
 			when {
-				shown.errors -> Text("It has errors and will not run. Cards return when the script reads.", style = MaterialTheme.typography.bodySmall, color = error)
-				shown.fixed -> Text("It reads now. Save to make it run.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+				shown.errors -> Text("It has errors and will not run. Fix them to get the cards back.", style = MaterialTheme.typography.bodySmall, color = error)
+				shown.fixed -> Text("No errors now. Save to make it run.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
 				shown.checking -> Text("Checking", style = MaterialTheme.typography.bodySmall, color = dim)
 			}
 			ParseTrouble(shown.failed, shown.tooLong, enabled) { edit { it.parseRetried(tree) } }

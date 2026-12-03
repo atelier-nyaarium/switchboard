@@ -87,7 +87,7 @@ internal fun droppedEdits(draft: AutomationDraft, offer: AutomationOffer): List<
 }
 
 internal fun droppedLine(dropped: List<TargetDraft>): String? =
-	dropped.takeIf { it.isNotEmpty() }?.let { list -> "Edits to ${list.joinToString(", ") { it.name }} are not saved: nothing runs it now." }
+	dropped.takeIf { it.isNotEmpty() }?.let { list -> "${list.joinToString(", ") { it.name }} is no longer run by this automation. Your edits to it won't be saved." }
 
 /** Automation's reached targets. */
 internal fun AutomationDraft.reachedTargets(offer: AutomationOffer): Set<String> =

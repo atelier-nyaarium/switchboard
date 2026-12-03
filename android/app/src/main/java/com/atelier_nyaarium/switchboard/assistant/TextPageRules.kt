@@ -1,5 +1,7 @@
 package com.atelier_nyaarium.switchboard.assistant
 
+import com.atelier_nyaarium.switchboard.ValueLine
+import com.atelier_nyaarium.switchboard.ValueType
 import com.atelier_nyaarium.switchboard.liveconsole.ConsoleAssist
 import com.atelier_nyaarium.switchboard.liveconsole.ConsoleCompletion
 import com.atelier_nyaarium.switchboard.liveconsole.ConsoleStringPart
@@ -20,6 +22,9 @@ import com.atelier_nyaarium.switchboard.proto.AutomationPreviewName
 import com.atelier_nyaarium.switchboard.proto.ConsoleDescription
 import com.atelier_nyaarium.switchboard.proto.ConsoleIds
 import com.atelier_nyaarium.switchboard.proto.FunctionStep
+import com.atelier_nyaarium.switchboard.proto.Protocol.Wire.FunctionParamType
+import com.atelier_nyaarium.switchboard.valueTypeNamed
+import com.atelier_nyaarium.switchboard.valueTypeOf
 
 /** Text slot by its card's key and parameter. */
 internal data class TextRef(val key: String, val param: String) {
@@ -85,9 +90,16 @@ internal fun variablesHere(steps: List<StepDraft>, key: String): List<NameHere> 
 	val set = everyStep(steps).flatMap { step ->
 		when (step) {
 			is StepDraft.Variable -> listOf(step.name to "Variable")
+			is StepDraft.Action -> listOf(step.result to "Variable")
 			is StepDraft.Await -> listOf(step.name to "Variable")
 			is StepDraft.Start -> listOf(step.name to "Task")
-			is StepDraft.ScriptOnly -> listOfNotNull((step.step as? FunctionStep.Variable)?.let { it.name to "Variable" })
+			is StepDraft.ScriptOnly -> listOfNotNull(
+				when (val held = step.step) {
+					is FunctionStep.Variable -> held.name
+					is FunctionStep.Action -> held.`as`
+					else -> null
+				}?.let { it to "Variable" },
+			)
 			else -> emptyList()
 		}
 	}.filter { (name, _) -> name.isNotBlank() }.distinctBy { it.first }
@@ -165,8 +177,22 @@ internal fun placeholderPaint(text: String, entities: Set<String>, names: Set<St
 	consoleTextPaint(text, entities, names)
 
 /** A name a text may use; `shown` once the preview answers. */
-internal data class NameHere(val name: String, val description: String, val shown: String?) {
-	val says: String get() = listOfNotNull(description, shown).joinToString(" · ")
+internal data class NameHere(val name: String, val description: String, val shown: String?, val type: ValueType = ValueType.UNTYPED) {
+	/** As served. */
+	val says: ValueLine get() = if (shown == null) ValueLine(description) else ValueLine("$description · ", shown, type)
+}
+
+/** The trigger's own type for it. */
+private fun givenTypeOf(given: TriggerDraft, name: String): ValueType = when {
+	given is TriggerDraft.Expression && name == "value" ->
+		if (given.type == ExpressionType.BOOLEAN) ValueType.BOOLEAN else ValueType.NUMBER
+	else -> valueTypeOf(triggerGiven(given.kind).names.find { it.name == name }?.type)
+}
+
+private fun paramTypeOf(type: String): ValueType = when (type) {
+	FunctionParamType.NUMBER.wire -> ValueType.NUMBER
+	FunctionParamType.TEXT.wire -> ValueType.TEXT
+	else -> ValueType.UNTYPED
 }
 
 /** The served row's names for the trigger, with what each holds once answered. */
@@ -177,11 +203,15 @@ internal fun namesHere(
 	params: List<com.atelier_nyaarium.switchboard.proto.FunctionParam> = emptyList(),
 	args: Map<String, String> = emptyMap(),
 ): List<NameHere> {
-	val trigger = triggerNames(offer, given).map { served -> NameHere(served.name, served.description, answered?.find { it.name == served.name }?.shown) }
+	val trigger = triggerNames(offer, given).map { served ->
+		val read = answered?.find { it.name == served.name }
+		val type = read?.type?.let(::valueTypeNamed) ?: givenTypeOf(given, served.name)
+		NameHere(served.name, served.description, read?.shown, type)
+	}
 	val function = params.map { param ->
 		val arg = args[param.name]
 		val shown = if (param.type == "device") offer.devices.find { it.device == arg }?.name else arg
-		NameHere(param.name, param.type.replaceFirstChar { it.uppercase() }, shown)
+		NameHere(param.name, param.type.replaceFirstChar { it.uppercase() }, shown, paramTypeOf(param.type))
 	}
 	return trigger + function
 }

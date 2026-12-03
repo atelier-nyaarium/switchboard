@@ -151,7 +151,7 @@ fun emptyLine(empty: ListEmpty, noun: String): String = when (empty) {
 	ListEmpty.NoRoster -> "No roster yet"
 	ListEmpty.Reading -> "Reading $noun"
 	ListEmpty.Unreachable -> "No Gateway could be reached."
-	is ListEmpty.NotServed -> "${empty.gatewayIds.joinToString(", ")} does not serve $noun"
+	is ListEmpty.NotServed -> "${empty.gatewayIds.joinToString(", ")} needs a newer Switchboard version for $noun"
 	ListEmpty.NoGateway -> "No Gateway to read"
 	ListEmpty.None -> "No $noun"
 }

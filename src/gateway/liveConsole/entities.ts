@@ -22,6 +22,7 @@ import { CONSOLE_LISTEN_DEFAULT_S, CONSOLE_LISTEN_MAX_S, type ConsoleIds } from 
 import type { DeviceStage } from "../compose/composeDevices.js";
 import type { Automations } from "../computed/automations.js";
 import type { ComputedFields } from "../computed/computedFields.js";
+import { mcpArgNames } from "../mcp/mcpArgs.js";
 import type { McpService } from "../mcp/mcpService.js";
 import { ConsoleError } from "./builtins.js";
 import type { ConsoleAudience, ConsoleEntity, ConsoleParam } from "./registry.js";
@@ -51,7 +52,7 @@ export interface ConsoleReaders {
 		  >
 		| undefined;
 	assistant: () => ConsoleAssistantStateResult;
-	watches: () => Pick<McpService, "list" | "result"> | undefined;
+	watches: () => Pick<McpService, "list" | "result" | "catalogue"> | undefined;
 	temperatureUnit: () => TemperatureUnit;
 	/** Read-only daemon scan. */
 	bluetoothListen: (windowMs: number) => Promise<HostOpResult>;
@@ -128,6 +129,16 @@ export function consoleIds(readers: ConsoleReaders): ConsoleIds {
 		sources: readers.assistant().sources.map((entry) => ({ id: entry.id, label: entry.label })),
 		definitions: SHIPPED_DEFINITIONS.map((definition) => definition.key),
 		watches: (readers.watches()?.list() ?? []).map(({ watch }) => watch.name),
+		connections: (readers.watches()?.catalogue() ?? []).map(({ id, name, tools }) => ({
+			id,
+			name,
+			tools: (tools ?? []).map((tool) => ({
+				name: tool.name,
+				readOnly: tool.readOnly,
+				destructive: tool.destructive,
+				args: mcpArgNames(tool.inputSchema),
+			})),
+		})),
 	};
 }
 

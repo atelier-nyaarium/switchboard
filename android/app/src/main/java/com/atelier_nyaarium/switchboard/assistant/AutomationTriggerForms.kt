@@ -39,13 +39,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.atelier_nyaarium.switchboard.ClockPickerDialog
 import com.atelier_nyaarium.switchboard.EXACT_KEYBOARD
 import com.atelier_nyaarium.switchboard.PickMenu
+import com.atelier_nyaarium.switchboard.ValueLineText
 import com.atelier_nyaarium.switchboard.hapticClick
 import com.atelier_nyaarium.switchboard.proto.AssistantSource
 import com.atelier_nyaarium.switchboard.proto.AutomationCondition
@@ -127,7 +127,7 @@ private fun EventForm(
 		picked = draft.source.takeIf { it.isNotBlank() },
 		labelOf = { id -> sources.find { it.id == id }?.label ?: id },
 		onPick = { id -> if (id != draft.source) edit { it.withSource(id) } },
-		trailingOf = { id -> "not offered".takeUnless { sources.any { it.id == id && it.triggers } } },
+		trailingOf = { id -> "can't trigger automations".takeUnless { sources.any { it.id == id && it.triggers } } },
 		enabled = enabled,
 	)
 	val served = offer.conditions
@@ -329,13 +329,12 @@ private fun ExpressionForm(
 /** The value line, its mismatch, or the issue. */
 @Composable
 internal fun ExpressionSaidBlock(said: ExpressionSaid?) {
-	val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
 	when (said) {
 		null -> Unit
 		is ExpressionSaid.Issue -> IssueLine(said.line)
 		is ExpressionSaid.Value -> {
 			val color = if (said.mismatch != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-			Text(said.line, style = mono, color = color)
+			ValueLineText(said.line, MaterialTheme.typography.bodySmall, color)
 			IssueLine(said.mismatch)
 		}
 	}

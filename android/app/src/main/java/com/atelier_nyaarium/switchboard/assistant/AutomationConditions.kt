@@ -138,7 +138,7 @@ internal data class SourceFields(val specs: List<AssistantFieldSpec>) {
 			return CardIssue(IssueCause.UNTAKEN_OPERATOR.level, "${spec.label} takes no \"${operatorLabel(condition.operator, values.size)}\" operator")
 		}
 		val gone = (spec as? AssistantFieldSpec.Enumeration)?.let { held -> values.firstOrNull { value -> held.options.none { it.value == value } } }
-		return gone?.let { CardIssue(IssueCause.VANISHED.level, "no longer offered; it matches nothing", it) }
+		return gone?.let { CardIssue(IssueCause.VANISHED.level, "no longer one of its options, so it never matches", it) }
 	}
 
 	/** Vanished choices remain valid. */

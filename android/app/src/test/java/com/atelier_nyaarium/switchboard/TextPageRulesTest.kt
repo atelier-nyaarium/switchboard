@@ -93,11 +93,13 @@ class TextPageRulesTest {
 		assertEquals(listed, untyped.map { it.name })
 		assertEquals(listOf(true, true, true, true), untyped.map { it.description.isNotEmpty() && it.shown == null })
 		// Absent shown: description alone.
-		assertEquals(listOf("The reading now"), untyped.take(1).map { it.says })
-		assertEquals(listOf("The reading now"), namesHere(offer, crossing, listOf(AutomationPreviewName("reading"))).take(1).map { it.says })
+		assertEquals(listOf(ValueLine("The reading now")), untyped.take(1).map { it.says })
+		assertEquals(listOf(ValueLine("The reading now")), namesHere(offer, crossing, listOf(AutomationPreviewName("reading"))).take(1).map { it.says })
 		assertEquals(listed, answered.map { it.name })
 		assertEquals(listOf("1.8 °C", null, null, null), answered.map { it.shown })
-		assertEquals("The reading now · 1.8 °C", answered.first { it.name == "reading" }.says)
+		// The trigger's own types.
+		assertEquals(listOf(ValueType.NUMBER, ValueType.TEXT, ValueType.TEXT, ValueType.NUMBER), answered.map { it.type })
+		assertEquals(ValueLine("The reading now · ", "1.8 °C", ValueType.NUMBER), answered.first { it.name == "reading" }.says)
 		assertEquals(listOf("time"), namesHere(offer, TriggerDraft.Time("18:00", setOf(1), "UTC"), null).map { it.name })
 		assertEquals(emptyList<Any>(), namesHere(offer.copy(triggers = emptyList()), crossing, null))
 	}

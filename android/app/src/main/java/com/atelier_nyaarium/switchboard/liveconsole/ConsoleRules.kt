@@ -223,3 +223,82 @@ internal fun memberSignature(member: ConsoleMemberDescription): String {
 internal fun memberInsert(entity: ConsoleEntityDescription, member: ConsoleMemberDescription): String =
 	"${entity.name}.${member.name}${if (isMethod(member)) "(" else ""}"
 
+/** One entry, its value as written. */
+internal data class RecordEntry(val key: String, val value: String)
+
+private val OPENS = setOf("(", "[", "{")
+private val CLOSES = setOf(")", "]", "}")
+
+private fun punct(token: ConsoleToken?, text: String): Boolean = token?.kind == ConsoleTokenKind.PUNCT && token.text == text
+
+/** A string with no placeholder. */
+private fun constantText(token: ConsoleToken): String? =
+	token.value?.takeIf { token.kind == ConsoleTokenKind.STRING && token.closed == true && token.parts.orEmpty().none { it is ConsoleStringPart.Placeholder } }
+
+/** Null unless one plain record; blank is empty. */
+internal fun recordEntries(source: String): List<RecordEntry>? {
+	val tokens = lexConsole(source)
+	if (tokens.isEmpty()) return emptyList()
+	if (!punct(tokens.first(), "{") || !punct(tokens.last(), "}") || tokens.any { it.kind == ConsoleTokenKind.ERROR }) return null
+	val end = tokens.lastIndex
+	val entries = mutableListOf<RecordEntry>()
+	var at = 1
+	while (at < end) {
+		val key = tokens[at].let { if (it.kind == ConsoleTokenKind.IDENT) it.text else constantText(it) } ?: return null
+		if (!punct(tokens.getOrNull(at + 1), ":")) return null
+		at += 2
+		val start = at
+		var depth = 0
+		while (at < end) {
+			val token = tokens[at]
+			if (token.kind == ConsoleTokenKind.PUNCT && token.text in OPENS) depth++
+			if (token.kind == ConsoleTokenKind.PUNCT && token.text in CLOSES) depth--
+			if (depth < 0) return null
+			if (depth == 0 && punct(token, ",")) break
+			at++
+		}
+		if (at == start || depth != 0) return null
+		entries += RecordEntry(key, source.substring(tokens[start].start, tokens[at - 1].end))
+		at++
+	}
+	return entries.takeIf { held -> held.map { it.key }.toSet().size == held.size }
+}
+
+/** Bare when one name. */
+internal fun recordKey(key: String): String =
+	if (lexConsole(key).singleOrNull()?.let { it.kind == ConsoleTokenKind.IDENT && it.text == key } == true) key else quoteConsoleString(key)
+
+/** Empty is no record. */
+internal fun recordSource(entries: List<RecordEntry>): String =
+	if (entries.isEmpty()) "" else entries.joinToString(", ", "{", "}") { "${recordKey(it.key)}: ${it.value}" }
+
+/** A constant as written. */
+internal sealed interface ConsoleLiteral {
+	data class Text(val value: String) : ConsoleLiteral
+
+	data class Number(val text: String) : ConsoleLiteral
+
+	/** Null for `null`. */
+	data class Word(val value: Boolean?) : ConsoleLiteral
+}
+
+/** Null for anything but one constant. */
+internal fun literalOf(source: String): ConsoleLiteral? {
+	val tokens = lexConsole(source)
+	val single = tokens.singleOrNull()
+	return when {
+		single == null ->
+			tokens.takeIf { it.size == 2 && it[0].kind == ConsoleTokenKind.OP && it[0].text == "-" && it[1].kind == ConsoleTokenKind.NUMBER }
+				?.let { ConsoleLiteral.Number("-${it[1].text}") }
+		single.kind == ConsoleTokenKind.NUMBER -> ConsoleLiteral.Number(single.text)
+		single.kind == ConsoleTokenKind.STRING -> constantText(single)?.let { ConsoleLiteral.Text(it) }
+		single.kind == ConsoleTokenKind.KEYWORD -> when (single.text) {
+			"true" -> ConsoleLiteral.Word(true)
+			"false" -> ConsoleLiteral.Word(false)
+			"null" -> ConsoleLiteral.Word(null)
+			else -> null
+		}
+		else -> null
+	}
+}
+

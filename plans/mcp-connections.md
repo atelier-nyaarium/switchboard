@@ -247,9 +247,18 @@ Hold, cool-down and quiet period as one rule that every trigger reads.
 
 ## Phase 4 - The mcp.call step
 
-### Gateway and wire (Fable for results, Opus for the rest)
+### Gateway and wire (Fable for results, Opus for the rest) ✅
 
-Built already, on Opus: `McpService.call` (one call, with whether it may have run), `mcpArgsIssue` (arguments against a tool's input schema) and `McpService.catalogue` (connections with their tools, for completions). A call that fails once it is being sent counts as one that may have run.
+As built (Fable for the engine, after an architecture read):
+
+- **Arguments are one record expression,** `{job: name, tries: 2}`, not a stored record of literals and expressions: the language already reads records, so script, watch tracking and the confirm's event words follow it with no new argument form. The connection and the tool are constants, so the confirm can name both.
+- **One writer of a run's variables,** `withVariable`: count, 32 KiB a variable, 128 KiB across a run's frames. A tool's answer holding a task key is never stored. It replaced two hand checks, and a `variable` step's bound rose from 1,024 bytes with it.
+- **The result lands with the step's end,** in `landAnswers`. A value too large to keep fails the step saying the call ran.
+- **Checked before it leaves:** the tool list is read when older than a day, so the argument check does not depend on what a restart forgot. The save does not check arguments, since they are an expression.
+- **One table from a call's failure to a step's word** (`mcpAttempt`): a failure to read the key or the tool list is tried again; once the request is being sent, never, a failed connect included.
+- **A key read is bounded** at 10 seconds, and a call past its bound never leaves.
+- `mcp_call` is also a flat action; its arguments are read at the fire.
+- Not built: a save-time warning when the tool list is not cached.
 
 - **A row gives:** `mcp_call` is the first row of `AUTOMATION_ACTIONS` with `gives`. `gives` gains a JSON type beside device, text and number; a runner's answer carries the result; and the commit that ends the step stores it under `as` in the frame's variables, within the result bounds. A step whose call landed and whose result was never stored ends `no_answer` at a restart, as a claimed send does.
 - **The action:** connection, tool and a record of arguments, each a literal or an expression; `confirm` always, its label naming the connection and the tool; `doing` is `mcp.call`. Two parameter kinds join the catalogue for them, and `mcp_call` joins `FUNCTION_STEP_KINDS`. Arguments are checked against the tool's cached input schema at every read; with no cache the save warns.
@@ -257,7 +266,7 @@ Built already, on Opus: `McpService.call` (one call, with whether it may have ru
 - **Script:** prints and reads `mcp.call("Name", "tool", {key: value})`, names for ids by the rule devices have, and `name = mcp.call(...)` for a step with `as`, which the printer declines today.
 - **Suggestions:** `console_ids` answers connections with their tools and each tool's arguments; the hint and completions offer them at the first bracket and in each parameter's place, keys inside the record included.
 
-### Phone (Opus, forms by OpenCode)
+### Phone (Opus, forms by OpenCode) ✅
 
 - The card of the mockup: connection, tool with its annotation tags, arguments from the input schema, the result's variable. `StepDraft.Action` carries `as`, which reads unsupported today. The save's confirm names the call.
 - The completion kinds and the assist twin for a record's keys.
@@ -265,6 +274,28 @@ Built already, on Opus: `McpService.call` (one call, with whether it may have ru
 ## Phase 5 - A programmer's wording for the automations UX
 
 One slice (Opus): list every string the automation editor, its cards, its map and its lists show; propose each in the register ruled here, on Designer cards by screen; apply what the owner rules, with the Gateway's served labels and sentences in the same pass.
+
+**The first list was too terse.** 198 proposals went to the owner on a card. Ruled:
+
+> yeah far too terse. There's a line between programmer friendly, and just machine symbols.
+
+So: the right technical term where one helps, in a full readable phrase. No bare pattern as a message, no clipped fragment in place of a sentence that was clear. A second, shorter card holds only the changes that are clearly better.
+
+**The second card (80 changes) was accepted, with one more rule:**
+
+> ok that was better.
+>
+> but for all showing like:
+> Last run: the condition was true
+>
+> make it instead:
+> Last run evaluated: `true`
+>
+> the true should be a color code span. colored to the type. so Boolean or number.
+>
+> find similar lines that need similar treatment
+
+So a line that reports a value shows it as a code span coloured by its type, with the Console's own paint, and every such line is found and treated alike. Row 9 reads "{functions} is no longer run by this automation. Your edits to it won't be saved." The list is `wording.json` in the session scratchpad until it is applied; the phone's own strings first, the Gateway's served strings once the call step's Gateway slice is committed.
 
 ## Audit, lap 1
 

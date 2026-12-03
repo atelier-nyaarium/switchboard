@@ -20,7 +20,12 @@ import java.util.UUID
 internal sealed interface StepDraft {
 	val key: String
 
-	data class Action(override val key: String, val action: ActionDraft) : StepDraft
+	data class Action(
+		override val key: String,
+		val action: ActionDraft,
+		/** Its result's name; blank is none. */
+		val result: String = "",
+	) : StepDraft
 
 	data class If(
 		override val key: String,
@@ -312,7 +317,9 @@ internal fun treeOf(
 	params: List<FunctionParamDraft> = emptyList(),
 	key: () -> String = ::freshKey,
 ): StepDraft = when (step) {
-	is FunctionStep.Action -> StepDraft.Action(key(), stepDraftOf(step, offer, params))
+	is FunctionStep.Action -> stepDraftOf(step, offer, params).let { drawn ->
+		StepDraft.Action(key(), drawn, step.`as`.orEmpty().takeIf { drawn is ActionDraft.Filled }.orEmpty())
+	}
 	is FunctionStep.If -> StepDraft.If(
 		key(),
 		step.condition,
@@ -393,7 +400,7 @@ internal fun stepOfDraft(
 ): FunctionStep? {
 	fun list(steps: List<StepDraft>): List<FunctionStep>? = steps.map { stepOfDraft(it, offer, params, targetParams) ?: return null }
 	return when (draft) {
-		is StepDraft.Action -> stepOf(draft.action, offer, params)
+		is StepDraft.Action -> actionStepOf(draft, offer, params)
 		is StepDraft.If -> {
 			val then = list(draft.then) ?: return null
 			val elseSteps = list(draft.elseSteps) ?: return null
@@ -422,6 +429,17 @@ internal fun stepOfDraft(
 		is StepDraft.Throw -> FunctionStep.Throw(draft.text)
 		is StepDraft.ScriptOnly -> draft.step
 	}
+}
+
+/** Null when the name cannot hold its result. */
+internal fun actionStepOf(draft: StepDraft.Action, offer: AutomationOffer, params: List<FunctionParamDraft>): FunctionStep? =
+	stepOf(draft.action, offer, params)?.let { step -> named(step, draft.result, offer) }
+
+private fun named(step: FunctionStep, result: String, offer: AutomationOffer): FunctionStep? {
+	if (result.isBlank()) return step
+	val action = step as? FunctionStep.Action ?: return null
+	if (!nameFits(result) || offer.action(action.action)?.gives != true) return null
+	return action.copy(`as` = result)
 }
 
 /** Variable or task name. */

@@ -35,6 +35,9 @@ export const CONSOLE_COMPLETES = [
 	"sources",
 	"definitions",
 	"watches",
+	"connections",
+	/** Follow the first connection. */
+	"tools",
 ] as const;
 export type ConsoleCompletes = (typeof CONSOLE_COMPLETES)[number];
 
@@ -111,6 +114,28 @@ export const ConsoleIdsSchema = z
 		definitions: z.array(z.string()),
 		/** Names; skew:console-watches, absent from an older Gateway. */
 		watches: z.array(z.string()).optional(),
+		/** With the tools last read; skew:console-watches. */
+		connections: z
+			.array(
+				z
+					.object({
+						id: z.string(),
+						name: z.string(),
+						tools: z.array(
+							z
+								.object({
+									name: z.string(),
+									readOnly: z.boolean(),
+									destructive: z.boolean(),
+									/** Its arguments' names, required ones first. */
+									args: z.array(z.string()),
+								})
+								.meta({ id: "ConsoleToolIds" }),
+						),
+					})
+					.meta({ id: "ConsoleConnectionIds" }),
+			)
+			.optional(),
 	})
 	.meta({ id: "ConsoleIds" });
 

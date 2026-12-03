@@ -76,7 +76,7 @@ internal fun <R, D> openingDraft(held: Lookup<R>?, fresh: () -> D, of: (R) -> D)
 internal fun waitingLine(standing: EditStanding): String? = when (standing) {
 	EditStanding.GONE -> "Deleted elsewhere."
 	EditStanding.UNREACHABLE -> GATEWAY_UNREACHABLE
-	EditStanding.NOT_SERVED -> "This Gateway does not serve this."
+	EditStanding.NOT_SERVED -> "This Gateway needs a newer Switchboard version for this."
 	EditStanding.READY, EditStanding.READING -> null
 }
 

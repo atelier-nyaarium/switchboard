@@ -33,6 +33,7 @@ import {
 	type AutomationSaveRefusalCode,
 	SAVE_LINE_MAX,
 } from "../../shared/schemasAutomationSave.js";
+import type { StepArg } from "../../shared/schemasFunction.js";
 import { type AutomationFunction, FunctionSchema, unnamed } from "../../shared/schemasFunction.js";
 import type { OwnerRecord, OwnerWrite } from "../ownerRecords.js";
 import { type BodyIssue, FUNCTION_UNNAMED, levelOf, lineOf, type RunFunctionCut } from "./automationValidity.js";
@@ -79,6 +80,8 @@ export interface AutomationJudgeView {
 	isHome: boolean;
 	/** The unit sensors are read in now. */
 	unit: TemperatureUnit;
+	/** Null: no such connection held. */
+	connectionName: (connection: string) => string | null;
 	/** Omitted lookup reads storage. */
 	assess: (body: Automation, functions?: FunctionOf) => BodyIssue[];
 	/** Null without a key. */
@@ -240,19 +243,54 @@ const sentWords = (at: FollowedEntry): string[] =>
 		unfollowedFunction: () => [],
 	});
 
+const constantOf = (arg: StepArg | undefined): string | null =>
+	arg?.kind === "literal" && typeof arg.value === "string" ? arg.value : null;
+
+/** The connection and tool a call names. */
+const callOf = (at: FollowedEntry): { connection: string; tool: string } | null =>
+	visit(at, {
+		action: ({ action }) =>
+			action.kind === "mcp_call" ? { connection: action.connection, tool: action.tool } : null,
+		step: {
+			action: ({ step }) => {
+				const connection = constantOf(step.args.connection);
+				const tool = constantOf(step.args.tool);
+				return step.action === "mcp_call" && connection !== null && tool !== null ? { connection, tool } : null;
+			},
+			run_function: () => null,
+			...steering(() => null),
+		},
+		unfollowedFunction: () => null,
+	});
+
+type ConnectionName = AutomationJudgeView["connectionName"];
+
 /** What a confirm asks, naming outside words that would leave. */
-const askLabel = (at: FollowedEntry): string => {
-	const label = labelOf(doneKind(at, RUN_FUNCTION_KIND) ?? RUN_FUNCTION_KIND);
+const askLabel = (at: FollowedEntry, connectionName: ConnectionName): string => {
+	const kind = labelOf(doneKind(at, RUN_FUNCTION_KIND) ?? RUN_FUNCTION_KIND);
+	const call = callOf(at);
+	const label = call ? `${kind}: ${call.tool} on ${connectionName(call.connection) ?? call.connection}` : kind;
 	const words = sentWords(at);
 	return (words.length === 0 ? label : `${label}, with the event's ${listed(words)}`).slice(0, LABEL_MAX);
 };
 
 /** New confirming steps, plus new event reach. */
-function asksOf(next: FollowedEntry[], held: FollowedEntry[] | null, event: boolean, heldWasEvent: boolean): string[] {
-	const known = new Set((held ?? []).map(confirmKey).filter((key) => key !== null));
+function asksOf(
+	next: FollowedEntry[],
+	held: FollowedEntry[] | null,
+	event: boolean,
+	heldWasEvent: boolean,
+	connectionName: ConnectionName,
+): string[] {
+	// Counted: one more of the same asks again.
+	const known = new Map<string, number>();
+	for (const key of (held ?? []).map(confirmKey)) if (key !== null) known.set(key, (known.get(key) ?? 0) + 1);
 	const confirms = next.filter((at) => {
 		const key = confirmKey(at);
-		return key !== null && !known.has(key);
+		if (key === null) return false;
+		const left = known.get(key) ?? 0;
+		known.set(key, left - 1);
+		return left <= 0;
 	});
 	// An unfollowed function proves nothing.
 	const prior = (held ?? []).map((at) => doneKind(at, null)).filter((kind) => kind !== null);
@@ -261,7 +299,7 @@ function asksOf(next: FollowedEntry[], held: FollowedEntry[] | null, event: bool
 		event && toldOnly
 			? next.filter((at) => ![null, "tell_assistant"].includes(doneKind(at, RUN_FUNCTION_KIND)))
 			: [];
-	return [...confirms, ...reach].map(askLabel);
+	return [...confirms, ...reach].map((at) => askLabel(at, connectionName));
 }
 
 /** An expression keeps its unit until its numbers change. */
@@ -456,6 +494,7 @@ function judgeSave(
 				before ? reached(before, functionHeld) : null,
 				movesWithHome(body),
 				before?.trigger.kind === "event",
+				view.connectionName,
 			),
 		);
 		if (labels.length > 0) {

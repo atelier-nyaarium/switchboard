@@ -24,7 +24,7 @@ internal fun SourceAutomationsPage(title: String, uses: UsedBy, onBack: () -> Un
 			is UsedBy.Rows -> for (row in uses.rows) {
 				Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
 					Text(row.sentence, style = MaterialTheme.typography.bodyLarge)
-					row.invalid?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+					row.invalid?.let { Text(issueText(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 				}
 			}
 		}

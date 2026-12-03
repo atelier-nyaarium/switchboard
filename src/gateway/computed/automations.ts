@@ -42,6 +42,7 @@ import {
 	type ConsoleAutomationRunResult,
 	type EventTrigger,
 	RETRY_FOR_MIN_DEFAULT,
+	shownValue,
 	type TellWhen,
 } from "../../shared/schemasAutomation.js";
 import {
@@ -54,7 +55,6 @@ import {
 } from "../../shared/schemasAutomationSave.js";
 import {
 	type AutomationFunction,
-	FRAME_VARIABLES_MAX,
 	FUNCTIONS_MAX,
 	type FunctionParam,
 	FunctionSchema,
@@ -80,7 +80,6 @@ import {
 	EFFECTS_MAX,
 	type Fire,
 	type FireNames,
-	FRAME_VARIABLE_BYTES_MAX,
 	type Frame,
 	finished,
 	frameKey,
@@ -92,7 +91,10 @@ import {
 	stepKey,
 	stepsOf,
 	switchOf,
+	VALUE_TOO_LARGE,
+	variableBytes,
 	WAITING_EVENTS_MAX,
+	withVariable,
 } from "./automationFires.js";
 import { addressIn, catchOf, entered, type FailureCode, stepAt as treeAt } from "./automationFrames.js";
 import {
@@ -216,23 +218,9 @@ export const VALUE_UNREAD = "a value it takes could not be read";
 export const CONDITION_UNREAD = "its condition could not be read";
 export const NOT_TRUE_OR_FALSE = "its condition is not true or false";
 export const SUBJECT_UNREAD = "its subject could not be read";
-export const VALUE_TOO_LARGE = "its value is too large for a variable";
+export { VALUE_TOO_LARGE };
 export const WAIT_UNREAD = "its minutes could not be read";
 export const THROWN = "it threw";
-
-type JsonValue = z.infer<ReturnType<typeof z.json>>;
-
-/** JSON within the bound, as it will be stored. */
-const storable = (value: unknown): { value: JsonValue } | null => {
-	let json: string | undefined;
-	try {
-		json = JSON.stringify(value);
-	} catch {
-		return null;
-	}
-	if (json === undefined || Buffer.byteLength(json, "utf8") > FRAME_VARIABLE_BYTES_MAX) return null;
-	return { value: JSON.parse(json) as JsonValue };
-};
 
 const flatAt = (body: Automation, path: string): FlatEntry | undefined => reached(body).find((at) => at.path === path);
 
@@ -1031,6 +1019,10 @@ export function createAutomations(deps: AutomationsDeps) {
 		bodyOf,
 		actionOf,
 		stepAt,
+		asAt: (fire, path) => {
+			const step = treeStep(fire, path);
+			return step?.kind === "action" ? step.as : undefined;
+		},
 		kindAt,
 		unreadAt,
 		noteAt,
@@ -1241,7 +1233,7 @@ export function createAutomations(deps: AutomationsDeps) {
 			step: (held: Step) => failedAs(held, code, message),
 			reason,
 		});
-		let outcome: { step: (held: Step) => Step; reason?: string; variables?: Record<string, JsonValue> };
+		let outcome: { step: (held: Step) => Step; reason?: string; variable?: { name: string; value: unknown } };
 		let awaits: Waited | null = null;
 		switch (written.kind) {
 			case "if": {
@@ -1256,16 +1248,21 @@ export function createAutomations(deps: AutomationsDeps) {
 				const trigger = bodyOf(fire)?.trigger;
 				const choices = trigger ? choicesOf(trigger, written.subject) : null;
 				if (shown === null) outcome = fail("unread", SUBJECT_UNREAD);
-				else outcome = { step: (held) => steered(held, caseTaken(written.cases, shown, choices)) };
+				else {
+					const read = shownValue(shown);
+					outcome = { step: (held) => steered(held, caseTaken(written.cases, shown, choices), read) };
+				}
 				break;
 			}
 			case "variable": {
 				const read = await argValue(written.value);
 				// A task by name, never by standing.
-				const value = read === null ? null : storable(storedValue(read.value));
 				if (read === null) outcome = fail("unread", VALUE_UNREAD);
-				else if (value === null) outcome = fail("refused", VALUE_TOO_LARGE);
-				else outcome = { step: (held) => steered(held), variables: { [written.name]: value.value } };
+				else {
+					const variable = { name: written.name, value: storedValue(read.value) };
+					const shown = shownValue(variable.value);
+					outcome = { step: (held) => steered(held, undefined, shown), variable };
+				}
 				break;
 			}
 			case "wait": {
@@ -1274,7 +1271,7 @@ export function createAutomations(deps: AutomationsDeps) {
 					outcome = fail("unread", WAIT_UNREAD);
 				} else {
 					const until = deps.now() + Math.round(minutes * 60_000);
-					outcome = { step: (held) => ({ ...held, until }) };
+					outcome = { step: (held) => ({ ...held, until, read: shownValue(minutes) }) };
 				}
 				break;
 			}
@@ -1322,15 +1319,14 @@ export function createAutomations(deps: AutomationsDeps) {
 			if (!known) outcome = fail("unread", NO_TASK);
 			else if (waitsForever(ref.path, awaits, current.steps)) outcome = fail("refused", WAITS_FOREVER);
 		}
-		const overfull =
-			outcome.variables !== undefined &&
-			Object.keys({ ...frame.variables, ...outcome.variables }).length > FRAME_VARIABLES_MAX;
-		if (overfull) outcome = fail("refused", VALUE_TOO_LARGE);
+		const { variable } = outcome;
+		const elsewhere = variableBytes(current.frames, site);
+		const stored = variable ? withVariable(frame, variable.name, variable.value, elsewhere) : { frame };
+		if ("refused" in stored) outcome = fail("refused", stored.refused);
 		const next = outcome.step(step);
-		const variables = outcome.variables ? { variables: { ...frame.variables, ...outcome.variables } } : {};
 		const fires = patched(ref.member, {
 			steps: { ...current.steps, [ref.path]: next },
-			frames: { ...current.frames, [site]: { ...frame, ...variables } },
+			frames: { ...current.frames, [site]: "refused" in stored ? frame : stored.frame },
 		});
 		const failed =
 			outcome.reason === undefined ? [] : [automationPass.endedRow(current, ref.path, next, outcome.reason)];
@@ -1513,7 +1509,20 @@ export function createAutomations(deps: AutomationsDeps) {
 			spent.set(stepKey(ref), { ref, rows, attempt: { word: "refused" }, reason: NO_ACTION });
 			return true;
 		}
-		const attempt = await runEffect({ ...effect, ...texts }, deps.actions);
+		// Its own call's arguments, read now.
+		let read: AutomationEffect = { ...effect, ...texts };
+		if (read.kind === "mcp_call" && typeof read.args === "string") {
+			const value = await evaluated(read.args, fire.names ?? {});
+			const { args: _written, ...bare } = read;
+			const parsed = value === null ? null : resolved(read.kind, { ...bare, args: value.value });
+			if (!parsed || "refused" in parsed || !isEffect(parsed.action)) {
+				const reason = parsed && "refused" in parsed ? parsed.refused : VALUE_UNREAD;
+				spent.set(stepKey(ref), { ref, rows, attempt: { word: "refused" }, reason });
+				return true;
+			}
+			read = parsed.action;
+		}
+		const attempt = await runEffect(read, deps.actions);
 		spent.set(stepKey(ref), { ref, rows, attempt });
 		return true;
 	}
@@ -1619,6 +1628,7 @@ export function createAutomations(deps: AutomationsDeps) {
 			unreadFunctions: store.unreadCount(FUNCTION_KIND),
 			isHome: deps.isHome(),
 			unit: deps.temperatureUnit?.() ?? "C",
+			connectionName: (connection) => deps.actions?.connectionName?.(connection) ?? null,
 			assess: (body, functions) => [...assessBody(body, functions)],
 			copyIdOf: (automationId, from) => derivedFunctionId("copy", automationId, from),
 			carryIdOf: (from) => derivedFunctionId("carry", "", from),

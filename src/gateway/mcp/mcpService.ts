@@ -1,7 +1,7 @@
 // Connections, watches and their polls.
 
 import { z } from "zod";
-import type { Ambient } from "../../shared/ambient.js";
+import { type Ambient, withinMs } from "../../shared/ambient.js";
 import type { DurableStore } from "../../shared/durable-store.js";
 import { errorName } from "../../shared/error-name.js";
 import {
@@ -24,6 +24,7 @@ import { createSingleFlight } from "../../shared/single-flight.js";
 import { fireAndForget } from "../fireAndForget.js";
 import { createOwnerRecords, type OwnerCause, type OwnerIssue, type OwnerRecord } from "../ownerRecords.js";
 import type { VaultRelease } from "../vault/vaultUse.js";
+import { mcpArgsIssue } from "./mcpArgs.js";
 import { type McpClient, McpError, type McpTarget } from "./mcpClient.js";
 
 const CONNECTION = "connection";
@@ -33,6 +34,10 @@ const DAY_MS = 24 * 60 * MINUTE_MS;
 const BACKOFF_MAX_MS = 15 * MINUTE_MS;
 /** A result lasts this many intervals. */
 const FRESH_INTERVALS = 3;
+/** A key read's bound. */
+const KEY_READ_MS = 10_000;
+/** Before a call leaves: its key and its tool list. */
+const CALL_BOUND_MS = 15_000;
 
 /** A key only ever goes to its own URL. */
 const StoredConnectionSchema = z.strictObject({
@@ -64,7 +69,7 @@ export type McpConsole = (op: McpConsoleOp) => Promise<McpConsoleResult<McpConso
 export interface McpServiceDeps {
 	store: DurableStore;
 	client: McpClient;
-	ambient: Pick<Ambient, "now" | "newId" | "randomBytes">;
+	ambient: Pick<Ambient, "now" | "newId" | "randomBytes" | "setTimer" | "clearTimer">;
 	vault: {
 		grant: (serviceId: string, entryIds: string[]) => void;
 		read: (serviceId: string, entryId: string) => Promise<VaultRelease>;
@@ -91,7 +96,11 @@ interface Polled {
 	failingSince?: number;
 }
 
-export type McpCalled = { ok: true; value: unknown } | { ok: false; failure: McpFailure; sent: boolean };
+/** `refused`: its arguments did not fit; nothing left. */
+export type McpCalled =
+	| { ok: true; value: unknown }
+	| { ok: false; failure: McpFailure; sent: boolean }
+	| { ok: false; sent: false; refused: string };
 
 /** How a watch stands, for a told silence. */
 export interface WatchHealth {
@@ -180,7 +189,8 @@ export function createMcpService(deps: McpServiceDeps) {
 		const { url, header, scheme, entryId } = record.body;
 		const { id } = record;
 		if (entryId === undefined) return { id, url, headers: {} };
-		const released = await deps.vault.read(mcpServiceId(id), entryId).catch(() => null);
+		const read = deps.vault.read(mcpServiceId(id), entryId).catch(() => null);
+		const released = await withinMs(deps.ambient, read, KEY_READ_MS);
 		if (released?.kind === "unusable") throw new McpError("no_key");
 		if (released?.kind !== "released") throw new McpError("not_ready");
 		const key = released.value.trim();
@@ -207,12 +217,18 @@ export function createMcpService(deps: McpServiceDeps) {
 		return read;
 	}
 
-	async function ask(record: Held<McpWatch>): Promise<unknown> {
-		const connection = connectionOf(record.body.connection);
-		if (!connection) throw new McpError("not_found");
+	/** Read within a day; throws its failure. */
+	async function freshTools(connection: Held<StoredConnection>): Promise<Tools> {
 		const held = toolsOf(connection);
 		const fresh = held && !held.failure && now() - held.at < DAY_MS ? held : await readTools(connection);
 		if (fresh.failure) throw new McpError(fresh.failure.code, fresh.failure.status);
+		return fresh;
+	}
+
+	async function ask(record: Held<McpWatch>): Promise<unknown> {
+		const connection = connectionOf(record.body.connection);
+		if (!connection) throw new McpError("not_found");
+		const fresh = await freshTools(connection);
 		const tool = fresh.tools.find((candidate) => candidate.name === record.body.tool);
 		if (!tool) throw new McpError("not_found");
 		// Polled unasked, so it may only read.
@@ -375,23 +391,43 @@ export function createMcpService(deps: McpServiceDeps) {
 	};
 
 	/** One call; `sent` says whether it may have run. */
-	async function call(id: string, name: string, args: Record<string, unknown>): Promise<McpCalled> {
+	async function call(
+		id: string,
+		name: string,
+		args: Record<string, unknown>,
+		bound = CALL_BOUND_MS,
+	): Promise<McpCalled> {
 		let sent = false;
-		try {
-			const connection = connectionOf(id);
-			if (!connection) throw new McpError("not_found");
-			const target = await targetOf(connection);
-			const value = await deps.client.callTool(target, name, args, () => {
-				sent = true;
-			});
-			return { ok: true, value };
-		} catch (error) {
-			return { ok: false, failure: failureOf(error), sent };
-		}
+		let late = false;
+		const work = (async (): Promise<McpCalled> => {
+			try {
+				const connection = connectionOf(id);
+				if (!connection) throw new McpError("not_found");
+				const tool = (await freshTools(connection)).tools.find((candidate) => candidate.name === name);
+				if (!tool) throw new McpError("not_found");
+				const unfit = mcpArgsIssue(tool.inputSchema, args);
+				if (unfit) return { ok: false, sent: false, refused: `${unfit.arg}: ${unfit.message}` };
+				const target = await targetOf(connection);
+				const value = await deps.client.callTool(target, name, args, (left) => {
+					if (left && late) throw new McpError("timeout");
+					sent = left;
+				});
+				return { ok: true, value };
+			} catch (error) {
+				return { ok: false, failure: failureOf(error), sent };
+			}
+		})();
+		const first = await withinMs(deps.ambient, work, bound);
+		if (first !== null) return first;
+		// Out already: its own bound ends it.
+		if (sent) return work;
+		late = true;
+		return { ok: false, failure: { code: "timeout" }, sent: false };
 	}
 
 	return {
 		call,
+		connectionName: (id: string): string | null => connectionOf(id)?.body.name ?? null,
 		/** Connections with the tools last read, for completions. */
 		catalogue: () =>
 			connections().map((record) => ({

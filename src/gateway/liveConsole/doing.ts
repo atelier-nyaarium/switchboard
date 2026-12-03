@@ -8,6 +8,7 @@ import {
 import type { ConsoleEntity, ConsoleMember, ConsoleParam } from "./registry.js";
 
 const DESCRIPTIONS: Readonly<Record<string, string>> = {
+	mcp: "MCP tools an automation calls.",
 	assistant: "The assistant, told by an automation.",
 	ifttt: "IFTTT events this Gateway sends.",
 	functions: "Functions an automation runs.",
@@ -20,10 +21,13 @@ const typeOf = (param: AutomationActionParam): string => {
 		case "choice":
 			return (param.options ?? []).map((option) => `"${option.value}"`).join(" or ");
 		case "args":
+		case "record":
 			return "Record";
 		case "text":
 		case "word":
 		case "function":
+		case "connection":
+		case "tool":
 			return "Text";
 	}
 };
@@ -36,6 +40,8 @@ const paramOf = (param: AutomationActionParam): ConsoleParam => ({
 	description: param.label,
 	...(param.optional ? { optional: true } : {}),
 	...(param.kind === "device" ? { completes: "devices" as const } : {}),
+	...(param.kind === "connection" ? { completes: "connections" as const } : {}),
+	...(param.kind === "tool" ? { completes: "tools" as const } : {}),
 });
 
 export function doingAction(entity: string, method: string): AutomationActionKind | null {

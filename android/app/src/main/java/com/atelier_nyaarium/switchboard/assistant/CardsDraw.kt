@@ -1,5 +1,10 @@
 package com.atelier_nyaarium.switchboard.assistant
 
+import com.atelier_nyaarium.switchboard.ValueLine
+import com.atelier_nyaarium.switchboard.ValueType
+import com.atelier_nyaarium.switchboard.proto.ShownValue
+import com.atelier_nyaarium.switchboard.valueLine
+import com.atelier_nyaarium.switchboard.liveconsole.quoteConsoleString
 import com.atelier_nyaarium.switchboard.paramIssueLine
 import com.atelier_nyaarium.switchboard.parseDecimal
 import com.atelier_nyaarium.switchboard.proto.AssistantFieldOption
@@ -409,29 +414,40 @@ internal fun lastRunShown(draft: AutomationDraft, opened: AutomationDraft, row: 
 	return run
 }
 
-internal fun lastStepLine(card: CardRow.Card, running: Boolean): String? =
-	if (card.active && running) "Running now" else lastLineOf(card.step, card.last)
+internal fun lastStepLine(card: CardRow.Card, running: Boolean): ValueLine? =
+	if (card.active && running) ValueLine("Running now") else lastLineOf(card.step, card.last)
 
-internal fun lastLineOf(drawn: StepDraft, step: AutomationLastStep?): String? {
+internal fun lastLineOf(drawn: StepDraft, step: AutomationLastStep?): ValueLine? {
 	if (step == null) return null
 	val reason = step.reason?.let { ": $it" }.orEmpty()
 	return when (Protocol.Wire.RunOutcome.entries.find { it.wire == step.outcome }) {
-		null -> if (step.outcome == null) "Started" else "Last run: ${step.outcome}$reason"
+		null -> ValueLine(if (step.outcome == null) "Started" else "Last run: ${step.outcome}$reason")
 		Protocol.Wire.RunOutcome.DONE -> when {
-			step.case != null -> (drawn as? StepDraft.Switch)?.let { "Last run: ${caseLabel(it, step.case.toInt())}" } ?: "Last run: Done"
-			step.side == "then" -> "Last run: the condition held"
-			step.side == "else" -> "Last run: the condition did not hold"
-			else -> "Last run: Done"
+			step.case != null -> (drawn as? StepDraft.Switch)?.let { caseRunLine(it, step.case.toInt(), step.value) } ?: ValueLine("Last run: Done")
+			step.side == "then" -> ValueLine("Last run evaluated: ", "true", ValueType.BOOLEAN)
+			step.side == "else" -> ValueLine("Last run evaluated: ", "false", ValueType.BOOLEAN)
+			step.value != null && drawn is StepDraft.Wait -> valueLine("Last run waited: ", step.value, " min")
+			step.value != null -> valueLine("Last run evaluated: ", step.value)
+			else -> ValueLine("Last run: Done")
 		}
-		Protocol.Wire.RunOutcome.FAILED -> "Last run: Failed$reason"
-		Protocol.Wire.RunOutcome.UNSURE -> "Last run: Unsure$reason"
-		Protocol.Wire.RunOutcome.SKIPPED -> "Last run: Skipped$reason"
+		Protocol.Wire.RunOutcome.FAILED -> ValueLine("Last run: Failed$reason")
+		Protocol.Wire.RunOutcome.UNSURE -> ValueLine("Last run: Unsure$reason")
+		Protocol.Wire.RunOutcome.SKIPPED -> ValueLine("Last run: Skipped$reason")
 	}
+}
+
+/** The subject's value when served; else the case's values, which are text. */
+private fun caseRunLine(step: StepDraft.Switch, number: Int, subject: ShownValue?): ValueLine {
+	val default = number >= step.cases.size
+	if (subject != null) return valueLine(if (default) "Last run matched: Default with " else "Last run matched: Case ", subject)
+	val values = step.cases.getOrNull(number)?.values ?: return ValueLine("Last run matched: Default")
+	if (values.isEmpty()) return ValueLine("Last run matched: Case")
+	return ValueLine("Last run matched: Case ", values.joinToString(", ", transform = ::quoteConsoleString), ValueType.TEXT)
 }
 
 /** Hide issues while blank. */
 internal fun cardHint(step: StepDraft, offer: AutomationOffer, valueNames: Set<String>, targetParams: TargetParams): String? = when (step) {
-	is StepDraft.Action -> actionHint(step.action, offer, valueNames)
+	is StepDraft.Action -> actionHint(step.action, offer, valueNames) ?: nameHint(step.result)
 	is StepDraft.Wait -> step.minutes.takeIf { it.isNotBlank() }?.let(::waitIssue)
 	is StepDraft.RunFunction -> argIssue(step, targetParams)
 	is StepDraft.Variable -> nameHint(step.name)
@@ -444,8 +460,8 @@ internal fun cardHint(step: StepDraft, offer: AutomationOffer, valueNames: Set<S
 private fun nameHint(name: String): String? = name.takeIf { it.isNotBlank() && !nameFits(it) }?.let { paramIssueLine(ParamIssue.INVALID) }
 
 internal fun waitIssue(typed: String): String? {
-	val minutes = parseDecimal(typed.trim()) ?: return "Minutes as a number"
-	return "From 0 to ${Protocol.Wire.WAIT_MINUTES_MAX} minutes".takeIf { minutes < 0 || minutes > Protocol.Wire.WAIT_MINUTES_MAX }
+	val minutes = parseDecimal(typed.trim()) ?: return "Type the minutes as a number"
+	return "A wait is 0 to ${Protocol.Wire.WAIT_MINUTES_MAX} minutes".takeIf { minutes < 0 || minutes > Protocol.Wire.WAIT_MINUTES_MAX }
 }
 
 internal sealed interface FunctionChoice {

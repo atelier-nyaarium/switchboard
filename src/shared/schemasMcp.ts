@@ -12,11 +12,16 @@ export const MCP_ARGS_MAX_BYTES = 8 * 1024;
 export const MCP_INTERVAL_MAX_MIN = 1_440;
 export const MCP_NAME_MAX = 64;
 export const MCP_URL_MAX = 500;
+export const MCP_TOOL_NAME_MAX = 128;
 export const MCP_HEADER_RE = /^[A-Za-z0-9-]{1,64}$/;
 export const MCP_SCHEME_RE = /^[A-Za-z0-9-]{0,32}$/;
 
 /** Fits a vault service id, prefixed. */
 export const McpIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/);
+
+export const McpArgsSchema = z
+	.record(z.string().max(128), z.json())
+	.refine((args) => Buffer.byteLength(JSON.stringify(args)) <= MCP_ARGS_MAX_BYTES, "its arguments are too long");
 
 const nameOf = z
 	.string()
@@ -41,8 +46,8 @@ export const McpWatchSchema = z
 		/** What an expression reads it by. */
 		name: nameOf,
 		connection: McpIdSchema,
-		tool: z.string().min(1).max(128),
-		args: z.record(z.string().max(128), z.unknown()),
+		tool: z.string().min(1).max(MCP_TOOL_NAME_MAX),
+		args: McpArgsSchema,
 		everyMin: z.number().int().min(1).max(MCP_INTERVAL_MAX_MIN),
 	})
 	.meta({ id: "McpWatch" });

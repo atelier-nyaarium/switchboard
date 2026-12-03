@@ -121,6 +121,7 @@ export function openAutomationPair(deps: AutomationPairDeps): AutomationPair {
 export interface AutomationStageDeps extends AutomationPairDeps {
 	offers: () => { numbers: AutomationNumberOffer[]; devices: AutomationDeviceOffer[] };
 	previewEvent: AutomationPreviewDeps["event"];
+	connections?: () => readonly { id: string; name: string }[];
 	/** Absent before the console is composed. */
 	scriptVocabulary?: () => ConsoleDescription | undefined;
 }
@@ -135,6 +136,7 @@ export function composeAutomations(deps: AutomationStageDeps): AutomationStage {
 	const script = scriptOps({
 		devices: () => deps.offers().devices.map((offer) => ({ id: offer.device, name: offer.name })),
 		functions: () => automations.functionRows(),
+		connections: () => (deps.connections?.() ?? []).map(({ id, name }) => ({ id, name })),
 		givenOf: (trigger) => automations.givenOf(trigger),
 		vocabulary: () => deps.scriptVocabulary?.() ?? { builtins: [], entities: [] },
 		stepIssues: (body, trigger) => automations.stepIssuesOf(body, trigger),

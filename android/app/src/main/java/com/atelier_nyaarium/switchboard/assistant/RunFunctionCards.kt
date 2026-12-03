@@ -41,7 +41,7 @@ import com.atelier_nyaarium.switchboard.REACHES_HEADER
 import com.atelier_nyaarium.switchboard.hapticClick
 import com.atelier_nyaarium.switchboard.issueCountsLine
 import com.atelier_nyaarium.switchboard.takeText
-import com.atelier_nyaarium.switchboard.typeWordText
+import com.atelier_nyaarium.switchboard.argMismatchLine
 import com.atelier_nyaarium.switchboard.proto.AutomationRow
 import com.atelier_nyaarium.switchboard.proto.FunctionParam
 import com.atelier_nyaarium.switchboard.proto.Protocol
@@ -97,7 +97,7 @@ internal fun RunFunctionFields(
 		when (val source = row.source) {
 			ValueSource.FromTrigger -> Text("${param.name} from the trigger", style = MaterialTheme.typography.bodySmall, color = dim)
 			is ValueSource.Mismatch -> Text(
-				"${param.name}: trigger gives ${typeWordText(TypeWord.Given(source.gets)).lowercase()}; needs ${source.wants}.",
+				argMismatchLine(param.name, source.wants, source.gets),
 				style = MaterialTheme.typography.bodySmall,
 				color = MaterialTheme.colorScheme.error,
 			)
@@ -194,7 +194,7 @@ private fun ArgRow(
 }
 
 @Composable
-private fun NameMenu(names: List<String>, enabled: Boolean, onPick: (String) -> Unit) {
+internal fun NameMenu(names: List<String>, enabled: Boolean, onPick: (String) -> Unit) {
 	if (names.isEmpty()) return
 	var open by remember { mutableStateOf(false) }
 	Box {
@@ -245,6 +245,7 @@ internal fun TargetPage(
 	rows: List<AutomationRow>,
 	scriptOnly: ScriptOnlyCards,
 	issues: DrawnIssues?,
+	calls: CallTools,
 	/** Its script, read-only. */
 	script: @Composable () -> Unit,
 ) {
@@ -291,6 +292,7 @@ internal fun TargetPage(
 				scriptLines = scriptOnly.lines,
 				onScriptAt = scriptOnly.open,
 				issues = issues,
+				calls = calls,
 			)
 		}
 	}

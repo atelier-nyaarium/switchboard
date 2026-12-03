@@ -421,7 +421,7 @@ class RunFunctionCardsTest {
 	fun aRunFunctionCardSaysWhenATypedArgCannotBeRead() {
 		val step = StepDraft.RunFunction("c", "chime", mapOf("count" to FunctionArg.Typed("2,5")))
 
-		assertEquals("count is a number", com.atelier_nyaarium.switchboard.assistant.cardHint(step, offer, emptySet(), listed(offer)))
+		assertEquals("count expects a Number", com.atelier_nyaarium.switchboard.assistant.cardHint(step, offer, emptySet(), listed(offer)))
 		assertNull(com.atelier_nyaarium.switchboard.assistant.cardHint(step.copy(args = mapOf("count" to FunctionArg.Typed("2"))), offer, emptySet(), listed(offer)))
 	}
 

@@ -37,7 +37,15 @@ private val TOOLS = listOf(
 		destructive = false,
 	),
 	McpTool(name = "deploy_status", readOnly = true, destructive = false),
-	McpTool(name = "retry_job", readOnly = false, destructive = false),
+	McpTool(
+		name = "retry_job",
+		inputSchema = Json.parseToJsonElement(
+			"""{"type":"object","required":["queue"],"properties":{"queue":{"type":"string"},"tries":{"type":"integer"},""" +
+				""""force":{"type":"boolean"}}}""",
+		),
+		readOnly = false,
+		destructive = false,
+	),
 	McpTool(name = "purge_queue", readOnly = false, destructive = true),
 )
 

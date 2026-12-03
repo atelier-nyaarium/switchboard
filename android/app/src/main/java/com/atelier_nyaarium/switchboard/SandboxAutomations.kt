@@ -27,6 +27,7 @@ import com.atelier_nyaarium.switchboard.proto.ConsoleScriptParseResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleScriptPrintResult
 import com.atelier_nyaarium.switchboard.proto.ScriptIssue
 import com.atelier_nyaarium.switchboard.proto.ScriptStatement
+import com.atelier_nyaarium.switchboard.proto.ShownValue
 import com.atelier_nyaarium.switchboard.assistant.written
 import com.atelier_nyaarium.switchboard.proto.FunctionParam
 import com.atelier_nyaarium.switchboard.proto.FunctionReads
@@ -147,6 +148,18 @@ internal val SANDBOX_SERVES = AutomationServes(
 				(1..3).map { AutomationActionParam("value$it", "Value $it", "text", max = 500L, optional = true) },
 		),
 		AutomationActionOffer(
+			"mcp_call",
+			"Call MCP tool",
+			confirm = true,
+			home = false,
+			params = listOf(
+				AutomationActionParam("connection", "Connection", "connection"),
+				AutomationActionParam("tool", "Tool", "tool", max = 128L),
+				AutomationActionParam("args", "Arguments", "record", optional = true),
+			),
+			gives = "json",
+		),
+		AutomationActionOffer(
 			"run_function",
 			"Run function",
 			confirm = false,
@@ -159,7 +172,7 @@ internal val SANDBOX_SERVES = AutomationServes(
 	),
 	functions = AutomationFunctionServes(
 		max = Protocol.Wire.FUNCTIONS_MAX.toLong(),
-		steps = listOf("tell_assistant", "device_set", "ifttt_trigger"),
+		steps = listOf("tell_assistant", "device_set", "ifttt_trigger", "mcp_call"),
 		paramTypes = listOf("device", "text", "number"),
 		statements = listOf(
 			AutomationStatementOffer("action", "Action"),
@@ -193,12 +206,18 @@ private const val SANDBOX_SCRIPT = "assistant.tell(\"quietly\", \"It is {reading
 
 private const val SANDBOX_SCRIPT_ONLY = "The emulator reads only its own script."
 
+private const val SANDBOX_RETRY_FUNCTION = "fn-retry"
+
+private const val SANDBOX_RETRY_SCRIPT = "queue = \"orders\"\nretried = mcp.call(\"Ops\", \"retry_job\", {queue: queue, tries: 2})\n" +
+	"wait(1)\nassistant.tell(\"now\", \"Retried {retried.count} jobs in {queue}.\")"
+
 /** One shelf for both hosts. */
 internal val sandboxAutomations by lazy { SandboxAutomationGateway() }
 
 private const val KIND = "kind"
 
 private const val IFTTT = "ifttt_trigger"
+private const val MCP_CALL = "mcp_call"
 
 private fun fahrenheit(celsius: Double): String = String.format(Locale.ROOT, "%.1f", celsius * 9 / 5 + 32)
 
@@ -210,7 +229,8 @@ private fun isDot(token: ConsoleToken?): Boolean = token?.kind == ConsoleTokenKi
 private fun namesRead(tokens: List<ConsoleToken>, names: MutableSet<String>, fields: MutableSet<String>) {
 	for ((at, token) in tokens.withIndex()) {
 		placeholdersRead(token.parts.orEmpty(), names, fields)
-		if (token.kind != ConsoleTokenKind.IDENT || isDot(tokens.getOrNull(at - 1))) continue
+		val key = tokens.getOrNull(at + 1)?.let { it.kind == ConsoleTokenKind.PUNCT && it.text == ":" } == true
+		if (token.kind != ConsoleTokenKind.IDENT || isDot(tokens.getOrNull(at - 1)) || key) continue
 		names += token.text
 		val member = tokens.getOrNull(at + 2)?.takeIf { isDot(tokens.getOrNull(at + 1)) && it.kind == ConsoleTokenKind.IDENT }
 		if (token.text == "event" && member != null) fields += member.text
@@ -249,8 +269,19 @@ internal fun sandboxReads(function: AutomationFunction): FunctionReads {
 			}
 		}
 	}
+	// Names its own steps set.
+	names.removeAll(setNames(function))
 	return FunctionReads(names.toList(), fields.toList())
 }
+
+/** Variables and results its steps name. */
+private fun setNames(function: AutomationFunction): Set<String> = written(function).mapNotNull { step ->
+	when (step) {
+		is FunctionStep.Variable -> step.name
+		is FunctionStep.Action -> step.`as`
+		else -> null
+	}
+}.toSet()
 
 /** A save keeps the held sentence. */
 private fun savedSentence(automation: Automation, held: AutomationRow?): String =
@@ -343,6 +374,26 @@ internal class SandboxAutomationGateway(
 		)
 	}
 
+	/** A call whose result a later step reads. */
+	private val retrySteps by lazy {
+		listOf(
+			FunctionStep.Variable("queue", StepArg.Literal(JsonPrimitive("orders"))),
+			FunctionStep.Action(
+				action = "mcp_call",
+				args = JsonObject(
+					mapOf(
+						"connection" to stepArg(StepArg.Literal(JsonPrimitive("sandbox-mcp"))),
+						"tool" to stepArg(StepArg.Literal(JsonPrimitive("retry_job"))),
+						"args" to stepArg(StepArg.Expression("{queue: queue, tries: 2}")),
+					),
+				),
+				`as` = "retried",
+			),
+			FunctionStep.Wait(StepArg.Literal(JsonPrimitive(1))),
+			step("tell_assistant", "when" to StepArg.Literal(JsonPrimitive("now")), "message" to StepArg.Literal(JsonPrimitive("Retried {retried.count} jobs in {queue}."))),
+		)
+	}
+
 	/** Revision and body, by id. */
 	private val functionShelves = mutableMapOf<String, MutableMap<String, Pair<Long, AutomationFunction>>>()
 
@@ -353,6 +404,7 @@ internal class SandboxAutomationGateway(
 		if (gatewayId == EMPTY_GATEWAY) return@getOrPut mutableMapOf()
 		mutableMapOf(
 			"too-warm" to (2L to AutomationFunction(name = "Too warm", params = emptyList(), steps = tooWarmSteps)),
+			SANDBOX_RETRY_FUNCTION to (1L to AutomationFunction(name = "Retry failed jobs", params = emptyList(), steps = retrySteps)),
 			"blink" to (1L to AutomationFunction(
 				name = "Blink",
 				params = listOf(FunctionParam("lamp", "device"), FunctionParam("message", "text")),
@@ -509,6 +561,20 @@ internal class SandboxAutomationGateway(
 					"Every day at 07:00",
 					mapOf("lamp" to SANDBOX_DEVICE, "message" to "Good morning"),
 				),
+				pointing("retry", AutomationTrigger.Interval(60L), SANDBOX_RETRY_FUNCTION, "Every hour").copy(
+					lastRun = AutomationLastRun(
+						at = now() - 20 * MINUTE_MS,
+						revision = 1L,
+						steps = listOf(
+							AutomationLastStep("0", "run_function", outcome = Protocol.Wire.RunOutcome.DONE.wire),
+							AutomationLastStep("0.0", "variable", outcome = Protocol.Wire.RunOutcome.DONE.wire, function = SANDBOX_RETRY_FUNCTION, value = ShownValue("orders", "Text")),
+							AutomationLastStep("0.1", "mcp_call", outcome = Protocol.Wire.RunOutcome.DONE.wire, function = SANDBOX_RETRY_FUNCTION),
+							AutomationLastStep("0.2", "wait", outcome = Protocol.Wire.RunOutcome.DONE.wire, function = SANDBOX_RETRY_FUNCTION, value = ShownValue("1", "Number")),
+							AutomationLastStep("0.3", "tell_assistant", outcome = Protocol.Wire.RunOutcome.DONE.wire, function = SANDBOX_RETRY_FUNCTION),
+						),
+						running = false,
+					),
+				),
 				pointing("lamp-off", AutomationTrigger.Time("23:00", (1L..7L).toList(), "America/Los_Angeles"), SANDBOX_CHANGING_FUNCTION, "Every day at 23:00"),
 				pointing("by-reason", AutomationTrigger.Event("github", emptyList()), "fn-reason", "GitHub: every event").copy(
 					lastRun = AutomationLastRun(
@@ -516,7 +582,7 @@ internal class SandboxAutomationGateway(
 						revision = 1L,
 						steps = listOf(
 							AutomationLastStep("0", "run_function", outcome = Protocol.Wire.RunOutcome.DONE.wire),
-							AutomationLastStep("0.0", "switch", outcome = Protocol.Wire.RunOutcome.DONE.wire, case = 1L, function = "fn-reason"),
+							AutomationLastStep("0.0", "switch", outcome = Protocol.Wire.RunOutcome.DONE.wire, case = 1L, function = "fn-reason", value = ShownValue("assign", "Text")),
 							AutomationLastStep("0.0.1.0", "device_set", outcome = Protocol.Wire.RunOutcome.DONE.wire, function = "fn-reason"),
 						),
 						running = false,
@@ -736,7 +802,18 @@ internal class SandboxAutomationGateway(
 	): List<String> {
 		val known = held?.automation?.let { reached(it, heldFunctionOf) }.orEmpty().mapNotNull(::confirmKey).toSet()
 		val asks = reached(automation, functionOf).mapNotNull(::confirmKey).any { it !in known }
-		return if (asks) listOf("Send to IFTTT") else emptyList()
+		val calls = reached(automation, functionOf).mapNotNull(::callLabel).filter { it !in held?.automation?.let { held -> reached(held, heldFunctionOf) }.orEmpty().mapNotNull(::callLabel) }
+		return listOfNotNull("Send to IFTTT".takeIf { asks }) + calls.distinct()
+	}
+
+	/** As the Gateway names a call. */
+	private fun callLabel(entry: WalkEntry): String? {
+		val step = (entry as? WalkStep)?.step as? FunctionStep.Action ?: return null
+		if (step.action != MCP_CALL) return null
+		val read = { name: String -> (step.args[name]?.let(::literalOf) as? JsonPrimitive)?.contentOrNull.orEmpty() }
+		val connection = read("connection")
+		val name = if (connection == "sandbox-mcp") "Ops" else connection
+		return "Call MCP tool: ${read("tool")} on $name"
 	}
 
 	/** Keys as flat form. */
@@ -756,7 +833,7 @@ internal class SandboxAutomationGateway(
 
 	/** A placeholder nothing names. */
 	private fun unreadStepPlaceholder(function: AutomationFunction): Pair<AutomationPlaceholderSpan, String>? {
-		val names = SANDBOX_SERVES.triggers.flatMap { it.names }.map { it.name }.toSet() + function.params.map { it.name }
+		val names = SANDBOX_SERVES.triggers.flatMap { it.names }.map { it.name }.toSet() + function.params.map { it.name } + setNames(function)
 		written(function).forEachIndexed { at, step ->
 			val args = (step as? FunctionStep.Action)?.args ?: return@forEachIndexed
 			for ((param, arg) in args) {
@@ -825,8 +902,8 @@ internal class SandboxAutomationGateway(
 	}
 
 	/** Seed's canned script. */
-	private fun cannedScript(gatewayId: String): Pair<List<FunctionStep>, String>? =
-		(tooWarmSteps to SANDBOX_SCRIPT).takeIf { gatewayId != EMPTY_GATEWAY }
+	private fun cannedScripts(gatewayId: String): List<Pair<List<FunctionStep>, String>> =
+		if (gatewayId == EMPTY_GATEWAY) emptyList() else listOf(tooWarmSteps to SANDBOX_SCRIPT, retrySteps to SANDBOX_RETRY_SCRIPT)
 
 	private fun statementsOf(text: String): List<ScriptStatement> {
 		var start = 0
@@ -836,8 +913,8 @@ internal class SandboxAutomationGateway(
 	override suspend fun scriptPrint(gatewayId: String, op: ConsoleOp.ScriptPrint): ConsoleScriptPrintResult? {
 		pause()
 		if (gatewayId == SANDBOX_NEVER_REGISTERED) return null
-		val canned = cannedScript(gatewayId)
-		if (canned == null || canned.first != op.steps) {
+		val canned = cannedScripts(gatewayId).find { it.first == op.steps }
+		if (canned == null) {
 			return ConsoleScriptPrintResult("", readOnly = SANDBOX_SCRIPT_ONLY, names = emptyList(), types = emptyList(), statements = emptyList())
 		}
 		return ConsoleScriptPrintResult(canned.second, names = emptyList(), types = emptyList(), statements = statementsOf(canned.second))
@@ -846,8 +923,8 @@ internal class SandboxAutomationGateway(
 	override suspend fun scriptParse(gatewayId: String, op: ConsoleOp.ScriptParse): ConsoleScriptParseResult? {
 		pause()
 		if (gatewayId == SANDBOX_NEVER_REGISTERED) return null
-		val canned = cannedScript(gatewayId)
-		if (canned == null || canned.second != op.text) {
+		val canned = cannedScripts(gatewayId).find { it.second == op.text }
+		if (canned == null) {
 			val issue = ScriptIssue(0L, minOf(1, op.text.length).toLong(), SANDBOX_SCRIPT_ONLY, Protocol.Wire.AutomationIssueLevel.ERROR.wire)
 			return ConsoleScriptParseResult(issues = listOf(issue), names = emptyList(), types = emptyList(), statements = emptyList())
 		}
@@ -875,20 +952,22 @@ internal class SandboxAutomationGateway(
 	/** The names each kind of trigger offers a text. */
 	private fun namesOf(trigger: AutomationTrigger): List<AutomationPreviewName> = when (trigger) {
 		is AutomationTrigger.Event -> listOf(
-			AutomationPreviewName("event", "Review requested: split the pane reader"),
-			AutomationPreviewName("source", "GitHub notifications"),
+			AutomationPreviewName("event", "Review requested: split the pane reader", "Record"),
+			AutomationPreviewName("source", "GitHub notifications", "Text"),
 		)
 		is AutomationTrigger.Crossing -> listOf(
-			AutomationPreviewName("reading", "${fahrenheit(1.8)} °F"),
-			AutomationPreviewName("device", "Outside thermometer"),
-			AutomationPreviewName("measure", "Temperature"),
-			AutomationPreviewName("threshold", "${trigger.threshold} °C"),
+			AutomationPreviewName("reading", "${fahrenheit(1.8)} °F", "Number"),
+			AutomationPreviewName("device", "Outside thermometer", "Text"),
+			AutomationPreviewName("measure", "Temperature", "Text"),
+			AutomationPreviewName("threshold", "${trigger.threshold} °C", "Number"),
 		)
-		is AutomationTrigger.Expression -> listOfNotNull(
-			AutomationPreviewName("value", sandboxExpression(trigger).shown),
-			trigger.band?.let { AutomationPreviewName("threshold", "${it.threshold}") },
-		)
-		is AutomationTrigger.Time, is AutomationTrigger.Interval -> listOf(AutomationPreviewName("time", "18:00"))
+		is AutomationTrigger.Expression -> sandboxExpression(trigger).let { read ->
+			listOfNotNull(
+				AutomationPreviewName("value", read.shown, read.type),
+				trigger.band?.let { AutomationPreviewName("threshold", "${it.threshold}", "Number") },
+			)
+		}
+		is AutomationTrigger.Time, is AutomationTrigger.Interval -> listOf(AutomationPreviewName("time", "18:00", "Text"))
 		is AutomationTrigger.Value, is AutomationTrigger.Unknown -> emptyList()
 	}
 
@@ -942,7 +1021,7 @@ internal class SandboxAutomationGateway(
 		}
 		val parts = text?.let(::lexConsoleText).orEmpty()
 		val unread = parts.filterIsInstance<ConsoleStringPart.Placeholder>().firstOrNull { placeholder ->
-			!placeholder.closed || names.none { it.name == placeholder.name() }
+			!placeholder.closed || (names.none { it.name == placeholder.root() } && placeholder.root() !in ask.variables.orEmpty())
 		}
 		val placeholder = unread?.let {
 			AutomationPreviewPlaceholder(it.start.toLong(), it.end.toLong(), "no name ${it.written(text.orEmpty())} here")
@@ -952,7 +1031,8 @@ internal class SandboxAutomationGateway(
 				when (part) {
 					is ConsoleStringPart.Text -> part.value
 					is ConsoleStringPart.Escape -> part.value
-					is ConsoleStringPart.Placeholder -> names.first { it.name == part.name() }.shown.orEmpty()
+					// A run's own names fill at run time.
+					is ConsoleStringPart.Placeholder -> names.firstOrNull { it.name == part.name() }?.shown ?: "{${part.written(text.orEmpty())}}"
 				}
 			}
 		}

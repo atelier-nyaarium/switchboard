@@ -22,7 +22,16 @@ internal sealed interface TreeRow {
 	val path: List<TreeStep>
 
 	/** Scalar: `open` is null. */
-	data class Value(override val path: List<TreeStep>, val label: String?, val text: String, val open: Boolean?) : TreeRow
+	data class Value(
+		override val path: List<TreeStep>,
+		val label: String?,
+		val text: String,
+		val open: Boolean?,
+		/** Null for a list or a record. */
+		val type: ValueType? = null,
+	) : TreeRow {
+		val line: ValueLine get() = type?.let { ValueLine("", text, it) } ?: ValueLine(text)
+	}
 
 	data class More(override val path: List<TreeStep>, val left: Int) : TreeRow
 }
@@ -59,7 +68,8 @@ internal fun treeRows(root: JsonElement, open: TreeOpen): List<TreeRow> = buildL
 	fun visit(path: List<TreeStep>, value: JsonElement, naming: String?) {
 		val shown = open[path]
 		val children = childrenOf(value)
-		add(TreeRow.Value(path, path.lastOrNull()?.let(::labelOf), textOf(value, naming), (shown != null).takeIf { children.isNotEmpty() }))
+		val open = (shown != null).takeIf { children.isNotEmpty() }
+		add(TreeRow.Value(path, path.lastOrNull()?.let(::labelOf), textOf(value, naming), open, valueTypeOf(value)))
 		if (shown == null) return
 		val inner = (value as? JsonArray)?.let(::namingField)
 		for ((step, held) in children.take(shown)) visit(path + step, held, inner)

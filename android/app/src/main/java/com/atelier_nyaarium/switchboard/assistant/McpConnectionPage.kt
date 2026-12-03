@@ -146,7 +146,7 @@ private fun ConnectionForm(repo: ChatRepository, gatewayId: String, id: String, 
 		picked = keys.find { it.entryId == draft.entryId },
 		labelOf = { it.label },
 		onPick = { draft = draft.copy(entryId = it.entryId) },
-		trailingOf = { if (it.offered) null else "not offered" },
+		trailingOf = { if (it.offered) null else "not allowed on this Gateway" },
 		enabled = !busy,
 	)
 	Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

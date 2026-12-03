@@ -7,7 +7,13 @@ import { composeAutomations } from "../gateway/compose/composeAutomations.js";
 import type { Fire } from "../gateway/computed/automationFires.js";
 import { type LastRuns, recorded } from "../gateway/computed/automationLastRun.js";
 import { QUEUE_FULL, QUEUE_MAX_EVENTS } from "../gateway/computed/automationOutbox.js";
-import { FUNCTION_FAILED, SCRIPT_ERRORS, STEP_ERRORS } from "../gateway/computed/automationPass.js";
+import {
+	FUNCTION_FAILED,
+	RAN_UNSTORED,
+	READS_AS_TASK,
+	SCRIPT_ERRORS,
+	STEP_ERRORS,
+} from "../gateway/computed/automationPass.js";
 import type { Attempt } from "../gateway/computed/automationRunner.js";
 import {
 	type AutomationPlaceholders,
@@ -70,6 +76,13 @@ const ifttt = (name: string, value1?: string) =>
 		action: "ifttt_trigger",
 		args: { event: lit(name), ...(value1 === undefined ? {} : { value1: lit(value1) }) },
 	}) as const;
+const call = (tool: string, args?: string, as?: string) =>
+	({
+		kind: "action",
+		action: "mcp_call",
+		...(as === undefined ? {} : { as }),
+		args: { connection: lit("ops"), tool: lit(tool), ...(args === undefined ? {} : { args: expr(args) }) },
+	}) as const;
 const room = [{ name: "room", type: "device" as const }];
 
 const pointing = (
@@ -123,6 +136,12 @@ function world(stored?: object) {
 						effects.push(`${device}:${verb}`);
 						await gate;
 						return answer(`${device}:${verb}`);
+					},
+					connectionName: (connection) => (connection === "ops" ? "Ops" : null),
+					mcpCall: async (_connection, tool, args) => {
+						effects.push(`mcp:${tool}:${JSON.stringify(args)}`);
+						await gate;
+						return answer(`mcp:${tool}`);
 					},
 					iftttTrigger: async ({ event, value1 }) => {
 						effects.push(value1 === undefined ? `ifttt:${event}` : `ifttt:${event}:${value1}`);
@@ -200,6 +219,7 @@ function world(stored?: object) {
 	const restartWith = (edit: (rows: { id: string; kind: string; body: unknown }[]) => object[]) => {
 		const file = path.join(dir, "automations.json");
 		fs.writeFileSync(file, JSON.stringify(edit(JSON.parse(fs.readFileSync(file, "utf8")))));
+		gate = Promise.resolve();
 		stage = open();
 		automations = stage.automations;
 	};
@@ -1276,10 +1296,160 @@ describe("a tree of steps", () => {
 		expect(w.effects).toEqual([`${PLUG}:on`, "ifttt:caught:refused at 7"]);
 	});
 
+	it("keeps a call's answer under its name for the steps after it", async () => {
+		const w = world();
+		w.answer((effect) => (effect === "mcp:queue" ? { word: "done", value: { backlog: 7 } } : { word: "done" }));
+		w.save(pointing(hourly), [
+			{ kind: "variable", name: "wanted", value: lit("orders") },
+			call("queue", "{name: wanted, limit: 2}", "found"),
+			ifttt("after", "{found.backlog} waiting"),
+		]);
+		await w.later(HOUR);
+
+		expect(w.effects).toEqual(['mcp:queue:{"name":"orders","limit":2}', "ifttt:after:7 waiting"]);
+	});
+
+	it("fails a call whose answer is too large to keep, saying it ran, and never calls again", async () => {
+		const w = world();
+		const big = { rows: Array(40).fill("x".repeat(1_000)) };
+		w.answer((effect) => (effect === "mcp:queue" ? { word: "done", value: big } : { word: "done" }));
+		w.save(pointing(hourly), [call("queue", undefined, "found"), ifttt("after")]);
+		await w.later(HOUR);
+		await w.later(60_000);
+
+		expect(w.effects).toEqual(["mcp:queue:{}", "ifttt:after"]);
+		expect(w.rows()[0]).toEqual(["mcp_call", "failed", `${RAN_UNSTORED}: ${VALUE_TOO_LARGE}`]);
+	});
+
+	it("never keeps a tool's answer that would read as a task", async () => {
+		const w = world();
+		w.answer((effect) =>
+			effect === "mcp:queue" ? { word: "done", value: { rows: [{ $task: "0" }] } } : { word: "done" },
+		);
+		w.save(pointing(hourly), [call("queue", undefined, "found"), ifttt("after")]);
+		await w.later(HOUR);
+
+		expect(w.rows()[0]).toEqual(["mcp_call", "failed", `${RAN_UNSTORED}: ${READS_AS_TASK}`]);
+	});
+
+	it("asks again for a second call the same as one already confirmed", () => {
+		const w = world();
+		const save = (steps: AutomationFunctionInput["steps"], base: number, confirmed: boolean) =>
+			w.automations.save({
+				id: "warm",
+				body: pointing(hourly),
+				base,
+				function: { as: "edit", id: "warm-up", body: { name: "Warm up", params: room, steps }, base },
+				confirmed,
+			});
+		save([call("retry")], 0, true);
+
+		expect(save([call("retry"), call("retry")], 1, false)).toMatchObject({
+			stored: false,
+			refusal: { code: "confirm" },
+		});
+	});
+
+	it("never sends a call again once it may have run, and lets a try catch its failure", async () => {
+		const w = world();
+		w.answer((effect) =>
+			effect === "mcp:retry" ? { word: "no_answer", why: "its server ran out of time" } : { word: "done" },
+		);
+		w.save(pointing(hourly), [
+			{ kind: "try", steps: [call("retry", '{job: "orders-sync"}')], catch: [ifttt("caught", "{e}")] },
+		]);
+		await w.later(HOUR);
+		await w.later(5 * 60_000);
+
+		expect(w.effects).toEqual(['mcp:retry:{"job":"orders-sync"}', "ifttt:caught:its server ran out of time"]);
+	});
+
+	it("ends a call that was out when the Gateway restarted, and does not call again", async () => {
+		const w = world();
+		w.save(pointing(hourly), [call("retry"), ifttt("after")]);
+		w.holdEffects();
+		await w.advance(HOUR);
+		w.restartWith((rows) => rows);
+		await w.later(1_000);
+
+		expect(w.effects).toEqual(["mcp:retry:{}", "ifttt:after"]);
+		expect(w.rows()[0]?.slice(0, 2)).toEqual(["mcp_call", "unsure"]);
+	});
+
+	it("refuses a call whose arguments are no record, or whose connection is gone, before anything is sent", async () => {
+		const w = world();
+		const gone = { ...call("queue"), args: { connection: lit("none"), tool: lit("queue") } };
+		w.save(pointing(hourly), [call("queue", '"orders"'), gone, ifttt("after")]);
+		await w.later(HOUR);
+
+		expect(w.effects).toEqual(["ifttt:after"]);
+	});
+
+	it("asks before a save that adds a call, naming its tool and connection", () => {
+		const w = world();
+		const saved = w.automations.save({
+			id: "warm",
+			body: pointing(hourly),
+			base: 0,
+			function: {
+				as: "edit",
+				id: "warm-up",
+				body: { name: "Warm up", params: room, steps: [call("retry")] },
+				base: 0,
+			},
+		});
+
+		expect(saved).toMatchObject({
+			stored: false,
+			refusal: { code: "confirm", labels: ["Call MCP tool: retry on Ops"] },
+		});
+	});
+
+	it("runs an automation's own call with its arguments read at the fire", async () => {
+		const w = world();
+		w.automations.save({
+			id: "flat",
+			body: {
+				enabled: true,
+				trigger: hourly,
+				actions: [{ kind: "mcp_call", connection: "ops", tool: "retry", args: "{at: time > 0}" }],
+			},
+			base: 0,
+			confirmed: true,
+		});
+		await w.later(HOUR);
+
+		expect(w.effects).toEqual(['mcp:retry:{"at":true}']);
+	});
+
+	it("serves what a variable, a wait and a switch read on the last run, each with its type", async () => {
+		const w = world();
+		w.save(pointing(hourly), [
+			{ kind: "variable", name: "count", value: expr("3 + 4") },
+			{ kind: "wait", minutes: lit(0) },
+			{ kind: "switch", subject: "count > 5", cases: [{ values: ["true"], steps: [] }] },
+		]);
+		await w.later(HOUR);
+		await w.later(1_000);
+
+		expect(
+			w.automations.lastRun("warm")?.steps.flatMap((step) => (step.value ? [[step.kind, step.value]] : [])),
+		).toEqual([
+			["variable", { shown: "7", type: "Number" }],
+			["wait", { shown: "0", type: "Number" }],
+			["switch", { shown: "yes", type: "Text" }],
+		]);
+	});
+
 	it("fails a let whose value is past its bytes, counted as stored", async () => {
 		const w = world();
-		const wide = String.fromCharCode(0x754c).repeat(500);
-		w.save(pointing(hourly), [{ kind: "variable", name: "wide", value: lit(wide) }, ifttt("after")]);
+		const wide = String.fromCharCode(0x754c).repeat(1_000);
+		const twelve = `[${Array(12).fill("wide").join(", ")}]`;
+		w.save(pointing(hourly), [
+			{ kind: "variable", name: "wide", value: lit(wide) },
+			{ kind: "variable", name: "wider", value: expr(twelve) },
+			ifttt("after"),
+		]);
 		await w.later(HOUR);
 
 		expect(w.rows()).toEqual([

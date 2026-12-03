@@ -140,8 +140,8 @@ internal fun stepDraftOf(step: FunctionStep, offer: AutomationOffer, params: Lis
 		AutomationAction.Unknown(stepKindOf(step), JsonObject(mapOf(KIND_KEY to JsonPrimitive(stepKindOf(step)), STEP_KEY to raw))),
 	)
 	val action = step as? FunctionStep.Action ?: return unsupported
-	if (action.`as` != null) return unsupported
 	val row = offer.action(action.action)?.takeIf { it.drawable } ?: return unsupported
+	if (action.`as` != null && !row.gives) return unsupported
 	val values = mutableMapOf<String, String>()
 	val references = mutableMapOf<String, FunctionParamReference>()
 	for ((name, raw) in action.args) {
@@ -153,6 +153,10 @@ internal fun stepDraftOf(step: FunctionStep, offer: AutomationOffer, params: Lis
 				values[name] = text
 			}
 			is StepArg.Expression -> {
+				if (storedAsExpression(row.param(name)?.paramKind)) {
+					values[name] = arg.text
+					continue
+				}
 				val named = lexConsole(arg.text).singleOrNull()?.takeIf { it.kind == ConsoleTokenKind.IDENT }?.text
 				val param = params.firstOrNull { it.param.name == named } ?: return unsupported
 				if (row.param(name)?.kind != PARAM_DEVICE || param.param.type != FunctionParamType.DEVICE.wire) return unsupported
@@ -180,7 +184,10 @@ internal fun stepOf(draft: ActionDraft, offer: AutomationOffer, params: List<Fun
 	val kind = (json[KIND_KEY] as? JsonPrimitive)?.contentOrNull ?: return null
 	val args = json.filterKeys { it != KIND_KEY }
 	if (args.values.any { !(it is JsonPrimitive && it.isString) }) return null
-	val encoded = args.mapValues { (_, value) -> wireJson.encodeToJsonElement(StepArg.serializer(), StepArg.Literal(value)) }.toMutableMap()
+	val encoded = args.mapValues { (name, value) ->
+		val arg = if (storedAsExpression(row.param(name)?.paramKind)) StepArg.Expression((value as JsonPrimitive).content) else StepArg.Literal(value)
+		wireJson.encodeToJsonElement(StepArg.serializer(), arg)
+	}.toMutableMap()
 	for ((name, reference) in filled.references) {
 		if (row.param(name)?.kind != PARAM_DEVICE) return null
 		val param = byKey[reference.key] ?: return null
@@ -479,7 +486,8 @@ internal fun AutomationDraft.reloadedFunction(row: AutomationFunctionRow, offer:
 /** A card back as an automation's action; null for any card but a filled action. */
 private fun stepAction(draft: StepDraft, offer: AutomationOffer): AutomationAction? = when (draft) {
 	is StepDraft.Action -> when (val action = draft.action) {
-		is ActionDraft.Filled -> actionOf(action, offer)
+		// A call is always a step.
+		is ActionDraft.Filled -> if (draft.result.isNotBlank() || offer.action(action.kind)?.stepOnly != false) null else actionOf(action, offer)
 		is ActionDraft.Unsupported -> null
 	}
 	is StepDraft.If, is StepDraft.Try, is StepDraft.Switch, is StepDraft.Wait, is StepDraft.Return, is StepDraft.Comment,

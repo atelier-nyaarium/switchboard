@@ -137,7 +137,7 @@ describe("the automation save op", () => {
 		expect(listed.automations.map((row) => row.id)).toEqual(["warm", "ring", "clock"]);
 		expect(listed.serves.functions).toEqual({
 			max: FUNCTIONS_MAX,
-			steps: ["tell_assistant", "device_set", "ifttt_trigger"],
+			steps: ["tell_assistant", "device_set", "ifttt_trigger", "mcp_call"],
 			statements: [
 				{ kind: "action", label: "Action" },
 				{ kind: "if", label: "If" },

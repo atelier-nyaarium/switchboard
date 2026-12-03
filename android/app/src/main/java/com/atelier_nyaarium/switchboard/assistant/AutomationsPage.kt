@@ -126,7 +126,7 @@ private fun AutomationRowView(
 			if (rowScriptErrors(row, served)) Text(SCRIPT_ERRORS_LINE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 			rowErrorsLine(row)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 			Text(
-				row.invalid ?: ranText(row, ::agoText, ::untilText),
+				row.invalid?.let(::issueText) ?: ranText(row, ::agoText, ::untilText),
 				style = MaterialTheme.typography.bodySmall,
 				color = if (row.invalid != null) MaterialTheme.colorScheme.error else dim,
 			)

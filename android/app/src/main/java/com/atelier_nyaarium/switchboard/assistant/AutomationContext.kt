@@ -16,6 +16,7 @@ import com.atelier_nyaarium.switchboard.proto.AutomationGateServes
 import com.atelier_nyaarium.switchboard.proto.AutomationFunctionServes
 import com.atelier_nyaarium.switchboard.proto.AutomationRow
 import com.atelier_nyaarium.switchboard.proto.AutomationTrigger
+import com.atelier_nyaarium.switchboard.proto.McpConnectionRow
 
 /** Only an arrived listing says. */
 internal sealed interface Served {
@@ -47,7 +48,7 @@ internal fun automationContext(registry: GatewayRegistry, home: AssistantHome, g
 	val away = gatewayId != placed
 	val served = when (registry.listOn(gatewayId) { it.automations }) {
 		is GatewayList.Listed -> registry.entry(gatewayId)?.let { entry ->
-			entry.automationServes?.let { Served.Known(offerOf(it, away, entry.automationFunctions)) }
+			entry.automationServes?.let { Served.Known(offerOf(it, away, entry.automationFunctions).copy(connections = callConnections(entry.mcpConnections))) }
 		} ?: Served.Unknown(ListEmpty.Reading)
 		GatewayList.Unread -> Served.Unknown(ListEmpty.Reading)
 		GatewayList.Unreachable -> Served.Unknown(ListEmpty.Unreachable)
@@ -60,6 +61,13 @@ internal fun automationContext(registry: GatewayRegistry, home: AssistantHome, g
 		AssistantRead.Refused -> HomeSources.Refused
 	}
 	return AutomationContext(served, sources)
+}
+
+/** Null until listed. */
+internal fun callConnections(list: GatewayList<McpConnectionRow>): List<CallConnection>? = when (list) {
+	is GatewayList.Listed -> list.rows.map { CallConnection(it.id, it.connection.name) }
+	GatewayList.NotServed -> emptyList()
+	GatewayList.Unread, GatewayList.Unreachable -> null
 }
 
 /** Unheard sources mint as none. */

@@ -44,11 +44,12 @@ import {
 import { GIVEN_SCRIPT_TYPES, PARAM_SCRIPT_TYPES, typeOfNode } from "../../shared/script-types.js";
 import { ASSISTANT_RULE_VALUE_MAX } from "../../shared/wire-vocabulary.js";
 import { doingAction } from "../liveConsole/doing.js";
-import { GIVES_NOTHING } from "./automationValidity.js";
+import { GIVES_NOTHING, NOT_A_RECORD } from "./automationValidity.js";
 
 export interface ScriptTables {
 	devices: readonly { id: string; name: string }[];
 	functions: readonly { id: string; name: string; params: readonly FunctionParam[] }[];
+	connections?: readonly { id: string; name: string }[];
 }
 
 /** UTF-16 offsets into the script. */
@@ -103,6 +104,8 @@ export const SCRIPT_UNWRITABLE = "it holds a step a script cannot write";
 export const SCRIPT_UNREADABLE = "its text would not read back as the same steps";
 export const SCRIPT_TOO_LONG = `it is longer than ${SCRIPT_SOURCE_MAX} characters as text`;
 const TASK = "Task";
+/** A tool's answer has no known shape. */
+const RESULT = "Unknown";
 
 ////////////////////////////////
 //  Text and number encoding
@@ -193,14 +196,31 @@ function idFor(written: string, held: readonly { id: string; name: string }[]): 
 type Position =
 	| { reads: "text" }
 	| { reads: "plain"; held?: readonly { id: string; name: string }[]; what?: string }
-	| { reads: "value" };
+	| { reads: "value" }
+	| { reads: "record" };
 
 const VALUE: Position = { reads: "value" };
 
 const devices = (tables: ScriptTables): Position => ({ reads: "plain", held: tables.devices, what: "device" });
 
-const positionOf = (param: AutomationActionParam, tables: ScriptTables): Position =>
-	param.kind === "text" ? { reads: "text" } : param.kind === "device" ? devices(tables) : { reads: "plain" };
+const positionOf = (param: AutomationActionParam, tables: ScriptTables): Position => {
+	switch (param.kind) {
+		case "text":
+			return { reads: "text" };
+		case "device":
+			return devices(tables);
+		case "connection":
+			return { reads: "plain", held: tables.connections ?? [], what: "connection" };
+		case "record":
+			return { reads: "record" };
+		case "word":
+		case "choice":
+		case "function":
+		case "args":
+		case "tool":
+			return { reads: "plain" };
+	}
+};
 
 const negative = (node: ConsoleNode): node is ConsoleNode & { kind: "unary" } =>
 	node.kind === "unary" &&
@@ -226,6 +246,11 @@ export function printScript(steps: readonly FunctionStep[], tables: ScriptTables
 
 	/** `absent`: a bare null here is a value left out. */
 	const value = (arg: StepArg, at: Position, absent = false): string => {
+		if (at.reads === "record") {
+			// A record is always its source.
+			unwritable ||= arg.kind !== "expression";
+			return arg.kind === "expression" ? canonicalExpression(arg.text) : "null";
+		}
 		if (arg.kind === "expression") {
 			const source = canonicalExpression(arg.text);
 			const { node } = parseConsoleExpression(source);
@@ -238,20 +263,29 @@ export function printScript(steps: readonly FunctionStep[], tables: ScriptTables
 		if (typeof arg.value === "number") return printNumber(arg.value);
 		if (typeof arg.value === "boolean") return String(arg.value);
 		if (at.reads === "text") return quoteText(arg.value);
+		// Its bare id could read back as another's name.
+		const { value: written } = arg;
+		if (at.reads === "plain" && at.held && at.what === "connection")
+			unwritable ||= !at.held.some((entry) => entry.id === written);
 		return quoteConsoleString(at.reads === "plain" && at.held ? nameFor(arg.value, at.held) : arg.value);
 	};
+
+	const nameable = (name: string | undefined): boolean =>
+		name === undefined || (!opensStatement(name) && isConsoleVariableName(name));
+	const namedAs = (name: string | undefined): string => (name === undefined ? "" : `${name} = `);
 
 	const actionLine = (step: Extract<FunctionStep, { kind: "action" }>): string | null => {
 		const row = rowOf(step.action);
 		const params = row?.params ?? [];
 		const known = Object.keys(step.args).every((name) => params.some((param) => param.name === name));
-		if (!row || step.action === "run_function" || step.as !== undefined || !known) return null;
+		const named = step.as === undefined || (row?.gives !== undefined && nameable(step.as));
+		if (!row || step.action === "run_function" || !named || !known) return null;
 		const last = params.findLastIndex((param) => Object.hasOwn(step.args, param.name));
 		const written = params.slice(0, last + 1).map((param) => {
 			const arg = step.args[param.name];
 			return arg ? value(arg, positionOf(param, tables), true) : "null";
 		});
-		return `${row.doing.entity}.${row.doing.method}(${written.join(", ")})`;
+		return `${namedAs(step.as)}${row.doing.entity}.${row.doing.method}(${written.join(", ")})`;
 	};
 
 	const runFunctionLine = (step: Extract<FunctionStep, { kind: "run_function" }>): string => {
@@ -275,9 +309,6 @@ export function printScript(steps: readonly FunctionStep[], tables: ScriptTables
 	/** Lines a step spans; `skip` past what belongs to the step before. */
 	const spans: { step: string; first: number; last: number; skip: number }[] = [];
 	const variables: { name: string; from: number; to: number | null; value?: StepArg; type?: string }[] = [];
-	const nameable = (name: string | undefined): boolean =>
-		name === undefined || (!opensStatement(name) && isConsoleVariableName(name));
-	const namedAs = (name: string | undefined): string => (name === undefined ? "" : `${name} = `);
 
 	const block = (list: readonly FunctionStep[], indent: string, prefix: string): void => {
 		let commented = false;
@@ -316,6 +347,8 @@ export function printScript(steps: readonly FunctionStep[], tables: ScriptTables
 				case "action":
 					unwritable ||= written === null;
 					lines.push(`${indent}${written ?? `// ${step.action}: ${SCRIPT_UNWRITABLE}`}`);
+					if (written !== null && step.as)
+						variables.push({ name: step.as, from: first, to: null, type: RESULT });
 					break;
 				case "run_function":
 					lines.push(`${indent}${runFunctionLine(step)}`);
@@ -492,6 +525,10 @@ export function parseScript(source: string, tables: ScriptTables): ScriptParse {
 
 	const lift = (node: ConsoleNode, place: { step: string; param: string }, at: Position): StepArg => {
 		const { start, end } = node;
+		if (at.reads === "record") {
+			if (node.kind !== "dict" || node.grouped || !node.closed) fail(start, end, NOT_A_RECORD);
+			return { kind: "expression", text: expression(node, place) };
+		}
 		if (quoted(node) && at.reads === "text") return { kind: "literal", value: text(node, place) };
 		if (node.kind === "template" && !node.grouped && at.reads === "plain") {
 			fail(start, end, "only a text takes a placeholder");
@@ -520,7 +557,11 @@ export function parseScript(source: string, tables: ScriptTables): ScriptParse {
 
 	const absent = (node: ConsoleNode): boolean => node.kind === "literal" && node.value === null && !node.grouped;
 
-	const runFunctionStep = (args: readonly ConsoleNode[], whole: ScriptNode, path: string): FunctionStep => {
+	const runFunctionStep = (
+		args: readonly ConsoleNode[],
+		whole: { start: number; end: number },
+		path: string,
+	): FunctionStep => {
 		const [target, record] = args;
 		const named = target && quoted(target) && target.kind === "literal";
 		if (!target || !named) return fail(whole.start, whole.end, "name the function to run, in quotes");
@@ -559,12 +600,17 @@ export function parseScript(source: string, tables: ScriptTables): ScriptParse {
 		};
 	};
 
-	const actionStep = (node: ScriptNode & { kind: "expression" }, path: string): FunctionStep => {
+	const actionStep = (
+		node: { node: ConsoleNode; start: number; end: number },
+		path: string,
+		as?: string,
+	): FunctionStep => {
 		const action = doingOf(node.node);
 		if (!action || node.node.kind !== "call") {
 			return fail(node.start, node.end, "it does nothing: name its result, or run an action");
 		}
-		const row = AUTOMATION_ACTIONS[action];
+		const row: AutomationActionRow = AUTOMATION_ACTIONS[action];
+		if (as !== undefined && row.gives === undefined) fail(node.start, node.end, GIVES_NOTHING);
 		const { args } = node.node;
 		if (args.length > row.params.length) {
 			const name = `${row.doing.entity}.${row.doing.method}`;
@@ -577,7 +623,7 @@ export function parseScript(source: string, tables: ScriptTables): ScriptParse {
 			if (absent(arg)) continue;
 			read[param.name] = lift(arg, { step: path, param: param.name }, positionOf(param, tables));
 		}
-		return { kind: "action", action, args: read };
+		return { kind: "action", action, ...(as === undefined ? {} : { as }), args: read };
 	};
 
 	const ifStep = (node: ScriptIf, path: string): FunctionStep => {
@@ -643,7 +689,11 @@ export function parseScript(source: string, tables: ScriptTables): ScriptParse {
 				if (!PARAM_NAME_RE.test(name.text)) {
 					fail(name.start, name.end, "a name is lowercase letters, digits and _");
 				}
-				if (doingOf(node.value)) fail(node.start, node.end, GIVES_NOTHING);
+				if (doingOf(node.value)) {
+					places.push({ step: path, param: "as", start: name.start, end: name.end });
+					variables.push({ name: name.text, start: node.end, end: source.length, type: RESULT });
+					return actionStep({ node: node.value, start: node.start, end: node.end }, path, name.text);
+				}
 				places.push({ step: path, param: "name", start: name.start, end: name.end });
 				const value = lift(node.value, { step: path, param: "value" }, VALUE);
 				variables.push({ name: name.text, start: node.end, end: source.length, value });

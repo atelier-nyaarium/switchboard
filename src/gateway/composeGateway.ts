@@ -627,6 +627,7 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 				devices: () => devices,
 				ifttt: assistant.iftttTrigger,
 				vaultReady: () => vault?.canRead() ?? false,
+				mcp: () => mcp,
 			}),
 			temperatureUnit: () => assistant.temperatureUnit(),
 			placeholders: (unit) => (unit ? liveConsole.placeholdersIn(unit) : liveConsole.placeholders),
@@ -636,6 +637,7 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 			gatewayName: bootstrap.localGatewayId,
 		},
 		offers: () => devices?.automationOffers() ?? { numbers: [], devices: [] },
+		connections: () => mcp?.catalogue() ?? [],
 		previewEvent: assistant.previewEvent,
 		scriptVocabulary: () => liveConsole.scriptVocabulary(),
 	});

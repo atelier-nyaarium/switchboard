@@ -162,7 +162,7 @@ internal fun argIssue(step: StepDraft.RunFunction, targetParams: TargetParams): 
 	val params = targetParams(step.function).orEmpty().associateBy { it.name }
 	return step.args.entries.firstNotNullOfOrNull { (name, arg) ->
 		val param = params[name] ?: return@firstNotNullOfOrNull null
-		"$name is a number".takeIf { arg is FunctionArg.Typed && arg.text.isNotBlank() && functionArgOf(param, arg.text) == null }
+		"$name expects a Number".takeIf { arg is FunctionArg.Typed && arg.text.isNotBlank() && functionArgOf(param, arg.text) == null }
 	}
 }
 
@@ -185,7 +185,7 @@ internal fun targetIssue(target: TargetDraft, offer: AutomationOffer): RunsIssue
 private fun unwritable(steps: List<StepDraft>, offer: AutomationOffer, params: List<FunctionParamDraft>): StepDraft? =
 	everyStep(steps).firstOrNull { step ->
 		when (step) {
-			is StepDraft.Action -> stepOf(step.action, offer, params) == null
+			is StepDraft.Action -> actionStepOf(step, offer, params) == null
 			is StepDraft.RunFunction -> step.function.isBlank()
 			is StepDraft.Variable -> !nameFits(step.name)
 			is StepDraft.Start -> step.name.isNotBlank() && !nameFits(step.name)
@@ -399,7 +399,7 @@ internal fun runsView(
 				makeUnique = shared,
 				unlisted = false,
 				issue = issue,
-				invalid = row?.invalid,
+				invalid = row?.invalid?.let(::issueText),
 				changed = changedFor(said, runs),
 				paramsAllowed = runs.name.isNotBlank() || unnamedServed(offer),
 				issues = issues,
@@ -498,7 +498,7 @@ internal fun pickerChoices(given: TriggerGiven, functions: List<AutomationFuncti
 					?: TypeWord.Declared("text")
 				name to type
 			}
-			PickerRow(row, signature, row.users.size, current = row.id == current, invalid = row.invalid)
+			PickerRow(row, signature, row.users.size, current = row.id == current, invalid = row.invalid?.let(::issueText))
 		}
 
 /** Stored sentence, trigger unchanged. */

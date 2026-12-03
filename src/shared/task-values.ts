@@ -28,6 +28,14 @@ export function waitedOf(value: unknown, depth = 0): Waited | null {
 	return null;
 }
 
+/** A task key at any depth. */
+export function namesTask(value: unknown): boolean {
+	if (Array.isArray(value)) return value.some(namesTask);
+	if (!isRecord(value)) return false;
+	const keys: readonly string[] = [TASK_KEY, JOIN_KEYS.all, JOIN_KEYS.any];
+	return Object.entries(value).some(([key, item]) => keys.includes(key) || namesTask(item));
+}
+
 /** Stored task reference. */
 export const storedOf = (waited: Waited): Record<string, unknown> =>
 	typeof waited === "string"

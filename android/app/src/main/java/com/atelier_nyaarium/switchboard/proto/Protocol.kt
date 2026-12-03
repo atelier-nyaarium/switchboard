@@ -204,6 +204,8 @@ object Protocol {
 			SOURCES("sources"),
 			DEFINITIONS("definitions"),
 			WATCHES("watches"),
+			CONNECTIONS("connections"),
+			TOOLS("tools"),
 		}
 
 		enum class ActionParamKind(val wire: String) {
@@ -213,6 +215,9 @@ object Protocol {
 			CHOICE("choice"),
 			FUNCTION("function"),
 			ARGS("args"),
+			CONNECTION("connection"),
+			TOOL("tool"),
+			RECORD("record"),
 		}
 
 		enum class CrossingDirection(val wire: String) {
@@ -2716,6 +2721,8 @@ data class ConsoleIds(
 	val definitions: List<String>,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val watches: List<String>? = null,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val connections: List<ConsoleConnectionIds>? = null,
 )
 
 @Serializable
@@ -2928,6 +2935,15 @@ sealed class AutomationAction {
 	) : AutomationAction()
 
 	@Serializable
+	@SerialName("mcp_call")
+	data class McpCall(
+		val connection: String,
+		val tool: String,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val args: JsonElement? = null,
+	) : AutomationAction()
+
+	@Serializable
 	@SerialName("run_function")
 	data class RunFunction(
 		val function: String,
@@ -2952,6 +2968,7 @@ object AutomationActionSerializer : KSerializer<AutomationAction> {
 				"tell_assistant" -> input.json.decodeFromJsonElement(AutomationAction.TellAssistant.serializer(), body)
 				"device_set" -> input.json.decodeFromJsonElement(AutomationAction.DeviceSet.serializer(), body)
 				"ifttt_trigger" -> input.json.decodeFromJsonElement(AutomationAction.IftttTrigger.serializer(), body)
+				"mcp_call" -> input.json.decodeFromJsonElement(AutomationAction.McpCall.serializer(), body)
 				"run_function" -> input.json.decodeFromJsonElement(AutomationAction.RunFunction.serializer(), body)
 				else -> AutomationAction.Unknown(kind ?: "", raw)
 			}
@@ -2967,6 +2984,7 @@ object AutomationActionSerializer : KSerializer<AutomationAction> {
 			is AutomationAction.TellAssistant -> tagged("tell_assistant", output.json.encodeToJsonElement(AutomationAction.TellAssistant.serializer(), value))
 			is AutomationAction.DeviceSet -> tagged("device_set", output.json.encodeToJsonElement(AutomationAction.DeviceSet.serializer(), value))
 			is AutomationAction.IftttTrigger -> tagged("ifttt_trigger", output.json.encodeToJsonElement(AutomationAction.IftttTrigger.serializer(), value))
+			is AutomationAction.McpCall -> tagged("mcp_call", output.json.encodeToJsonElement(AutomationAction.McpCall.serializer(), value))
 			is AutomationAction.RunFunction -> tagged("run_function", output.json.encodeToJsonElement(AutomationAction.RunFunction.serializer(), value))
 			is AutomationAction.Unknown -> value.raw
 		}
@@ -5830,6 +5848,21 @@ data class ConsoleLabelledId(
 )
 
 @Serializable
+data class ConsoleConnectionIds(
+	val id: String,
+	val name: String,
+	val tools: List<ConsoleToolIds>,
+)
+
+@Serializable
+data class ConsoleToolIds(
+	val name: String,
+	val readOnly: Boolean,
+	val destructive: Boolean,
+	val args: List<String>,
+)
+
+@Serializable
 data class ConsoleResultItem(
 	val value: JsonElement,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
@@ -5901,6 +5934,8 @@ data class AutomationLastStep(
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val case: Long? = null,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val value: ShownValue? = null,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val function: String? = null,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val startMs: Long? = null,
@@ -5910,6 +5945,12 @@ data class AutomationLastStep(
 	val retrying: Boolean? = null,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val retriedMs: Long? = null,
+)
+
+@Serializable
+data class ShownValue(
+	val shown: String,
+	val type: String,
 )
 
 @Serializable
@@ -5944,6 +5985,8 @@ data class AutomationActionOffer(
 	val confirm: Boolean,
 	val home: Boolean,
 	val params: List<AutomationActionParam>,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val gives: String? = null,
 )
 
 @Serializable
@@ -6030,6 +6073,8 @@ data class AutomationPreviewName(
 	val name: String,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val shown: String? = null,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val type: String? = null,
 )
 
 @Serializable

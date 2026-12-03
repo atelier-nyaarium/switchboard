@@ -43,3 +43,11 @@ export function mcpArgsIssue(inputSchema: unknown, args: Readonly<Record<string,
 	}
 	return null;
 }
+
+/** A tool's argument names, required ones first. */
+export function mcpArgNames(inputSchema: unknown): string[] {
+	const schema = record(inputSchema);
+	const names = Object.keys(record(schema?.properties) ?? {});
+	const required = new Set(Array.isArray(schema?.required) ? schema.required : []);
+	return [...names.filter((name) => required.has(name)), ...names.filter((name) => !required.has(name))].slice(0, 64);
+}

@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.atelier_nyaarium.switchboard.EXACT_KEYBOARD
 import com.atelier_nyaarium.switchboard.PickMenu
+import com.atelier_nyaarium.switchboard.ValueLineText
 import com.atelier_nyaarium.switchboard.hapticClick
 import com.atelier_nyaarium.switchboard.proto.Protocol.Wire.ActionParamKind
 
@@ -36,8 +37,17 @@ internal fun ActionFields(
 	textRead: @Composable (String?) -> PreviewRead,
 	asked: Boolean,
 	edit: ((AutomationDraft) -> AutomationDraft) -> Unit,
+	calls: CallTools,
+	/** Names in scope here. */
+	names: List<String>,
+	/** Null: its row gives nothing. */
+	result: String?,
 ) {
 	val set: (String, String) -> Unit = { param, value -> edit { it.withAction(key) { held -> withValue(held, param, value) } } }
+	val row = offer.action(action.kind)
+	val pick: (ParamOffer, String) -> Unit = { param, value ->
+		if (row != null) edit { it.withAction(key) { held -> withPicked(held, row, param, value) } }
+	}
 	when (action) {
 		is ActionDraft.Filled -> for (field in actionFields(action, offer)) {
 			val param = field.param
@@ -82,6 +92,11 @@ internal fun ActionFields(
 					enabled = enabled,
 					modifier = Modifier.fillMaxWidth(),
 				)
+				ActionParamKind.CONNECTION -> ConnectionPick(param.label, value, offer, enabled) { pick(param, it) }
+				ActionParamKind.TOOL -> ToolPick(param.label, connectionOf(action, offer), value, calls, enabled) { pick(param, it) }
+				ActionParamKind.RECORD -> if (argsShown(action, offer, value)) {
+					CallArgsBlock(param.label, callArgsView(toolSchemaOf(action, offer, calls), value), names, enabled) { set(param.name, it) }
+				}
 				ActionParamKind.FUNCTION, ActionParamKind.ARGS, null -> Unit
 			}
 			IssueLine(refusedField(said, SaidAt.Card(key, param.name), value))
@@ -91,6 +106,9 @@ internal fun ActionFields(
 			style = MaterialTheme.typography.bodySmall,
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
 		)
+	}
+	if (result != null) {
+		NameField(result, "Result", enabled) { typed -> edit { it.withResult(key, typed) } }
 	}
 	if (offer.confirms(action.kind)) {
 		Text("Asks for confirmation when saved.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -104,7 +122,7 @@ private fun StrayValue(field: ParamView, enabled: Boolean, onClear: () -> Unit) 
 	Row(verticalAlignment = Alignment.CenterVertically) {
 		Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
 			Text("${field.name}: ${field.value}", style = MaterialTheme.typography.bodyMedium)
-			Text("No longer offered", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+			Text("No longer a parameter of this action", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 		}
 		TextButton(onClick = hapticClick(onClear), enabled = enabled) { Text("Clear") }
 	}
@@ -148,7 +166,7 @@ internal fun TextPreviewBlock(value: String, preview: TextPreview, refused: Auto
 		is TextPreview.Filled -> Card(Modifier.fillMaxWidth()) {
 			Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
 				Text("Preview", style = MaterialTheme.typography.labelSmall, color = dim)
-				Text(preview.text, style = MaterialTheme.typography.bodyMedium)
+				ValueLineText(preview.line, MaterialTheme.typography.bodyMedium, MaterialTheme.colorScheme.onSurface)
 			}
 		}
 		is TextPreview.Refused -> IssueLine(placeholderLine(value, preview.line, preview.start, preview.end))

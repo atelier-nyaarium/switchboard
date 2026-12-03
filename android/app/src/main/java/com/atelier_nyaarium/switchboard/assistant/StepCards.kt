@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.atelier_nyaarium.switchboard.EXACT_KEYBOARD
+import com.atelier_nyaarium.switchboard.ValueLineText
 import com.atelier_nyaarium.switchboard.hapticClick
 import com.atelier_nyaarium.switchboard.takeText
 import com.atelier_nyaarium.switchboard.proto.AutomationLastRun
@@ -67,6 +68,8 @@ internal fun CardsSection(
 	/** Opens script at offset. */
 	onScriptAt: ((Int) -> Unit)? = null,
 	issues: DrawnIssues? = null,
+	/** A call's tools. */
+	calls: CallTools,
 ) {
 	val functionParams = if (tree == null) (draft.runs as? RunsHead.Points)?.pointing?.params.orEmpty() else draft.targets[tree]?.params.orEmpty()
 	val paramKeys = functionParams.filter { it.param.name.isNotBlank() }.map { it.key }.toSet()
@@ -90,6 +93,7 @@ internal fun CardsSection(
 	val inputs = CardInputs(
 		draft, offer, fields, devices, paramKeys, enabled, said, textRead, conditionRead, asked, running, edit, reload, tree, scriptLines, onScriptAt,
 		counts = issues?.functions.orEmpty(),
+		calls = calls,
 	)
 	CardBlocks(cardBlocks(rows), inputs)
 }
@@ -112,6 +116,7 @@ private class CardInputs(
 	val scriptLines: Map<String, ScriptOnlyLine>,
 	val onScriptAt: ((Int) -> Unit)?,
 	val counts: Map<String, IssueCount>,
+	val calls: CallTools,
 )
 
 @Composable
@@ -184,14 +189,19 @@ private fun StepCard(row: CardRow.Card, inputs: CardInputs, inside: @Composable 
 			}
 			Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
 				when (step) {
-					is StepDraft.Action -> ActionFields(key, step.action, offer, inputs.devices, inputs.paramKeys, enabled, said, inputs.textRead, asked, edit)
+					is StepDraft.Action -> ActionFields(
+						key, step.action, offer, inputs.devices, inputs.paramKeys, enabled, said, inputs.textRead, asked, edit,
+						calls = inputs.calls,
+						names = argNames(inputs.draft, offer, inputs.tree, key),
+						result = resultShown(step, offer),
+					)
 					is StepDraft.If -> if (!drawnAsChain(step)) ConditionBlock(step, enabled, said, conditionRead, asked, edit)
 					is StepDraft.Switch -> ExpressionBlock(key, SUBJECT, step.subject, "Subject", enabled, said, edit)
 					is StepDraft.Wait -> {
 						OutlinedTextField(
 							value = step.minutes,
 							onValueChange = { typed -> edit { it.withStep(key) { held -> (held as? StepDraft.Wait)?.copy(minutes = typed) ?: held } } },
-							label = { Text("For") },
+							label = { Text("Duration") },
 							suffix = { Text("min") },
 							singleLine = true,
 							enabled = enabled,
@@ -247,7 +257,7 @@ private fun StepCard(row: CardRow.Card, inputs: CardInputs, inside: @Composable 
 					}
 				}
 				CardIssueLine(row.issue)
-				lastStepLine(row, inputs.running)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = dim) }
+				lastStepLine(row, inputs.running)?.let { ValueLineText(it, MaterialTheme.typography.bodySmall, dim) }
 				inside()
 			}
 		}
@@ -255,7 +265,7 @@ private fun StepCard(row: CardRow.Card, inputs: CardInputs, inside: @Composable 
 }
 
 @Composable
-private fun NameField(value: String, label: String, enabled: Boolean, onChange: (String) -> Unit) {
+internal fun NameField(value: String, label: String, enabled: Boolean, onChange: (String) -> Unit) {
 	OutlinedTextField(
 		value = value,
 		onValueChange = { typed -> onChange(typed.take(Protocol.Wire.FUNCTION_PARAM_NAME_MAX)) },
@@ -351,7 +361,7 @@ private fun BranchRow(
 				}
 				ConditionBlock(label.step, enabled, said, conditionRead, asked, edit)
 				CardIssueLine(label.issue)
-				lastLineOf(label.step, label.last)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = dim) }
+				lastLineOf(label.step, label.last)?.let { ValueLineText(it, MaterialTheme.typography.bodySmall, dim) }
 			}
 			BranchLabel.Else -> BranchTitle("Else", taken = false)
 			is BranchLabel.Parallel -> BranchTitle("Branch ${label.number}", taken = false)

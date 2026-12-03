@@ -21,6 +21,7 @@ const ports: PassPorts = {
 	bodyOf: () => body,
 	actionOf: () => action,
 	stepAt: () => action,
+	asAt: () => undefined,
 	kindAt: () => action.kind,
 	unreadAt: () => false,
 	noteAt: () => null,

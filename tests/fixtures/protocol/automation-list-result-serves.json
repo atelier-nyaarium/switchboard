@@ -207,6 +207,32 @@
 				]
 			},
 			{
+				"kind": "mcp_call",
+				"label": "Call MCP tool",
+				"confirm": true,
+				"home": false,
+				"params": [
+					{
+						"name": "connection",
+						"label": "Connection",
+						"kind": "connection"
+					},
+					{
+						"name": "tool",
+						"label": "Tool",
+						"kind": "tool",
+						"max": 128
+					},
+					{
+						"name": "args",
+						"label": "Arguments",
+						"kind": "record",
+						"optional": true
+					}
+				],
+				"gives": "json"
+			},
+			{
 				"kind": "run_function",
 				"label": "Run function",
 				"confirm": false,
@@ -243,7 +269,7 @@
 		],
 		"functions": {
 			"max": 256,
-			"steps": ["tell_assistant", "device_set", "ifttt_trigger"],
+			"steps": ["tell_assistant", "device_set", "ifttt_trigger", "mcp_call"],
 			"paramTypes": ["device", "text", "number"],
 			"statements": [
 				{ "kind": "action", "label": "Action" },

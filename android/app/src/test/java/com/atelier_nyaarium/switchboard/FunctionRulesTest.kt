@@ -374,7 +374,7 @@ class FunctionRulesTest {
 		assertEquals(listOf("device" to TypeWord.Given(GivenType.TEXT)), picked.first { it.function.id == "reads-device" }.signature)
 		// Current first, invalid marked.
 		val current = pickerChoices(given, listOf(off, blink.copy(invalid = "x")), measure = null, current = "blink")
-		assertEquals(listOf(Triple("blink", true, "x"), Triple("off", false, null)), current.map { Triple(it.function.id, it.current, it.invalid) })
+		assertEquals(listOf(Triple("blink", true, "X"), Triple("off", false, null)), current.map { Triple(it.function.id, it.current, it.invalid) })
 	}
 
 	@Test

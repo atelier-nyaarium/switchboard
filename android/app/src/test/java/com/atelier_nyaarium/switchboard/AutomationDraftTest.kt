@@ -2,6 +2,7 @@ package com.atelier_nyaarium.switchboard
 
 import com.atelier_nyaarium.switchboard.assistant.ActionDraft
 import com.atelier_nyaarium.switchboard.assistant.ActionOffer
+import com.atelier_nyaarium.switchboard.assistant.CallConnection
 import com.atelier_nyaarium.switchboard.assistant.AutomationContext
 import com.atelier_nyaarium.switchboard.assistant.AutomationDraft
 import com.atelier_nyaarium.switchboard.assistant.AutomationEditing
@@ -578,9 +579,12 @@ class AutomationPartsTest {
 		assertEquals(null, expressionAsk(long, FULL))
 		assertEquals(true to true, (triggerIssue(long, FULL) != null) to (triggerOf(long, FULL, null) == null))
 		assertEquals(null, expressionAsk(filled, FULL.copy(triggers = FULL.triggers.filter { it.kind != "expression" })))
-		assertEquals(ExpressionSaid.Value("=> 12 : Number", null), expressionSaidOf(filled, read(number, twelve)))
 		assertEquals(
-			ExpressionSaid.Value("=> \"ok\" : Text", "Type mismatch: expected Number, got Text"),
+			ExpressionSaid.Value(ValueLine("Evaluates to: ", "12", ValueType.NUMBER, " (Number)"), null),
+			expressionSaidOf(filled, read(number, twelve)),
+		)
+		assertEquals(
+			ExpressionSaid.Value(ValueLine("Evaluates to: ", "\"ok\"", ValueType.TEXT, " (Text)"), "Type mismatch: expected Number, got Text"),
 			expressionSaidOf(number, read(number, text)),
 		)
 		assertEquals(
@@ -893,15 +897,20 @@ class AutomationPartsTest {
 			AutomationAction.TellAssistant("quietly", "It is {value}"),
 			AutomationAction.DeviceSet("aa:bb:cc:dd:ee:ff", "toggle"),
 			AutomationAction.IftttTrigger("door_open", value2 = "two"),
+			AutomationAction.McpCall("ops", "retry_job", JsonPrimitive("{queue: q}")),
 			runFunction,
 		)
 		val drafts = stored.map { actionDraftOf(it, offer) }
 
-		assertEquals(listOf(true, true, true, false), offer.actions.map { it.drawable })
-		assertEquals(listOf(true, true, true, false), drafts.map { it is ActionDraft.Filled })
+		assertEquals(listOf(true, true, true, true, false), offer.actions.map { it.drawable })
+		assertEquals(listOf(true, true, true, true, false), drafts.map { it is ActionDraft.Filled })
+		assertEquals(listOf(false, false, false, true, false), offer.actions.map { it.gives })
 		assertEquals(ActionDraft.Unsupported(runFunction), drafts.last())
 		assertEquals("Run function", offer.labelOf(kindOf(runFunction)))
+		// No connection listed yet.
 		assertEquals(listOf("tell_assistant", "device_set", "ifttt_trigger"), addableActions(offer, emptyList()).map { it.kind })
+		val connected = offer.copy(connections = listOf(CallConnection("ops", "Ops")))
+		assertEquals(listOf("tell_assistant", "device_set", "ifttt_trigger", "mcp_call"), addableActions(connected, emptyList()).map { it.kind })
 		assertEquals(stored, drafts.map { actionOf(it, offer) })
 		assertEquals(SANDBOX_SERVES.actions, served.actions)
 		assertEquals(SANDBOX_SERVES.triggers, served.triggers)

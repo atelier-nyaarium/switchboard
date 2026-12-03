@@ -208,6 +208,7 @@ private class Builder(val input: FlowInput) {
 		is AutomationAction.TellAssistant -> FlowKey.Assistant.also { node(it, ASSISTANT_LABEL) }
 		is AutomationAction.DeviceSet -> plugKey(action.device)
 		is AutomationAction.IftttTrigger -> FlowKey.Ifttt.also { node(it, IFTTT_LABEL) }
+		is AutomationAction.McpCall -> FlowKey.Other(MCP_KIND).also { node(it, MCP_LABEL) }
 		is AutomationAction.RunFunction -> null
 		is AutomationAction.Unknown -> FlowKey.Other(action.kind).also { node(it, action.kind) }
 	}
@@ -216,6 +217,8 @@ private class Builder(val input: FlowInput) {
 private const val SCHEDULE_LABEL = "Schedule"
 private const val ASSISTANT_LABEL = "Assistant"
 private const val IFTTT_LABEL = "IFTTT"
+private const val MCP_KIND = "mcp_call"
+private const val MCP_LABEL = "MCP"
 
 /** Nearest ancestor run site. */
 private fun siteAbove(sites: Map<String, Site>, path: String): String? {
@@ -259,7 +262,7 @@ internal fun flowGraph(input: FlowInput): FlowGraph {
 		b.node(start, label)
 		val self = FlowKey.Automation(row.id)
 		b.node(self, row.sentence)
-		row.invalid?.let { b.note(self, FlowNote.Invalid(it)) }
+		row.invalid?.let { b.note(self, FlowNote.Invalid(issueText(it))) }
 		if (!row.automation.enabled) b.note(self, FlowNote.Off)
 		b.line(start, self, FlowAct.STARTS, false, row.id, null)
 		val reached = b.steps.getOrPut(row.id) { linkedMapOf() }

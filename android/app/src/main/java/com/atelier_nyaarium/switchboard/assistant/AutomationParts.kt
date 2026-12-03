@@ -1,6 +1,9 @@
 package com.atelier_nyaarium.switchboard.assistant
 
+import com.atelier_nyaarium.switchboard.ValueLine
+import com.atelier_nyaarium.switchboard.ValueType
 import com.atelier_nyaarium.switchboard.displayedUnit
+import com.atelier_nyaarium.switchboard.valueTypeNamed
 import com.atelier_nyaarium.switchboard.formatDecimal
 import com.atelier_nyaarium.switchboard.fromDisplay
 import com.atelier_nyaarium.switchboard.liveconsole.ConsoleStringPart
@@ -64,6 +67,8 @@ internal data class AutomationOffer(
 	val conditions: AutomationConditionServes,
 	/** Null: an older Gateway. */
 	val gate: AutomationGateServes? = null,
+	/** Null while unread. */
+	val connections: List<CallConnection>? = null,
 ) {
 	val offersHold: Boolean get() = gate?.hold == true
 	val offersQuiet: Boolean get() = gate?.quiet == true
@@ -83,6 +88,9 @@ internal data class AutomationOffer(
 	/** A statement's label, else an action's. */
 	fun statementLabel(kind: String): String = functions?.served?.statements?.firstOrNull { it.kind == kind }?.label ?: labelOf(kind)
 }
+
+/** An MCP connection a call can name. */
+internal data class CallConnection(val id: String, val name: String)
 
 /** `functions` from the same listing as `serves`. */
 internal fun offerOf(serves: AutomationServes, away: Boolean, functions: List<AutomationFunctionRow>? = null): AutomationOffer =
@@ -505,7 +513,10 @@ internal sealed interface TextPreview {
 
 	data object Unread : TextPreview
 
-	data class Filled(val text: String) : TextPreview
+	data class Filled(val text: String) : TextPreview {
+		/** A template fills to text. */
+		val line: ValueLine get() = ValueLine("", text, ValueType.TEXT)
+	}
 
 	data class Refused(val line: String, val start: Int, val end: Int) : TextPreview
 }
@@ -523,7 +534,7 @@ internal data class PreviewRead(
 
 /** An expression's current value or issue. */
 internal sealed interface ExpressionSaid {
-	data class Value(val line: String, val mismatch: String?) : ExpressionSaid
+	data class Value(val line: ValueLine, val mismatch: String?) : ExpressionSaid
 
 	data class Issue(val line: String, val start: Int, val end: Int) : ExpressionSaid
 }
@@ -548,7 +559,7 @@ internal fun expressionSaidOf(trigger: TriggerDraft.Expression, read: PreviewRea
 	answer.issue?.let { return ExpressionSaid.Issue(issueText(it.message), it.start.toInt(), it.end.toInt()) }
 	val shown = answer.shown ?: return null
 	val got = answer.type
-	val line = if (got == null) "=> $shown" else "=> $shown : $got"
+	val line = ValueLine("Evaluates to: ", shown, valueTypeNamed(got), got?.let { " ($it)" }.orEmpty())
 	val mismatch = if (answer.mismatch == true) "Type mismatch: expected ${trigger.type.label}, got ${got ?: "Nothing"}" else null
 	return ExpressionSaid.Value(line, mismatch)
 }

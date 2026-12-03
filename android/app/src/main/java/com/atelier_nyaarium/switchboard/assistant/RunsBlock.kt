@@ -43,6 +43,7 @@ import com.atelier_nyaarium.switchboard.proto.Protocol.Wire.FunctionParamType
 import com.atelier_nyaarium.switchboard.runsIssueLine
 import com.atelier_nyaarium.switchboard.runsNoteLine
 import com.atelier_nyaarium.switchboard.paramIssueLine
+import com.atelier_nyaarium.switchboard.paramMismatchLine
 import com.atelier_nyaarium.switchboard.typeWordText
 import com.atelier_nyaarium.switchboard.usedByLine
 
@@ -223,7 +224,7 @@ private fun ParamRowView(
 						fontStyle = FontStyle.Italic,
 					)
 					is ParamArg.Mismatch -> Text(
-						"Trigger gives ${typeWordText(TypeWord.Given(arg.gets)).lowercase()}; needs ${arg.wants}.",
+						paramMismatchLine(arg.wants, arg.gets),
 						style = MaterialTheme.typography.bodySmall,
 						color = MaterialTheme.colorScheme.error,
 					)

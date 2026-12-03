@@ -210,14 +210,20 @@ internal data class AutomationDraft(
 	fun withSwitch(key: String, change: (StepDraft.Switch) -> StepDraft.Switch?): AutomationDraft =
 		withStep(key) { step -> (step as? StepDraft.Switch)?.let(change) ?: step }
 
-	/** Statements mint function IDs. */
+	/** Statements and calls mint function IDs. */
 	fun plusStep(slot: Slot, step: StepDraft, tree: String? = null): AutomationDraft {
 		val into = if (slot.parent != null) treeHolding(slot.parent) else tree
 		val placed = insertedStep(stepsOf(into), slot, step) ?: return this
 		if (into != null) return withTree(into, placed)
-		val minted = if (step is StepDraft.Action) newFunctionId else newFunctionId ?: freshFunctionId()
+		val flat = step is StepDraft.Action && context.offer.action(step.action.kind)?.stepOnly != true
+		val minted = if (flat) newFunctionId else newFunctionId ?: freshFunctionId()
 		return copy(steps = placed, newFunctionId = minted)
 	}
+
+	/** A named result needs a function. */
+	fun withResult(key: String, name: String): AutomationDraft =
+		withStep(key) { step -> (step as? StepDraft.Action)?.copy(result = name) ?: step }
+			.let { if (name.isBlank()) it else it.copy(newFunctionId = it.newFunctionId ?: freshFunctionId()) }
 
 	fun plusAction(action: ActionDraft): AutomationDraft = plusStep(Slot(null, null, steps.size), StepDraft.Action(freshKey(), action))
 
@@ -330,7 +336,7 @@ internal fun newAutomationDraft(
 internal fun unopenedLine(slot: AutomationSlot, standing: EditStanding): String? = when {
 	standing != EditStanding.READY -> waitingLine(standing)
 	slot is AutomationSlot.New -> "This Gateway has nothing an automation could start from."
-	else -> "This automation is not edited here."
+	else -> "This app cannot edit this automation."
 }
 
 /** Null for a trigger the editor does not draw. */

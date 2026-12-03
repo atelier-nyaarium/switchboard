@@ -44,11 +44,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.atelier_nyaarium.switchboard.CodePalette
 import com.atelier_nyaarium.switchboard.EXACT_TEXT_KEYBOARD
+import com.atelier_nyaarium.switchboard.ValueLine
+import com.atelier_nyaarium.switchboard.ValueLineText
 import com.atelier_nyaarium.switchboard.hapticClick
 import com.atelier_nyaarium.switchboard.liveconsole.AssistRows
 import com.atelier_nyaarium.switchboard.liveconsole.CODE
@@ -204,7 +205,7 @@ private fun NamesCard(
 					modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp),
 				)
 				for (entity in entities) {
-					NameRow(entity.name, entity.description, enabled) { onEntity(entity.name) }
+					NameRow(entity.name, ValueLine(entity.description), enabled) { onEntity(entity.name) }
 				}
 			}
 		}
@@ -212,19 +213,18 @@ private fun NamesCard(
 }
 
 @Composable
-private fun NameRow(name: String, says: String, enabled: Boolean, onPick: () -> Unit) {
+private fun NameRow(name: String, says: ValueLine, enabled: Boolean, onPick: () -> Unit) {
 	Row(
 		Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = hapticClick(onPick)).padding(horizontal = 12.dp, vertical = 8.dp),
 		horizontalArrangement = Arrangement.spacedBy(12.dp),
 	) {
 		Text(name, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyMedium)
-		Text(
+		ValueLineText(
 			says,
-			style = MaterialTheme.typography.bodyMedium,
-			color = MaterialTheme.colorScheme.onSurfaceVariant,
+			MaterialTheme.typography.bodyMedium,
+			MaterialTheme.colorScheme.onSurfaceVariant,
+			Modifier.weight(1f),
 			maxLines = 2,
-			overflow = TextOverflow.Ellipsis,
-			modifier = Modifier.weight(1f),
 		)
 	}
 }

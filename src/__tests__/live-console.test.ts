@@ -344,6 +344,7 @@ describe("doing members", () => {
 			"devices.set(device, verb)",
 			"functions.run(function, args?)",
 			"ifttt.trigger(event, value1?, value2?, value3?)",
+			"mcp.call(connection, tool, args?)",
 		]);
 		expect([doing.hash("owner"), doing.hash("host")]).toEqual([plain.hash("owner"), plain.hash("host")]);
 		expect([doing.get("assistant", "host"), doing.has("assistant")]).toEqual([null, true]);

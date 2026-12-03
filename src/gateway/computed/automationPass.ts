@@ -2,8 +2,8 @@
 
 import { below, byPath, caseSide, type RunFunction, within } from "../../shared/automation-walk.js";
 import { AUTOMATION_ACTIONS, type Automation, type AutomationAction } from "../../shared/schemasAutomation.js";
-import { FRAME_VARIABLES_MAX, type FunctionStep, RUN_BRANCHES_MAX } from "../../shared/schemasFunction.js";
-import { storedOf } from "../../shared/task-values.js";
+import { type FunctionStep, RUN_BRANCHES_MAX } from "../../shared/schemasFunction.js";
+import { namesTask, storedOf } from "../../shared/task-values.js";
 import {
 	claim,
 	claimedPaths,
@@ -23,7 +23,10 @@ import {
 	stepKey,
 	switchOf,
 	type Target,
+	TOO_MANY_VARIABLES,
+	variableBytes,
 	withStep,
+	withVariable,
 } from "./automationFires.js";
 import {
 	type Address,
@@ -89,6 +92,7 @@ export interface PassPorts {
 	bodyOf(fire: Fire): Automation | null;
 	actionOf(fire: Fire, path: string): AutomationAction | null;
 	stepAt(fire: Fire, path: string): AutomationEffect | null;
+	asAt(fire: Fire, path: string): string | undefined;
 	kindAt(fire: Fire, path: string): string | undefined;
 	/** Its values are still to read. */
 	unreadAt(fire: Fire, path: string): boolean;
@@ -137,7 +141,9 @@ export const NEWER_SET = "a newer setting of this device landed first";
 const UNKNOWN_KIND = "unknown";
 export const FRAME_UNREAD = "the function it ran could not be read";
 export const FUNCTION_FAILED = "a step in it failed";
-export const TOO_MANY_VARIABLES = `more than ${FRAME_VARIABLES_MAX} variables`;
+export { TOO_MANY_VARIABLES };
+export const RAN_UNSTORED = "it ran, but its result was not stored";
+export const READS_AS_TASK = "it would read as a task";
 export const SCRIPT_ERRORS = "its script has errors";
 /** Fixed text protects values. */
 export const STEP_ERRORS = "this step has errors";
@@ -255,13 +261,27 @@ export function createPass(ports: PassPorts): {
 				continue;
 			}
 			log = answer.rows.reduce(logged, log);
-			const next = saying(
-				heard(step, natureAt(fire, path, retiring), answer.attempt.word, now, ports.windowOf(fire)),
-				answer.reason,
-			);
+			const { attempt } = answer;
+			let reason = answer.reason ?? attempt.why;
+			let next = heard(step, natureAt(fire, path, retiring), attempt.word, now, ports.windowOf(fire));
+			// Its result lands with its end.
+			const as = next.verdict === "done" && attempt.value !== undefined ? ports.asAt(fire, path) : undefined;
+			const site = siteIn(fire, path);
+			const frame = as === undefined || site === null ? undefined : landed.frames?.[site];
+			if (as !== undefined && site !== null && frame) {
+				// A tool's answer is never a task.
+				const stored = namesTask(attempt.value)
+					? { refused: READS_AS_TASK }
+					: withVariable(frame, as, attempt.value, variableBytes(landed.frames, site));
+				if ("refused" in stored) {
+					reason = `${RAN_UNSTORED}: ${stored.refused}`;
+					next = failedAs(step, "refused", reason);
+				} else landed = { ...landed, frames: { ...landed.frames, [site]: stored.frame } };
+			}
+			next = saying(next, reason);
 			landed = withStep(landed, path, next);
 			if (!isEnded(next)) continue;
-			log = logged(log, endedRow(fire, path, next, answer.reason));
+			log = logged(log, endedRow(fire, path, next, reason));
 			if (next.verdict !== "done") continue;
 			ran = { ...ran, [fire.automation]: fire.at };
 			const switched = switchOf(ports.stepAt(fire, path));
@@ -420,18 +440,15 @@ export function createPass(ports: PassPorts): {
 			queue.unshift(path);
 		};
 
-		/** False when the frame is full. */
-		const setVariable = (site: string, name: string | undefined, value: Record<string, unknown>): boolean => {
-			if (name === undefined) return true;
+		/** Null when stored; else why not. */
+		const setVariable = (site: string, name: string | undefined, value: unknown): string | null => {
+			if (name === undefined) return null;
 			const frame = fire.frames?.[site];
-			if (!frame) return false;
-			const variables = {
-				...frame.variables,
-				[name]: value as Frame["variables"] extends infer V ? V[keyof V] : never,
-			};
-			if (Object.keys(variables).length > FRAME_VARIABLES_MAX) return false;
-			fire = { ...fire, frames: { ...fire.frames, [site]: { ...frame, variables } } };
-			return true;
+			if (!frame) return TOO_MANY_VARIABLES;
+			const next = withVariable(frame, name, value, variableBytes(fire.frames, site));
+			if ("refused" in next) return next.refused;
+			fire = { ...fire, frames: { ...fire.frames, [site]: next.frame } };
+			return null;
 		};
 
 		const endTask = (path: string): void => {
@@ -644,8 +661,9 @@ export function createPass(ports: PassPorts): {
 					end(path, refusedUnsent(step), TOO_WIDE);
 					return;
 				}
-				if (!setVariable(site, as, storedOf(path))) {
-					end(path, refusedUnsent(step), TOO_MANY_VARIABLES);
+				const full = setVariable(site, as, storedOf(path));
+				if (full !== null) {
+					end(path, refusedUnsent(step), full);
 					return;
 				}
 				if (entry) {
@@ -673,8 +691,9 @@ export function createPass(ports: PassPorts): {
 					return;
 				}
 				const as = (tree && address ? (stepAt(tree, address) as { as?: string } | null) : null)?.as;
-				if (!setVariable(site, as, outcome.value)) {
-					end(path, refusedUnsent(step), TOO_MANY_VARIABLES);
+				const full = setVariable(site, as, outcome.value);
+				if (full !== null) {
+					end(path, refusedUnsent(step), full);
 					return;
 				}
 				for (const task of outcome.seen) {

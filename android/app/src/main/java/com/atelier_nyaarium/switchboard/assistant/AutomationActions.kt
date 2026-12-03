@@ -22,7 +22,7 @@ internal val PARAM_DEVICE = ActionParamKind.DEVICE.wire
 internal val PARAM_CHOICE = ActionParamKind.CHOICE.wire
 private val WORD = Regex("^[A-Za-z0-9_-]+$")
 private const val KIND = "kind"
-private const val HOME_ONLY = "Runs only where the assistant lives"
+private const val HOME_ONLY = "Runs only on the assistant's Gateway"
 
 internal data class ParamOption(val value: String, val label: String)
 
@@ -41,8 +41,18 @@ internal val ParamOffer.paramKind: ActionParamKind? get() = ActionParamKind.entr
 
 /** Whether the action form draws it. */
 internal fun drawn(kind: ActionParamKind): Boolean = when (kind) {
-	ActionParamKind.TEXT, ActionParamKind.WORD, ActionParamKind.DEVICE, ActionParamKind.CHOICE -> true
+	ActionParamKind.TEXT, ActionParamKind.WORD, ActionParamKind.DEVICE, ActionParamKind.CHOICE,
+	ActionParamKind.CONNECTION, ActionParamKind.TOOL, ActionParamKind.RECORD,
+	-> true
 	ActionParamKind.FUNCTION, ActionParamKind.ARGS -> false
+}
+
+/** A record is an expression. */
+internal fun storedAsExpression(kind: ActionParamKind?): Boolean = when (kind) {
+	ActionParamKind.RECORD -> true
+	ActionParamKind.TEXT, ActionParamKind.WORD, ActionParamKind.DEVICE, ActionParamKind.CHOICE,
+	ActionParamKind.CONNECTION, ActionParamKind.TOOL, ActionParamKind.FUNCTION, ActionParamKind.ARGS, null,
+	-> false
 }
 
 internal data class ActionOffer(
@@ -53,9 +63,14 @@ internal data class ActionOffer(
 	/** Does nothing away from the assistant's home. */
 	val home: Boolean = false,
 	val params: List<ParamOffer> = emptyList(),
+	/** Its result can be named. */
+	val gives: Boolean = false,
 ) {
 	/** False once a parameter is of a kind this build cannot draw. */
 	val drawable: Boolean get() = params.all { param -> param.paramKind?.let(::drawn) == true }
+
+	/** Never an automation's flat action. */
+	val stepOnly: Boolean get() = gives || params.any { storedAsExpression(it.paramKind) }
 
 	fun param(name: String): ParamOffer? = params.find { it.name == name }
 }
@@ -65,6 +80,7 @@ internal fun actionOfferOf(row: AutomationActionOffer): ActionOffer = ActionOffe
 	label = row.label,
 	confirm = row.confirm,
 	home = row.home,
+	gives = row.gives != null,
 	params = row.params.map { param ->
 		ParamOffer(
 			name = param.name,
@@ -111,8 +127,10 @@ private fun paramIssue(param: ParamOffer, value: String, offer: AutomationOffer)
 	value.isBlank() -> "${param.label} is needed".takeUnless { param.optional }
 	param.max != null && value.length > param.max -> "${param.label}: at most ${param.max} characters"
 	param.kind == PARAM_WORD && !WORD.matches(value) -> "${param.label} is letters, digits, - and _"
-	param.kind == PARAM_DEVICE && offer.devices.none { it.device == value } -> "${param.label} is no longer here; pick again"
+	param.kind == PARAM_DEVICE && offer.devices.none { it.device == value } -> "${param.label}: that device is gone. Pick one again."
 	param.kind == PARAM_CHOICE && param.options.none { it.value == value } -> "${param.label}: pick one"
+	param.paramKind == ActionParamKind.CONNECTION && offer.connections?.none { it.id == value } == true ->
+		"${param.label}: that connection is gone. Pick one again."
 	else -> null
 }
 
@@ -125,7 +143,7 @@ private fun issueOf(action: ActionDraft, offer: AutomationOffer, blanks: Boolean
 	is ActionDraft.Filled -> {
 		val row = offer.action(action.kind)
 		when {
-			row == null -> "This Gateway no longer offers it"
+			row == null -> "This Gateway no longer supports this action"
 			unnamed(action, row) -> "This Gateway no longer offers part of it"
 			else -> row.params.firstNotNullOfOrNull { param ->
 				val reference = action.references[param.name]
@@ -206,11 +224,15 @@ internal fun actionOf(action: ActionDraft, offer: AutomationOffer): AutomationAc
 /** Null when this Gateway cannot run such an action here, or holds nothing it could act on. */
 internal fun freshAction(kind: String, offer: AutomationOffer): ActionDraft? {
 	val row = offer.action(kind)?.takeIf { it.drawable && !(it.home && offer.away) } ?: return null
+	if (row.stepOnly && offer.functions == null) return null
 	val values = row.params.associate { param ->
 		param.name to when (param.paramKind) {
 			ActionParamKind.CHOICE -> param.options.firstOrNull()?.value.orEmpty()
 			ActionParamKind.DEVICE -> offer.devices.firstOrNull()?.device ?: return null
-			ActionParamKind.TEXT, ActionParamKind.WORD, ActionParamKind.FUNCTION, ActionParamKind.ARGS, null -> ""
+			ActionParamKind.CONNECTION -> offer.connections?.firstOrNull()?.id ?: return null
+			ActionParamKind.TEXT, ActionParamKind.WORD, ActionParamKind.FUNCTION, ActionParamKind.ARGS,
+			ActionParamKind.TOOL, ActionParamKind.RECORD, null,
+			-> ""
 		}
 	}
 	return ActionDraft.Filled(kind, values)
@@ -222,6 +244,35 @@ internal fun addableActions(offer: AutomationOffer, held: List<StepDraft>): List
 internal fun withValue(action: ActionDraft, param: String, value: String): ActionDraft = when (action) {
 	is ActionDraft.Filled -> action.copy(values = action.values + (param to value), references = action.references - param)
 	is ActionDraft.Unsupported -> action
+}
+
+/** Null where the row gives nothing. */
+internal fun resultShown(step: StepDraft.Action, offer: AutomationOffer): String? =
+	step.result.takeIf { step.action is ActionDraft.Filled && offer.action(step.action.kind)?.gives == true }
+
+private fun valueOfKind(action: ActionDraft.Filled, offer: AutomationOffer, kind: ActionParamKind): String =
+	offer.action(action.kind)?.params?.firstOrNull { it.paramKind == kind }?.let { action.values[it.name] }.orEmpty()
+
+internal fun connectionOf(action: ActionDraft.Filled, offer: AutomationOffer): String = valueOfKind(action, offer, ActionParamKind.CONNECTION)
+
+internal fun toolOf(action: ActionDraft.Filled, offer: AutomationOffer): String = valueOfKind(action, offer, ActionParamKind.TOOL)
+
+/** Drawn once a tool is picked, or while it holds something. */
+internal fun argsShown(action: ActionDraft.Filled, offer: AutomationOffer, value: String): Boolean =
+	value.isNotBlank() || toolOf(action, offer).isNotBlank()
+
+/** A new connection drops its tool; a new tool drops its arguments. */
+internal fun withPicked(action: ActionDraft, row: ActionOffer, param: ParamOffer, value: String): ActionDraft {
+	val held = (action as? ActionDraft.Filled)?.values?.get(param.name)
+	if (held == value) return action
+	val drops = when (param.paramKind) {
+		ActionParamKind.CONNECTION -> setOf(ActionParamKind.TOOL, ActionParamKind.RECORD)
+		ActionParamKind.TOOL -> setOf(ActionParamKind.RECORD)
+		ActionParamKind.TEXT, ActionParamKind.WORD, ActionParamKind.DEVICE, ActionParamKind.CHOICE,
+		ActionParamKind.FUNCTION, ActionParamKind.ARGS, ActionParamKind.RECORD, null,
+		-> emptySet()
+	}
+	return row.params.filter { it.paramKind in drops }.fold(withValue(action, param.name, value)) { next, dropped -> withValue(next, dropped.name, "") }
 }
 
 internal fun withReference(action: ActionDraft, param: String, reference: FunctionParamReference): ActionDraft = when (action) {

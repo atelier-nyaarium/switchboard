@@ -36,6 +36,7 @@ const ODD = "aa:bb:cc:dd:ee:04";
 
 /** Lamp, same-named fans, every naming case. */
 const tables: ScriptTables = {
+	connections: [{ id: "ops", name: "Ops" }],
 	devices: [
 		{ id: LAMP, name: "Desk lamp" },
 		{ id: FAN, name: "Fan" },
@@ -202,6 +203,41 @@ const CANONICAL: Record<string, FunctionStep[]> = {
 		},
 	],
 };
+
+describe("a call in script", () => {
+	const call = (as: string | undefined, args?: string): FunctionStep => ({
+		kind: "action",
+		action: "mcp_call",
+		...(as === undefined ? {} : { as }),
+		args: { connection: lit("ops"), tool: lit("retry_job"), ...(args === undefined ? {} : { args: expr(args) }) },
+	});
+
+	it("is written by its connection's name, with its result's name in front, and reads back the same", () => {
+		const steps = [call("found", '{job: "orders-sync", tries: n + 1}'), call(undefined)];
+		const text = print(steps);
+
+		expect(text).toBe(
+			'found = mcp.call("Ops", "retry_job", {job: "orders-sync", tries: n + 1})\nmcp.call("Ops", "retry_job")',
+		);
+		expect(stepsOf(text)).toEqual(steps);
+	});
+
+	it("reads only when its connection is gone, so its id is never read back as another's name", () => {
+		const gone: FunctionStep = {
+			kind: "action",
+			action: "mcp_call",
+			args: { connection: lit("removed"), tool: lit("retry_job") },
+		};
+
+		expect(printScript([gone], tables).readOnly).toBeDefined();
+		expect(printScript([call(undefined)], tables).readOnly).toBeUndefined();
+	});
+
+	it("refuses arguments that are no record, and a name for an action that returns nothing", () => {
+		expect(spansOf('mcp.call("Ops", "retry_job", "orders")')).toEqual(['"orders"']);
+		expect(spansOf('sent = ifttt.trigger("go")')).toEqual(['sent = ifttt.trigger("go")']);
+	});
+});
 
 describe("a function's steps as script", () => {
 	it("prints the layout the phone shows", () => {

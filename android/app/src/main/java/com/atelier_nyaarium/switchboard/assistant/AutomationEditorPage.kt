@@ -87,6 +87,9 @@ internal fun AutomationEditorPage(
 	// Restart drops served state.
 	LaunchedEffect(gatewayId, state.gateways.entry(gatewayId)?.incarnation) { ops.refresh(gatewayId) }
 	LaunchedEffect(home) { home?.let { repo.assistantOps.refresh(it) } }
+	LaunchedEffect(gatewayId) { repo.mcpOps.refresh(gatewayId) }
+	val mcpViews by repo.mcpOps.views.collectAsState()
+	val calls = CallTools(read = { mcpViews[gatewayId]?.tools?.get(it) }, ask = { id -> repo.command { mcpOps.readTools(gatewayId, id) } })
 	FollowRuns(ops, runningOn(automationGroups(state.gateways, state.assistantHome)))
 	val open =rememberEdit(ops.edits, key, automationStanding(context, lookup), opened) { standing ->
 		AssistantPageScaffold("Automation", onBack) {
@@ -280,6 +283,7 @@ internal fun AutomationEditorPage(
 			rows = rows,
 			scriptOnly = scriptOnlyCards(ops, gatewayId, draft, target.id, offer, edit),
 			issues = drawn,
+			calls = calls,
 		) { ScriptSection(ops, gatewayId, draft, target.id, offer, can.edit, null, edit) }
 		return
 	}
@@ -344,6 +348,7 @@ internal fun AutomationEditorPage(
 					scriptLines = scriptOnly.lines,
 					onScriptAt = scriptOnly.open,
 					issues = drawn,
+					calls = calls,
 				)
 			}
 		}

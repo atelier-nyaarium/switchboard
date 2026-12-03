@@ -393,7 +393,8 @@ class AutomationOpsTest {
 
 		val stale = runBlocking { ops.setEnabled("sakura", automationRow(revision = 2L), false) }
 		assertEquals("the held revision differs", (stale as AutomationSaved.Refused).reason)
-		assertEquals("the held revision differs", ops.toggles.refusalFor("sakura", "review"))
+		// Never the store's own words.
+		assertEquals(TOGGLE_CHANGED, ops.toggles.refusalFor("sakura", "review"))
 		assertEquals(true, state.value.gateways.entry("sakura")?.automations?.listedRows()?.single()?.automation?.enabled)
 
 		val current = state.value.gateways.entry("sakura")!!.automations.listedRows()!!.single()

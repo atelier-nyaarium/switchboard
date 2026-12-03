@@ -133,7 +133,7 @@ internal fun noteText(note: FlowNote): String = when (note) {
 	FlowNote.Off -> "Switched off"
 	is FlowNote.Unfollowed -> when (note.reason) {
 		Unfollowed.MISSING -> "Runs a function this Gateway does not list"
-		Unfollowed.LOOP -> "A function that leads back to itself is not followed"
+		Unfollowed.LOOP -> "A recursive function is not followed"
 		Unfollowed.BUDGET -> "Reaches more steps than can be followed"
 		Unfollowed.NOT_EXPANDED -> "A function not followed"
 	}
@@ -173,7 +173,7 @@ internal val FLOW_LEGEND = listOf(
 			LegendRow(LegendSample.LINE, RAN, endedWord(FlowEnded.DONE)),
 			LegendRow(LegendSample.LINE, FlowFacts(FlowEnded.WITH_FAILURES, FlowHappened.RAN), endedWord(FlowEnded.WITH_FAILURES)),
 			LegendRow(LegendSample.LINE, FlowFacts(FlowEnded.FAILED, FlowHappened.RAN), endedWord(FlowEnded.FAILED)),
-			LegendRow(LegendSample.LINE, FlowFacts(FlowEnded.NOT_RUN, FlowHappened.RAN), "Never ran"),
+			LegendRow(LegendSample.LINE, FlowFacts(FlowEnded.NOT_RUN, FlowHappened.RAN), endedWord(FlowEnded.NOT_RUN)),
 		),
 	),
 	LegendGroup(
