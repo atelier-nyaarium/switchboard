@@ -1594,7 +1594,7 @@ what each round patched. Inside a nyaaskills cycle that goes under a `### Bug Cl
 current phase's section of the plan file. Everywhere else it goes on the Task Board, claimed.
 
 **A test that fails sometimes is a defect until it is proved otherwise:** Calling it a flake is a
-diagnosis, and it needs the same evidence as any other. `8e0c3bf5` was dismissed as load-sensitive
+diagnosis, and it needs the same evidence as any other. `ced40610` was dismissed as load-sensitive
 three times before CI showed a plain TypeError.
 
 **A decision the phone makes lives beside its ops class, never in the screen:** there is no
