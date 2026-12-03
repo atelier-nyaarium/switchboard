@@ -180,26 +180,30 @@ Hold, cool-down and quiet period as one rule that every trigger reads.
 
 ### Gateway and wire (Fable)
 
-- **The rule:** one pure function beside `fire`. It takes a trigger's settings (`coolDownSec`, `quietSec`), the automation's gate state and an occurrence, and answers fire, or skipped with why (`cooling`, `quiet`), with the next state. The hold's own rules sit beside it and `drain` applies them, since a hold is about transitions. A skipped trigger moves only the last trigger time; the last fire time moves when a run is admitted or the lane tells the event itself. Cases pinned by a vector file both runtimes can replay.
+- **The rule:** one pure function beside `fire`. It takes a trigger's settings (`coolDownSec`, `quietSec`), the automation's gate state and an occurrence, and answers fire, or skipped with why (`cooling`, `quiet`), with the next state. The hold's own rules sit beside it and `drain` applies them, since a hold is about transitions. A skipped trigger moves only the last trigger time; the last fire time moves when a run is admitted or the lane tells the event itself, a run refused for room included. Cases pinned by a vector file both runtimes can replay.
 - **One state:** per automation and incarnation: when it last fired, when it last triggered, and a hold that is running. It replaces the `firedAt` of `CheckpointSchema` and `State.firedAt`. Restore reads both old shapes once through `restoreHeld`, keeps the later of the two times, and rewrites the state.
 - **One site:** `fire` applies the rule; `drain` stops checking cool-down; `coolingAt`, `eventsOf` and `wakers` read the gate, so an event inside the quiet period neither runs nor wakes, and it still counts as a trigger. A poll's events pass the gate in order at one captured time, the wake and the fire each judged from the stored state in that same order. A run by hand skips the gate and moves no time.
-- **Hold:** a transition to the watched side starts the hold, which keeps that transition's sequence and time with the automation's revision and the field's epoch. Leaving the side, a disable, an edit, a new epoch or a missed transition ends it; an unknown value neither ends nor completes it. The persist tick completes a hold that ran its time, as the one trigger its transition would have been. An Event has no hold.
-- **Wire:** `quietSec` optional on `event` and `crossing`, refused above `coolDownSec`; `holdSec` optional on `crossing`. Value gains neither and reads the gate with its cool-down alone. The log gains a `quiet` reason beside `COOLING`.
+- **Hold:** a transition to the watched side starts the hold, which keeps that transition's sequence and time with the automation's revision and the field's epoch. Leaving the side, a disable, an edit, a new epoch or a missed transition ends it; an unknown value neither ends nor completes it. Only the persist tick completes a hold that ran its time, as the one trigger its transition would have been, after the sensors were read again; a later transition only ends one. An Event has no hold.
+- **Wire:** `quietSec` optional on `event` and `crossing`, refused above `coolDownSec`; `holdSec` optional on `crossing`. Value gains neither and reads the gate with its cool-down alone. The log gains a `quiet` reason beside `COOLING`. `serves.gate` says a Gateway holds a hold and a quiet period.
 - **Docs:** the gate in `docs/fields.md` and `docs/assistant.md`; `AGENTS.md` map lines.
 
 ### Phone (Opus, forms by OpenCode)
 
 - `TriggerDraft.Event` and `TriggerDraft.Crossing` gain the new fields; `triggerOf` and `triggerDraftOf` carry them; the bound and the "Can't be higher than cool-down" refusal live in the rules file, replayed against the gate's vectors where they overlap.
-- The forms draw two rows: what triggers it, then how often it fires. An unset time reads 0.
+- The forms draw two rows: what triggers it, then how often it fires. An unset time reads 0, and typing after it replaces the 0. The new fields are drawn only where the Gateway serves them.
+- A home move that carries an event automation with a quiet period to a Gateway that does not serve one is refused.
 
 ### Bug Classes
 
 - **Mechanism:** the phone's `carryRefusal`, which refuses a home move by naming each thing the destination must serve. **Defect class:** a wire feature an event automation can hold, which an older destination's strict schema rejects, so `readableSealed` drops the whole automation and the source then lets go of it. **Patched so far:** functions, step kinds, unnamed functions, condition operators and value counts, and in this phase a quiet period (`serves.gate`, `CarryRefusal.QuietNotServed`). Each is a hand-written case; the next new field repeats it. **The fix that ends the class:** the destination answers, before anything is let go, which carried entries it cannot read, and the phone refuses on any; no per-feature case.
+- **The shape, from the architecture read (Opus; the Codex readers were out of credit):** a console op takes the plaintext the phone is about to seal and answers the entries the destination cannot read with the judge's dry run; the phone refuses the move on any; at apply an unreadable entry refuses the move, where today it is dropped; the phone picks carried automations by wire kind, so a trigger it cannot decode still travels. `carryRefusal` and its per-feature cases go. It reverses the rule that an unreadable entry costs that entry alone, and a Gateway on an older build could then receive no event automation at all, so it waits on the owner's word and is not part of this phase.
+- **A second instance on the phone:** `carriedOf` keeps only a trigger it decodes as an event, so an event automation whose trigger this phone build cannot read is not carried, and the source lets go of it.
 
 ## Phase 2 - The Expression trigger
 
 ### Gateway and wire (Fable)
 
+- **First, one owner for a watched trigger:** `gateOf`, `derivedFields`, `watched` and `namesOf` each switch on the trigger's kind with a fallthrough, so a new kind compiles and then has no gate, no field, never fires, or names a band's side. One exhaustive answer per kind (its derived field, its firing side, its names) beside `crossingField`, and an exhaustive `gateOf`, before `expression` is added.
 - **Wire:** `expression` joins `AutomationTriggerSchema`: the source text, `type` (`boolean` or `number`), for a number its direction, threshold and dead zone, then the gate's three fields. A row in `AUTOMATION_TRIGGERS` names what a placeholder may read (`value`, and `threshold` for a number), with its entry in `AUTOMATION_TRIGGER_GIVES`.
 - **One watched-value family:** `crossingField` becomes a builder over any input: a band for a number, the input itself for a boolean. A Crossing passes a `device` ref and an Expression an `expression` ref, so `drain` and `watched` gain no third branch.
 - **The input:** `FieldRefSchema` gains an `expression` source keyed by automation id. An expression cache evaluates each armed trigger's source through the placeholder evaluator (no slow member, no trigger names) and answers `deps.input` synchronously from what it last read: the value under the declared type, or unknown with why. It re-reads when a watch lands, when sensor inputs change and on a slow tick, then calls `inputsChanged` for what moved. One read per expression is in flight at a time, a change during it causes one more, and a read begun under an older revision is dropped.
@@ -212,6 +216,7 @@ Hold, cool-down and quiet period as one rule that every trigger reads.
 
 ### Phone (Opus, forms by OpenCode)
 
+- **First, one gate draft:** the hold, cool-down and quiet period texts, their parse, bounds, issue and form rows are written once for Event and once for Crossing. One value the three drafts hold, one issue function and one composable for its rows, keeping the one real difference: a blank cool-down is none for an Event and refused for a Crossing. The band fields (direction, threshold, dead zone) get the same treatment for Crossing and a Number expression.
 - `TriggerDraft.Expression`; the trigger's source edits on `TextPageEditor` in `TextMode.EXPRESSION` through a `TextRef` of its own, with the Console's completions.
 - The form of the mockup: "Expression type" with Boolean and Number, the value and type under the source, the type mismatch line, then the two gate rows.
 - `FlowMap` start node, the sandbox's seeded rows, and the offer gated on `serves.triggers`.
