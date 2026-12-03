@@ -86,7 +86,7 @@ class RunFunctionCardsTest {
 		)
 		assertEquals(stored, stepOfDraft(card, offer, calleeParams = listed(offer)))
 		assertTrue(treeOf(call("chime", "count" to StepArg.Literal(JsonPrimitive(true))), offer) is StepDraft.ScriptOnly)
-		// A blank typed arg is left to the trigger.
+		// Blank typed args are dropped.
 		assertEquals(call("chime"), stepOfDraft(card.copy(args = mapOf("count" to FunctionArg.Typed(" "))), offer, calleeParams = listed(offer)))
 	}
 

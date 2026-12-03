@@ -1,4 +1,4 @@
-// Whether a trigger and an automation's arguments fill a function's parameters.
+// Trigger and argument fit.
 
 import { stepsOf } from "./automation-walk.js";
 import { type ConsoleNode, parseConsole, parseConsoleText } from "./live-console-grammar.js";
@@ -24,7 +24,7 @@ export const AUTOMATION_TRIGGER_GIVES = {
 	],
 	crossing: [
 		{ name: "reading", type: "number" },
-		// The sensor's name, never a device to set.
+		// Sensor name, not device.
 		{ name: "device", type: "text" },
 		{ name: "measure", type: "text" },
 		{ name: "threshold", type: "number" },

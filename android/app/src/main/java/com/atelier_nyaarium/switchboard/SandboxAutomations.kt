@@ -849,7 +849,7 @@ internal class SandboxAutomationGateway(
 		is AutomationTrigger.Value, is AutomationTrigger.Unknown -> emptyList()
 	}
 
-	/** The first placeholder that is not one of the trigger's names. */
+	/** First unknown placeholder. */
 	private fun unreadPlaceholder(automation: Automation): Pair<AutomationPlaceholderSpan, String>? {
 		val names = namesOf(automation.trigger).map { it.name }
 		written(automation).forEachIndexed { at, action ->
@@ -862,7 +862,7 @@ internal class SandboxAutomationGateway(
 		return null
 	}
 
-	/** Matches titles by each value; a template fills only a placeholder that is one name. */
+	/** Matches titles; fills one-name placeholders only. */
 	override suspend fun preview(gatewayId: String, ask: ConsoleOp.AutomationPreview): ConsoleAutomationPreviewResult? {
 		val trigger = ask.trigger
 		val text = ask.text
@@ -926,7 +926,7 @@ private fun sandboxCompare(source: String): SandboxCompare? {
 
 private const val NEITHER = "the newest event makes it neither true nor false"
 
-/** Booleans and numeric comparisons say nothing; a bare known name warns. */
+/** Constants and comparisons pass; bare names warn. */
 private fun sandboxCondition(condition: String, names: List<AutomationPreviewName>): AutomationPreviewCondition {
 	val tokens = lexConsole(condition)
 	val constant = tokens.singleOrNull()?.takeIf { it.kind == ConsoleTokenKind.KEYWORD && it.text != "null" }

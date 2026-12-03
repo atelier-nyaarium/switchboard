@@ -12,7 +12,7 @@ internal sealed interface FlowSheet {
 		val notes: List<FlowNote>,
 		val steps: List<SheetStep>,
 		val replays: Boolean,
-		/** Ran with no steps recorded. */
+		/** Run recorded without steps. */
 		val ranAt: Long?,
 	) : FlowSheet
 
@@ -29,7 +29,7 @@ internal data class SheetStep(
 	val function: String?,
 	val tookMs: Long?,
 	val open: Boolean,
-	/** Its own outcome, as a word. */
+	/** Outcome word. */
 	val word: String,
 )
 
@@ -38,7 +38,7 @@ internal data class SheetUser(val id: String, val sentence: String)
 /** Thing touch outcome. */
 internal data class SheetTouch(val label: String, val ended: FlowEnded)
 
-/** A step's outcome word; an open step of a running run is running. */
+/** Open step: running while its run runs. */
 internal fun stepWord(step: AutomationLastStep, running: Boolean): String = when (outcomeOf(step)) {
 	null -> if (running) "Running" else "Unsure"
 	RunOutcome.DONE -> "Done"

@@ -222,7 +222,7 @@ export interface AutomationConsoleHandlers {
 	/** A save's answer, nothing written. */
 	check: (op: Omit<Extract<ConsoleOp, { kind: "automation_check" }>, "kind">) => ConsoleAutomationCheckResult;
 	remove: (automationId: string, base: number) => ConsoleAutomationDeleteResult;
-	/** A text's placeholders filled, a condition checked, over the draft's trigger. */
+	/** Fill text; check condition. */
 	preview: (
 		request: Omit<Extract<ConsoleOp, { kind: "automation_preview" }>, "kind">,
 	) => Promise<ConsoleAutomationPreviewResult>;

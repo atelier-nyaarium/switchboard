@@ -59,12 +59,12 @@ export async function previewAutomation(
 	const placeholders = deps.placeholders();
 	const scope = placeholderNames(AUTOMATION_TRIGGER_NAMES[trigger.kind], params);
 
-	/** A save's issue, else a warning only an event's own value can raise. */
+	/** Save's issue, else an event value's warning. */
 	const judge = async (source: string): Promise<Judged> => {
 		if (!placeholders) return {};
 		const found = placeholders.expression(source, [...scope, ...variables]);
 		if (found) return { issue: { ...found, message: oneLine(found.message).slice(0, ISSUE_MAX) } };
-		// A variable wins over one of the same spelling, so it parses only without them.
+		// Variables shadow scope names.
 		const readsVariable =
 			placeholders.expression(
 				source,

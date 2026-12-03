@@ -1,4 +1,4 @@
-// A task as a value: what names it, and how it is stored.
+// Tasks as values.
 
 /** What an `await` waits on: a task by its start step's path, or `all` or `any` of them. */
 export type Waited = string | { all: Waited[] } | { any: Waited[] };
@@ -12,7 +12,7 @@ export const JOIN_KEYS = { all: "$all", any: "$any" } as const;
 /** Joins nest no deeper. */
 const NEST_MAX = 8;
 
-/** What a value names to wait on: a task, or `all` or `any` of them, as stored or as read. */
+/** Parsed wait target. */
 export function waitedOf(value: unknown, depth = 0): Waited | null {
 	if (!isRecord(value) || depth > NEST_MAX) return null;
 	if (typeof value[TASK_KEY] === "string") return value[TASK_KEY] as string;
@@ -28,7 +28,7 @@ export function waitedOf(value: unknown, depth = 0): Waited | null {
 	return null;
 }
 
-/** A task as a stored value: its name and nothing that goes stale. */
+/** Stored task reference. */
 export const storedOf = (waited: Waited): Record<string, unknown> =>
 	typeof waited === "string"
 		? { [TASK_KEY]: waited }
@@ -36,7 +36,7 @@ export const storedOf = (waited: Waited): Record<string, unknown> =>
 			? { [JOIN_KEYS.all]: waited.all.map(storedOf) }
 			: { [JOIN_KEYS.any]: waited.any.map(storedOf) };
 
-/** A value as it is stored: every task in it by name alone. */
+/** Value as stored: tasks by name. */
 export function stored(value: unknown): unknown {
 	const waited = waitedOf(value);
 	if (waited !== null) return storedOf(waited);

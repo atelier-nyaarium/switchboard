@@ -41,7 +41,7 @@ function unreadable(node: ConsoleNode, names: ReadonlySet<string>, registry: Con
 		case "literal":
 			return null;
 		case "template":
-			// A broken placeholder is the parser's to report.
+			// Parser reports broken placeholders.
 			return (
 				node.pieces
 					.map((piece) => (piece.kind === "placeholder" && !piece.broken ? walk(piece.node) : null))
@@ -143,7 +143,6 @@ export function expressionIssue(
 	};
 }
 
-/** One registry's placeholders port. */
 export const placeholdersOver = (registry: ConsoleRegistry) => ({
 	issue: (text: string, names: readonly string[]) => placeholderIssue(text, names, registry),
 	expression: (source: string, names: readonly string[]) => expressionIssue(source, names, registry),
@@ -219,7 +218,7 @@ export async function fillPlaceholders(
 			filled += piece.value;
 			continue;
 		}
-		// Each placeholder is read alone, so one that fails marks itself.
+		// Read alone, so a failure marks itself.
 		const alone: ConsoleNode = {
 			kind: "template",
 			pieces: [piece],

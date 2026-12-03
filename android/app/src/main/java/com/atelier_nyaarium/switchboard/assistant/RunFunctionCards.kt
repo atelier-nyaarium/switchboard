@@ -147,7 +147,7 @@ private fun ChangedLine(enabled: Boolean, onReload: () -> Unit) {
 internal fun withArg(args: Map<String, FunctionArg>, name: String, arg: FunctionArg?): Map<String, FunctionArg> =
 	if (arg == null || (arg is FunctionArg.Typed && arg.text.isBlank())) args - name else args + (name to arg)
 
-/** Typed value; a name in scope. */
+/** Typed or scoped value. */
 @Composable
 private fun ArgRow(
 	param: FunctionParam,

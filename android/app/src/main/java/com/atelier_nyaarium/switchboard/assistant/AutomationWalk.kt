@@ -12,10 +12,10 @@ internal sealed interface WalkEntry {
 	val path: String
 }
 
-/** Automation action, not a function run. */
+/** Own action, not a run function. */
 internal data class WalkAction(override val path: String, val index: Int, val action: AutomationAction) : WalkEntry
 
-/** A run function's step, any depth. */
+/** Nested function step. */
 internal data class WalkStep(override val path: String, val index: Int, val step: FunctionStep, val via: String) : WalkEntry
 
 internal enum class Unfollowed(val wire: String) {
@@ -53,7 +53,7 @@ private fun walk(automation: Automation, functionOf: ((String) -> AutomationFunc
 	}
 }
 
-/** Steps under the run's path. */
+/** Steps under run path. */
 private fun followed(
 	run: AutomationAction.RunFunction,
 	site: String,
@@ -124,7 +124,7 @@ internal fun stepsOf(function: AutomationFunction): List<FunctionStep> = stepsIn
 @OptIn(OpensWalk::class)
 internal fun written(function: AutomationFunction): List<FunctionStep> = function.steps
 
-/** The functions a function's steps run, at any depth. */
+/** Functions its steps run, any depth. */
 internal fun functionsRunBy(function: AutomationFunction): List<String> = runIn(written(function))
 
 /** Includes `starts`. */
@@ -145,6 +145,6 @@ private fun runIn(steps: List<FunctionStep>): List<String> = steps.flatMap { ste
 	listOfNotNull((step as? FunctionStep.RunFunction)?.function) + sidesOf(step).flatMap { (_, list) -> runIn(list) }
 }
 
-/** The list as written, one level; a function run is never followed. */
+/** One level; never into a function. */
 @OptIn(OpensWalk::class)
 internal fun written(automation: Automation): List<AutomationAction> = automation.actions

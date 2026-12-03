@@ -58,7 +58,6 @@ internal fun FunctionName(name: String, count: Int?) {
 	}
 }
 
-/** The Runs block. */
 @Composable
 internal fun RunsBlock(
 	draft: AutomationDraft,
@@ -180,7 +179,6 @@ internal fun RunsBlock(
 	for (issue in view.issues) CardIssueLine(issue)
 }
 
-/** One declared parameter row. */
 @Composable
 private fun ParamRowView(
 	row: ParamRow.Param,

@@ -191,7 +191,7 @@ export interface AssistantStage {
 	eventSentence: (trigger: EventTrigger) => string;
 	/** Over the live first page. */
 	previewTrigger: (trigger: AutomationTrigger) => Promise<ConsoleAutomationPreviewResult>;
-	/** The matches, and the newest one's names for a text's placeholders. */
+	/** Matches; latest supplies names. */
 	previewEvent: (trigger: EventTrigger) => Promise<{
 		preview: ConsoleAutomationPreviewResult;
 		names: Record<string, { value: unknown; shown?: string }> | null;
@@ -277,7 +277,7 @@ export function composeAssistant(deps: AssistantStageDeps): AssistantStage {
 	/** Every match fires; one waking match wakes. */
 	const decide = (sourceId: string, event: SourceEvent): RuleAction =>
 		told(event) ?? (wakers(sourceId, event).length > 0 ? "wake" : "inbox");
-	/** What a text's placeholders read of an event. */
+	/** Event names for placeholders. */
 	const eventNames = (sourceId: string, { id, title, url, fields }: SourceEvent) => {
 		const given: Record<EventGivenField, string | undefined> = { id, title, url };
 		const named = EVENT_GIVEN_FIELDS.flatMap((name) => (given[name] ? [[name, given[name]]] : []));

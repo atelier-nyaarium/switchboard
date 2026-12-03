@@ -31,11 +31,11 @@ export interface WalkAction {
 	action: LeafAction;
 }
 
-/** A step of a function it runs, at any depth. */
+/** Nested function step. */
 export interface WalkStep<K extends StepKind = StepKind> {
 	reach: "step";
 	path: string;
-	/** The path of the step that runs its function. */
+	/** Its run function step's path. */
 	site: string;
 	/** In its own list. */
 	index: number;
@@ -48,9 +48,9 @@ export interface WalkStep<K extends StepKind = StepKind> {
 /** Unexpanded, not held, already above it, or past the walk's bound. */
 export type Unfollowed = "not-expanded" | "missing" | "loop" | "budget";
 
-/** Steps one walk answers before it follows no further function. */
+/** Walk entry limit. */
 export const WALK_ENTRIES_MAX = 256;
-/** Functions one run may enter; a walk follows no function past it. */
+/** Frames per run; also the walk's bound. */
 export const RUN_FRAMES_MAX = 256;
 
 export interface UnfollowedFunction<R extends Unfollowed = Unfollowed> {
@@ -217,16 +217,16 @@ export const withSides = (step: FunctionStep, lists: readonly (readonly Function
 	return { ...step, ...written } as FunctionStep;
 };
 
-/** Numbers alone: a run function step, an index and a side each read as one. */
+/** Numeric step paths. */
 export const STEP_PATH_RE = /^\d+(\.\d+)*$/;
 
 const numbered = (address: Address): number[] =>
 	address.map((segment) => (typeof segment === "number" ? segment : sideNumber(segment)));
 
-/** A step of the body the step at `site` runs. */
+/** Step address under `site`. */
 export const within = (site: string, address: Address): string => [site, ...numbered(address)].join(".");
 
-/** The run function step a step runs under: the longest of `sites` above it. */
+/** Longest enclosing run path. */
 export const siteAmong = (path: string, sites: Iterable<string>): string | null => {
 	let found: string | null = null;
 	for (const site of sites) {
@@ -265,7 +265,7 @@ export function reached(automation: Walked, functionOf?: FunctionOf): WalkEntry[
 	});
 }
 
-/** Steps under the path of the step that runs the function. */
+/** Descendant function steps. */
 function followed(
 	runFunction: RunFunction,
 	site: string,
@@ -370,7 +370,7 @@ export const widthOf = (steps: readonly FunctionStep[]): number => Math.max(1, l
 /** A whole function's peak width. */
 export const functionWidth = (fn: { steps: Sealed<FunctionStep> }): number => widthOf(open(fn.steps));
 
-/** The functions a function's steps run, at any depth. */
+/** Functions its steps run, any depth. */
 export const functionsRunBy = (fn: { steps: Sealed<FunctionStep> }): string[] =>
 	stepsOf(fn).flatMap(({ step }) => (step.kind === "run_function" ? [step.function] : []));
 
@@ -388,7 +388,7 @@ export function reachOf(automation: Walked, functionOf: FunctionOf): Set<string>
 	return seen;
 }
 
-/** A function's steps as written, each run function step naming what `to` answers. */
+/** Remap nested run targets. */
 export const recalled = (fn: { steps: Sealed<FunctionStep> }, to: (id: string) => string): FunctionStep[] => {
 	const each = (steps: readonly FunctionStep[]): FunctionStep[] =>
 		steps.map(

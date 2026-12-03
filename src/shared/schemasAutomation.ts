@@ -36,7 +36,7 @@ export const AUTOMATION_COOL_DOWN_MAX_SEC = 86_400;
 export const RETRY_FOR_MIN_DEFAULT = 10;
 export const RETRY_FOR_MIN_MIN = 1;
 export const RETRY_FOR_MIN_MAX = 60;
-/** A record's name. */
+/** Record label limit. */
 export const AUTOMATION_LABEL_MAX = 80;
 
 /** Number in the stored unit. */
@@ -118,7 +118,7 @@ export const AutomationActionSchema = z
 			/** Text with `{expression}` placeholders. */
 			message: z.string().min(1).max(AUTOMATION_MESSAGE_MAX).optional(),
 		}),
-		/** A device this Gateway holds. */
+		/** Gateway settable device. */
 		z.strictObject({ kind: z.literal("device_set"), device: z.string().min(1).max(64), verb: DeviceVerbSchema }),
 		/** Its own shape, so tightening the live request leaves a stored row readable. */
 		z.strictObject({
@@ -128,7 +128,7 @@ export const AutomationActionSchema = z
 			value2: z.string().max(IFTTT_VALUE_MAX).optional(),
 			value3: z.string().max(IFTTT_VALUE_MAX).optional(),
 		}),
-		/** Runs a function; never an effect. */
+		/** Function pointer, not effect. */
 		z.strictObject({
 			kind: z.literal("run_function"),
 			function: z.string().regex(RULE_ID_RE),
@@ -168,7 +168,7 @@ export interface AutomationActionRow {
 	home: boolean;
 	/** In the order an editor draws them. */
 	params: readonly AutomationActionParam[];
-	/** A step's result type under `as`; absent gives no value. */
+	/** Result type under `as`. */
 	gives?: FunctionParamType;
 	call: { entity: string; method: string };
 }
@@ -242,7 +242,7 @@ export const AUTOMATION_ACTIONS = {
 	},
 } as const satisfies Record<AutomationActionKind, AutomationActionRow>;
 
-/** An action's texts that may hold placeholders, by parameter. */
+/** Text values by parameter. */
 export const actionTexts = (action: AutomationAction): { param: string; text: string }[] =>
 	AUTOMATION_ACTIONS[action.kind].params.flatMap((param) => {
 		const held = param.kind === "text" ? (action as Record<string, unknown>)[param.name] : undefined;
@@ -251,7 +251,7 @@ export const actionTexts = (action: AutomationAction): { param: string; text: st
 
 export type AutomationTriggerKind = AutomationTrigger["kind"];
 
-/** A name a trigger offers a placeholder. */
+/** Trigger placeholder name. */
 export interface AutomationTriggerName {
 	name: string;
 	/** As an editor lists it. */
@@ -288,7 +288,7 @@ export const AUTOMATION_TRIGGERS = {
 const triggerNames = (kind: AutomationTriggerKind): readonly string[] =>
 	AUTOMATION_TRIGGERS[kind].names.map((held) => held.name);
 
-/** Names a trigger offers a placeholder. */
+/** Trigger placeholder names. */
 export const AUTOMATION_TRIGGER_NAMES: Readonly<Record<AutomationTriggerKind, readonly string[]>> = {
 	event: triggerNames("event"),
 	value: triggerNames("value"),
@@ -304,7 +304,7 @@ export const AutomationSchema = z
 		enabled: z.boolean(),
 		trigger: AutomationTriggerSchema,
 		actions: walked(z.array(AutomationActionSchema).min(1).max(AUTOMATION_ACTIONS_MAX)),
-		/** Each step's window; absent is `RETRY_FOR_MIN_DEFAULT`. */
+		/** Absent uses retry default. */
 		retryForMin: z.number().int().min(RETRY_FOR_MIN_MIN).max(RETRY_FOR_MIN_MAX).optional(),
 	})
 	.meta({ id: "Automation" });
@@ -392,7 +392,7 @@ export const AutomationLastRunSchema = z
 	.meta({ id: "AutomationLastRun" });
 export type AutomationLastRun = z.infer<typeof AutomationLastRunSchema>;
 
-/** One automation as its Gateway lists it. */
+/** Gateway automation row. */
 export const AutomationRowSchema = z
 	.object({
 		id: z.string().regex(RULE_ID_RE),
@@ -494,7 +494,7 @@ export const AutomationActionParamSchema = z
 
 const OFFERED_MAX = 256;
 
-/** A trigger kind an editor may start, with the names a text's placeholders may use. */
+/** Startable trigger, with placeholder names. */
 export const AutomationTriggerOfferSchema = z
 	.object({
 		kind: z.string().max(32),
@@ -523,7 +523,7 @@ export const AutomationNumberOfferSchema = z
 	.meta({ id: "AutomationNumberOffer" });
 export type AutomationNumberOffer = z.infer<typeof AutomationNumberOfferSchema>;
 
-/** A device an action can set. */
+/** Settable device. */
 export const AutomationDeviceOfferSchema = z
 	.object({ device: z.string().max(64), name: z.string().max(80) })
 	.meta({ id: "AutomationDeviceOffer" });
@@ -555,10 +555,10 @@ export const ConsoleAutomationListResultSchema = z
 				functions: z
 					.object({
 						max: z.number().int().positive(),
-						/** The actions an `action` step may name. */
+						/** Actions an `action` step may name. */
 						steps: z.array(z.string().max(32)).max(16),
 						paramTypes: z.array(z.string().max(16)).max(8),
-						/** The step kinds it runs; absent runs `action` alone. skew:function-serves. */
+						/** Absent: `action` only. skew:function-serves. */
 						statements: z.array(z.string().max(16)).max(32).optional(),
 						/** It holds a function with no name. skew:function-serves. */
 						unnamed: z.boolean().optional(),
@@ -567,7 +567,7 @@ export const ConsoleAutomationListResultSchema = z
 					})
 					.meta({ id: "AutomationFunctionServes" })
 					.optional(),
-				/** Condition operators, value cap. skew:condition-lists. */
+				/** Operators and cap. skew:condition-lists. */
 				conditions: z
 					.object({
 						operators: z.array(z.string().max(16)).max(16),
@@ -641,7 +641,7 @@ export const ConsoleAutomationPreviewResultSchema = z
 			)
 			.max(16)
 			.optional(),
-		/** The text sent, with its placeholders filled from `names`. */
+		/** Text filled from `names`. */
 		filled: z.string().max(4_000).optional(),
 		/** Why the text cannot be saved, and where. */
 		placeholder: z
@@ -652,7 +652,7 @@ export const ConsoleAutomationPreviewResultSchema = z
 			})
 			.meta({ id: "AutomationPreviewPlaceholder" })
 			.optional(),
-		/** A condition's error, or a warning when the newest event makes it neither true nor false. */
+		/** Condition error or warning. */
 		condition: z
 			.object({
 				warning: z.string().max(200).optional(),

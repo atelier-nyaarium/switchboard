@@ -400,7 +400,7 @@ describe("placeholders in an automation's text", () => {
 		// The first in the text, whichever kind it is.
 		expect(at("It is {temperature} and {value +} now")).toBe("temperature");
 		expect(at("It is {value +} and {temperature} now")).toBe("");
-		// An unparsed placeholder is not judged.
+		// Skip judging parse failures.
 		expect(placeholderIssue("It is {temperature +} now", ["value"], scope)).toMatchObject({ start: 20, end: 20 });
 		expect(at("It is {shout(value)} now")).toBe("shout");
 		expect(at("It is {radio.listen()} now")).toBe("radio.listen()");

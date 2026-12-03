@@ -48,7 +48,7 @@ internal fun drawn(kind: ActionParamKind): Boolean = when (kind) {
 internal data class ActionOffer(
 	val kind: String,
 	val label: String,
-	/** Asks for confirmation when saved. */
+	/** Requires confirmation. */
 	val confirm: Boolean,
 	/** Does nothing away from the assistant's home. */
 	val home: Boolean = false,
@@ -87,7 +87,7 @@ internal sealed interface ActionDraft {
 		val references: Map<String, FunctionParamReference> = emptyMap(),
 	) : ActionDraft
 
-	/** One the editor cannot draw whole, written back as sent. */
+	/** Undrawable actions stay intact. */
 	data class Unsupported(val action: AutomationAction) : ActionDraft {
 		override val kind get() = kindOf(action)
 	}
@@ -97,7 +97,7 @@ private fun jsonOf(action: AutomationAction): JsonObject = wireJson.encodeToJson
 
 internal fun kindOf(action: AutomationAction): String = (jsonOf(action)[KIND] as? JsonPrimitive)?.contentOrNull.orEmpty()
 
-/** Unsupported unless its Gateway offers the kind and every key it holds is a parameter the row names, as text. */
+/** Unsupported unless offered, every key a text parameter. */
 internal fun actionDraftOf(action: AutomationAction, offer: AutomationOffer): ActionDraft {
 	val json = jsonOf(action)
 	val row = offer.action(kindOf(action))?.takeIf { it.drawable } ?: return ActionDraft.Unsupported(action)

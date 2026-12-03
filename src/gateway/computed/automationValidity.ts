@@ -1,5 +1,3 @@
-// What makes an automation invalid or inactive on this Gateway.
-
 import { fitOf, functionReads, type TriggerGiven, triggerGiven } from "../../shared/automation-fit.js";
 import {
 	type Address,
@@ -128,7 +126,7 @@ type Refusal = keyof typeof REFUSALS;
 
 export type StepCause = IssueCause | Extract<Refusal, "unrunnable" | "alone">;
 
-/** Why a run function step cannot run its function. */
+/** Run function step binding issues. */
 export type RunFunctionIssue = { kind: "unfit" } | { kind: "device"; param: string };
 
 /** Why a run function step stops. */
@@ -360,7 +358,7 @@ export function createAutomationValidity(
 		cause: "unready",
 	});
 
-	/** A placeholder's issue in a text. */
+	/** Placeholder issue. */
 	const placeholderIn = (text: string, names: readonly string[]): Spanned | null => {
 		const placeholders = deps.placeholders?.();
 		return placeholders ? placeholders.issue(text, names) : unreadYet(text);
@@ -439,7 +437,7 @@ export function createAutomationValidity(
 		"e",
 	];
 
-	/** A name a variable may not take. */
+	/** Reserved variable name. */
 	const nameTaken = (fn: Checked, name: string): boolean =>
 		name === "e" || TRIGGER_NAMES.includes(name) || fn.params.some((param) => param.name === name);
 
@@ -553,11 +551,11 @@ export function createAutomationValidity(
 		body: Automation,
 		fn: AutomationFunction,
 		args: Readonly<Record<string, FunctionArg>>,
-		/** Arguments read only at the step's turn. */
+		/** Arguments read at the step's turn. */
 		unjudged: ReadonlySet<string> = new Set(),
 	): RunFunctionIssue | null {
 		const given = givenOf(body.trigger);
-		// An unjudged argument stands as its declared type.
+		// Unjudged arguments take their declared type.
 		const standing = Object.fromEntries(
 			fn.params
 				.filter((param) => unjudged.has(param.name))
@@ -587,7 +585,7 @@ export function createAutomationValidity(
 		for (const [name, arg] of Object.entries(step.args ?? {})) {
 			if (!callee.params.some((param) => param.name === name)) return false;
 			const declared = callee.params.find((param) => param.name === name);
-			// A string is a text, whatever its placeholders read.
+			// Strings never fit numbers.
 			if (arg.kind === "expression" && declared?.type === "number" && writesText(arg.text)) return false;
 			if (arg.kind !== "literal") unjudged.add(name);
 			else if (typeof arg.value === "boolean") return false;
@@ -683,7 +681,7 @@ export function createAutomationValidity(
 		return null;
 	};
 
-	/** Recomputed issue that leaves it inactive. */
+	/** Current inactivity issue. */
 	const automationIssue = (body: Automation, functions: FunctionOf | null = functionOf): string | null => {
 		const issue = first(assessBody(body, functions), deactivates);
 		return issue && lineOf(issue);
@@ -738,7 +736,7 @@ export function createAutomationValidity(
 		return issue ? { refused: issue.message } : { action: parsed.data };
 	}
 
-	/** A run function step's read arguments, as the action its frame is entered by. */
+	/** Read arguments as the entering action. */
 	function resolvedRunFunction(
 		id: string,
 		args: Readonly<Record<string, unknown>>,

@@ -102,7 +102,7 @@ internal sealed interface CardRow {
 		override val rowKey: String get() = "$parent/${side.number}"
 	}
 
-	/** Full when insertion fails; `branch` adds a parallel branch. */
+	/** `branch` adds a parallel branch. */
 	data class AddSlot(val slot: Slot, override val depth: Int, val full: Boolean, val branch: Boolean = false) : CardRow {
 		override val rowKey: String get() = "${slot.parent ?: "top"}/${slot.side?.number ?: ""}/add"
 	}
@@ -237,7 +237,6 @@ private class CardsDrawer(
 		is StepDraft.Variable, is StepDraft.Await, is StepDraft.Throw, is StepDraft.ScriptOnly -> emptyList()
 	}
 
-	/** A branch label above each step; one slot adds a branch. */
 	private fun parallelRows(step: StepDraft.Parallel, path: String, depth: Int): List<CardRow> {
 		val base = "$path.${Side.Body.number}"
 		val branches = step.branches.withIndex().flatMap { (index, branch) ->
@@ -294,7 +293,7 @@ internal data class StatementOffer(val kind: String, val label: String)
 
 private const val FRESH_WAIT_MIN = "5"
 
-/** The error a catch holds. */
+/** Catch error name. */
 private const val ERROR_NAME = "e"
 
 /** Statements this Gateway supports. */
@@ -333,7 +332,7 @@ internal fun slotOffers(draft: AutomationDraft, offer: AutomationOffer, slot: Ca
 	return SlotOffers(actions, statementsOffered(draft, offer))
 }
 
-/** Names a run sets; the error a catch holds. */
+/** Names a run sets, plus `e`. */
 internal fun variablesOf(steps: List<StepDraft>): List<String> {
 	val set = variablesHere(steps, "").map { it.name }.filter { it != ERROR_NAME }
 	return set.take(Protocol.Wire.RUN_VARIABLES_MAX - 1) + ERROR_NAME
@@ -370,7 +369,7 @@ internal fun conditionAsk(
 ): ConsoleOp.AutomationPreview? =
 	condition.takeIf { it.isNotBlank() }?.let { previewAsk(trigger, null, scope, it, variablesOf(steps)) }
 
-/** What a condition draws: its issue, or the warning the preview answers. */
+/** Condition issue or warning. */
 internal sealed interface ConditionSaid {
 	data object Silent : ConditionSaid
 
@@ -449,7 +448,7 @@ internal sealed interface FunctionChoice {
 internal fun functionHere(draft: AutomationDraft, tree: String?): String? =
 	tree ?: (draft.runs as? RunsHead.Points)?.pointing?.functionId ?: draft.newFunctionId
 
-/** Leaves out functions that lead back here. */
+/** Excludes functions reaching back here. */
 internal fun functionChoices(draft: AutomationDraft, offer: AutomationOffer, tree: String?): List<FunctionChoice> {
 	val here = functionHere(draft, tree)
 	val listed = offer.functions?.rows.orEmpty().filter { it.function.name.isNotBlank() }.map { it.id to it.function.name }
@@ -463,7 +462,7 @@ internal fun functionChoices(draft: AutomationDraft, offer: AutomationOffer, tre
 internal fun calleeParams(draft: AutomationDraft, offer: AutomationOffer, id: String): List<FunctionParam>? =
 	functionSource(draft, offer, id)?.params
 
-/** Names an argument may read in scope. */
+/** Argument scope names. */
 internal fun argNames(draft: AutomationDraft, offer: AutomationOffer, tree: String?, key: String): List<String> {
 	val params = if (tree == null) (draft.runs as? RunsHead.Points)?.pointing?.params.orEmpty() else draft.callees[tree]?.params.orEmpty()
 	val trigger = offer.names(draft.trigger.kind).map { it.name }
@@ -490,7 +489,7 @@ internal sealed interface RunFunctionLine {
 	data class Issues(val count: IssueCount) : RunFunctionLine
 }
 
-/** Through the functions it runs too. */
+/** Through functions it runs too. */
 internal fun runFunctionLine(
 	draft: AutomationDraft,
 	offer: AutomationOffer,

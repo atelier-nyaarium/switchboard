@@ -56,7 +56,7 @@ internal data class AutomationListing(
 internal interface AutomationGateway {
 	suspend fun list(gatewayId: String): AutomationListing
 
-	/** `confirmed` once the owner confirmed its actions. */
+	/** `confirmed`: owner approved its actions. */
 	suspend fun put(
 		gatewayId: String,
 		automationId: String,
@@ -139,7 +139,7 @@ internal sealed interface AutomationSaved {
 	/** Null after a delete. */
 	data class Stored(val row: AutomationRow?, val issues: List<AutomationIssue> = emptyList()) : AutomationSaved
 
-	/** The held row names what it lost to; `confirm` and `placeholder` say what to ask or mark. */
+	/** Held row is what it lost to. */
 	data class Refused(
 		val reason: String,
 		val heldRow: AutomationRow? = null,

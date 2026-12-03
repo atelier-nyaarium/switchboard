@@ -2,7 +2,7 @@ import type { FunctionArgs } from "../../shared/schemasAutomation.js";
 import type { FunctionParam } from "../../shared/schemasFunction.js";
 import type { FireNames } from "./automationFires.js";
 
-/** A placeholder's scope in a function's step: the trigger's names win over parameters. */
+/** Trigger names override parameters. */
 export function placeholderScope(
 	trigger: Readonly<FireNames> | null | undefined,
 	params: readonly FunctionParam[],

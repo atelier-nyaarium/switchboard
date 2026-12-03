@@ -24,7 +24,7 @@ import com.atelier_nyaarium.switchboard.proto.FunctionStep
 /** Text slot by its card's key and parameter. */
 internal data class TextRef(val key: String, val param: String)
 
-/** Step parameters, as the Gateway names them. */
+/** Gateway step parameter names. */
 internal const val CONDITION = "condition"
 internal const val MINUTES = "minutes"
 internal const val SUBJECT = "subject"
@@ -39,7 +39,7 @@ internal enum class TextMode { TEMPLATE, EXPRESSION, SCRIPT }
 internal fun conditionAt(draft: AutomationDraft, ref: TextRef): String? =
 	(draft.stepAt(ref.key) as? StepDraft.If)?.condition?.takeIf { ref.param == CONDITION }
 
-/** An expression a card opens on its own page, without a preview. */
+/** Expression page, no preview. */
 internal data class ExpressionAt(val title: String, val text: String)
 
 internal fun expressionAt(draft: AutomationDraft, ref: TextRef): ExpressionAt? = when (val step = draft.stepAt(ref.key)) {
@@ -58,10 +58,10 @@ internal fun AutomationDraft.withExpression(ref: TextRef, text: String): Automat
 	}
 }
 
-/** The error a catch holds. */
+/** Catch error name. */
 private const val ERROR_NAME = "e"
 
-/** Names a run sets above a step; the error inside a catch. */
+/** Names set above a step; `e` in a catch. */
 internal fun variablesHere(steps: List<StepDraft>, key: String): List<NameHere> {
 	val set = everyStep(steps).flatMap { step ->
 		when (step) {
@@ -167,7 +167,7 @@ internal fun namesHere(
 	return trigger + function
 }
 
-/** Names a placeholder may use. */
+/** Placeholder names. */
 internal fun nameShapes(names: List<NameHere>, eventFields: List<String>): Map<String, VariableShape?> =
 	names.associate { name ->
 		name.name to VariableShape((eventFields + EVENT_OWN).distinct(), list = false).takeIf { name.name == EVENT_NAME }

@@ -73,7 +73,7 @@ export interface ScriptVariable {
 	name: string;
 	start: number;
 	end: number;
-	/** A variable's value; absent for a catch's `e`. */
+	/** Catch variable lacks value. */
 	value?: StepArg;
 	type?: string;
 }
@@ -141,7 +141,7 @@ function bodyOf(pieces: readonly ConsoleTemplatePiece[], source: string): { text
 	for (const piece of pieces) {
 		if (piece.kind === "escape") put(writeConsoleRun(piece.value), piece.start, piece.end);
 		else {
-			// Placeholders keep their written form.
+			// Placeholders stay as written.
 			const placeholder = piece.kind === "placeholder";
 			const run = placeholder ? oneLine(source.slice(piece.start, piece.end)) : piece.value;
 			for (let at = 0; at < run.length; at++) {
@@ -285,7 +285,6 @@ export function printScript(steps: readonly FunctionStep[], tables: ScriptTables
 			const path = `${prefix}${index}`;
 			const written = step.kind === "action" ? actionLine(step) : null;
 			const comment = step.kind === "comment" || (step.kind === "action" && written === null);
-			// A blank line parts two comments.
 			if (comment && commented) lines.push("");
 			commented = comment;
 			const first = lines.length;
@@ -754,7 +753,7 @@ export interface ScriptNameRead {
 	end: number;
 }
 
-/** Each name with its type and where it is offered; a name set again ends its earlier reach. */
+/** Each name's type and reach; rebinding ends the earlier. */
 export function scriptNames(input: {
 	length: number;
 	variables: readonly ScriptVariable[];

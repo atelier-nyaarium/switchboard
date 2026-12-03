@@ -47,10 +47,10 @@ internal sealed interface StepDraft {
 
 	data class Comment(override val key: String, val text: String) : StepDraft
 
-	/** Arguments by the function's parameter names. */
+	/** Parameter-named arguments. */
 	data class RunFunction(override val key: String, val function: String, val args: Map<String, FunctionArg>) : StepDraft
 
-	/** Value as typed; `read` is written back while the field still shows it. */
+	/** Value as typed; `read` while it still matches. */
 	data class Variable(override val key: String, val name: String, val value: String, val read: StepArg? = null) : StepDraft
 
 	/** One step per branch. */
@@ -59,13 +59,13 @@ internal sealed interface StepDraft {
 	/** Blank name: none. */
 	data class Start(override val key: String, val name: String, val steps: List<StepDraft>) : StepDraft
 
-	/** Task as an expression; blank name: no result. */
+	/** Task expression; blank name: no result. */
 	data class Await(override val key: String, val task: String, val name: String) : StepDraft
 
 	/** Null: no message. */
 	data class Throw(override val key: String, val text: String?) : StepDraft
 
-	/** Drawn as its script line, written back as it was read. */
+	/** Drawn as script; written back as read. */
 	data class ScriptOnly(override val key: String, val step: FunctionStep) : StepDraft
 }
 
@@ -75,7 +75,7 @@ internal data class CaseDraft(val key: String, val values: List<String>, val ste
 /** Null when unknown. */
 internal typealias CalleeParams = (String) -> List<FunctionParam>?
 
-/** Typed literal, or an expression read in scope. */
+/** Literal or scoped expression. */
 internal sealed interface FunctionArg {
 	data class Typed(val text: String) : FunctionArg
 
@@ -159,7 +159,7 @@ private fun fits(steps: List<StepDraft>): Boolean {
 	return lists.all { it.size <= STEPS_PER_LIST } && everyStep(steps).size <= STEPS_TOTAL
 }
 
-/** The step at `key` changed; every other key unchanged. */
+/** Updates one keyed step. */
 internal fun replacedStep(steps: List<StepDraft>, key: String, change: (StepDraft) -> StepDraft): List<StepDraft> =
 	steps.map { step -> if (step.key == key) change(step) else withSidesMapped(step) { replacedStep(it, key, change) } }
 
@@ -305,7 +305,7 @@ internal val byPath: Comparator<String> = Comparator { a, b ->
 /** A fresh card's key. */
 internal fun freshKey(): String = UUID.randomUUID().toString()
 
-/** A stored step as cards; what a card cannot hold stays script only. */
+/** Stored step as cards, else script only. */
 internal fun treeOf(
 	step: FunctionStep,
 	offer: AutomationOffer,
@@ -342,7 +342,7 @@ internal fun treeOf(
 	is FunctionStep.Unparsed, is FunctionStep.Unknown -> StepDraft.ScriptOnly(key(), step)
 }
 
-/** As the Value field shows it; null for what it cannot. */
+/** As the Value field shows it. */
 internal fun argText(arg: StepArg): String? = when (arg) {
 	is StepArg.Expression -> arg.text
 	is StepArg.Literal -> (arg.value as? JsonPrimitive)?.let { if (it.isString) quoteConsoleString(it.content) else it.content }
@@ -424,7 +424,7 @@ internal fun stepOfDraft(
 	}
 }
 
-/** A variable's or a task's name, as the Gateway takes one. */
+/** Variable or task name. */
 internal fun nameFits(name: String): Boolean = Regex(Protocol.Wire.FUNCTION_PARAM_NAME_PATTERN).matches(name)
 
 private fun optionalNameFits(name: String): Boolean = name.isBlank() || nameFits(name)
@@ -457,15 +457,14 @@ internal fun unkeyed(steps: List<StepDraft>): List<StepDraft> = steps.map { step
 	withSidesMapped(keyless, ::unkeyed)
 }
 
-/** Every action card, at any depth. */
+/** Actions at every depth. */
 internal fun actionCards(steps: List<StepDraft>): List<StepDraft.Action> = everyStep(steps).filterIsInstance<StepDraft.Action>()
 
-/** Each card's action changed; keys unchanged. */
+/** Changes actions; keys persist. */
 internal fun mapActions(steps: List<StepDraft>, change: (ActionDraft) -> ActionDraft): List<StepDraft> = steps.map { step ->
 	if (step is StepDraft.Action) step.copy(action = change(step.action)) else withSidesMapped(step) { mapActions(it, change) }
 }
 
-/** A stored step's kind; an action step reads as its action. */
 internal fun stepKindOf(step: FunctionStep): String = when (step) {
 	is FunctionStep.Action -> step.action
 	is FunctionStep.If -> "if"
@@ -484,7 +483,6 @@ internal fun stepKindOf(step: FunctionStep): String = when (step) {
 	is FunctionStep.Unknown -> step.kind
 }
 
-/** Statement kinds as their cards read. */
 internal val STATEMENT_LABELS = linkedMapOf(
 	"if" to "If",
 	"switch" to "Switch",
@@ -500,7 +498,6 @@ internal val STATEMENT_LABELS = linkedMapOf(
 	"comment" to "Comment",
 )
 
-/** A step kind's title; an action's by its row. */
 internal fun kindLabel(kind: String, offer: AutomationOffer): String =
 	STATEMENT_LABELS[kind] ?: if (kind == "unparsed") "Script with errors" else offer.labelOf(kind)
 

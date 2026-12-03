@@ -4,7 +4,6 @@ import com.atelier_nyaarium.switchboard.assistant.ActionDraft
 import com.atelier_nyaarium.switchboard.assistant.AutomationDraft
 import com.atelier_nyaarium.switchboard.assistant.FunctionLine
 import com.atelier_nyaarium.switchboard.assistant.FunctionParamDraft
-import com.atelier_nyaarium.switchboard.assistant.FunctionParamReference
 import com.atelier_nyaarium.switchboard.assistant.DeviceOffer
 import com.atelier_nyaarium.switchboard.assistant.RunsView
 import com.atelier_nyaarium.switchboard.assistant.ValueRow
@@ -24,6 +23,7 @@ import com.atelier_nyaarium.switchboard.assistant.ValueSource
 import com.atelier_nyaarium.switchboard.assistant.automationDeleteTakes
 import com.atelier_nyaarium.switchboard.assistant.automationDraftOf
 import com.atelier_nyaarium.switchboard.assistant.functionLine
+import com.atelier_nyaarium.switchboard.assistant.functionSaveOf
 import com.atelier_nyaarium.switchboard.assistant.offerOf
 import com.atelier_nyaarium.switchboard.assistant.paramTable
 import com.atelier_nyaarium.switchboard.assistant.ParamArg
@@ -45,8 +45,10 @@ import com.atelier_nyaarium.switchboard.assistant.valueNote
 import com.atelier_nyaarium.switchboard.assistant.valueRows
 import com.atelier_nyaarium.switchboard.assistant.argsByName
 import com.atelier_nyaarium.switchboard.assistant.wireParams
+import com.atelier_nyaarium.switchboard.assistant.withFunctionParam
 import com.atelier_nyaarium.switchboard.assistant.withFunctionArg
 import com.atelier_nyaarium.switchboard.assistant.withFunctionName
+import com.atelier_nyaarium.switchboard.assistant.written
 import com.atelier_nyaarium.switchboard.assistant.EditContext
 import com.atelier_nyaarium.switchboard.assistant.SourceFields
 import com.atelier_nyaarium.switchboard.proto.Automation
@@ -54,18 +56,22 @@ import com.atelier_nyaarium.switchboard.proto.AutomationAction
 import com.atelier_nyaarium.switchboard.proto.AutomationFunction
 import com.atelier_nyaarium.switchboard.proto.AutomationFunctionRow
 import com.atelier_nyaarium.switchboard.proto.AutomationRow
+import com.atelier_nyaarium.switchboard.proto.AutomationSaveFunction
 import com.atelier_nyaarium.switchboard.proto.AutomationSaveRefusal
 import com.atelier_nyaarium.switchboard.proto.AutomationTrigger
 import com.atelier_nyaarium.switchboard.proto.ConsoleAutomationSaveResult
 import com.atelier_nyaarium.switchboard.proto.FunctionParam
 import com.atelier_nyaarium.switchboard.proto.FunctionReads
 import com.atelier_nyaarium.switchboard.proto.FunctionStep
+import com.atelier_nyaarium.switchboard.proto.StepArg
 import com.atelier_nyaarium.switchboard.proto.Protocol.Wire.AutomationSaveRecord
 import com.atelier_nyaarium.switchboard.proto.Protocol.Wire.AutomationSaveRefusalCode
 import com.atelier_nyaarium.switchboard.proto.Protocol.Wire.GivenType
 import com.atelier_nyaarium.switchboard.proto.Protocol
+import com.atelier_nyaarium.switchboard.wireJson
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
 import com.atelier_nyaarium.switchboard.assistant.AutomationOffer
 import org.junit.Assert.assertEquals
@@ -152,21 +158,39 @@ class FunctionRulesTest {
 
 	@Test
 	fun deviceChoicesPutDeviceParamsBeforeDevicesAndStoreReferencesByKey() {
-		val params = listOf(
-			FunctionParamDraft("lamp-key", FunctionParam("lamp", "device")),
-			FunctionParamDraft("room-key", FunctionParam("room", "text")),
-			FunctionParamDraft("fan-key", FunctionParam("fan", "device")),
+		val fn = functionRow(
+			"choices",
+			"Choices",
+			listOf("mine"),
+			params = listOf(FunctionParam("lamp", "device"), FunctionParam("room", "text"), FunctionParam("fan", "device")),
+			steps = listOf(
+				FunctionStep.Action(action = "device_set", args = JsonObject(mapOf("device" to literal("plug-a"), "verb" to literal("on")))),
+			),
 		)
-		val offer = FN_OFFER.copy(devices = listOf(DeviceOffer("plug-a", "Plug A"), DeviceOffer("plug-b", "Plug B")))
-		val choices = deviceChoices(params, offer)
-		val empty = ActionDraft.Filled("device_set", mapOf("device" to "", "verb" to "on"))
-		val fromValue = storeDeviceChoice(empty, "device", choices.first()) as ActionDraft.Filled
-		val fromPlug = storeDeviceChoice(fromValue, "device", choices.last()) as ActionDraft.Filled
+		val offer = offerOf(SANDBOX_SERVES, away = false, functions = listOf(fn))
+			.copy(devices = listOf(DeviceOffer("plug-a", "Plug A"), DeviceOffer("plug-b", "Plug B")))
+		val stored = automationRow(
+			"mine",
+			"s",
+			listOf(AutomationAction.RunFunction(function = "choices", args = buildJsonObject { put("lamp", "plug-a") })),
+		)
+		val draft = automationDraftOf(stored, EditContext(offer, emptyList()))!!
+		val card = draft.steps.single() as StepDraft.Action
+		val pointing = draft.runsDraft() as RunsDraft.Pointing
+		val choices = deviceChoices(pointing.params, offer)
 
 		assertEquals(listOf("lamp (parameter)", "fan (parameter)", "Plug A", "Plug B"), choices.map { it.label })
-		assertEquals(mapOf("device" to FunctionParamReference("lamp-key", "lamp")), fromValue.references)
-		assertEquals("plug-b", fromPlug.values.getValue("device"))
-		assertTrue(fromPlug.references.isEmpty())
+		val picked = draft
+			.withAction(card.key) { storeDeviceChoice(card.action, "device", choices.first()) }
+			.withFunctionParam(pointing.params.single { it.param.name == "lamp" }.key, FunctionParam("porch", "device"))
+		val op = functionSaveOf(picked, SourceFields(emptyList()), offer, confirmed = false)!!
+		val savedStep = written((op.function as AutomationSaveFunction.Edit).body).single() as FunctionStep.Action
+
+		assertEquals(StepArg.Expression("porch"), wireJson.decodeFromJsonElement(StepArg.serializer(), savedStep.args.getValue("device")))
+		assertEquals(
+			buildJsonObject { put("porch", "plug-a") },
+			(written(op.automation).single() as AutomationAction.RunFunction).args,
+		)
 	}
 
 	@Test
@@ -238,7 +262,7 @@ class FunctionRulesTest {
 		fun arg(draft: AutomationDraft, name: String, text: String): AutomationDraft =
 			draft.withFunctionArg((draft.runsDraft() as RunsDraft.Pointing).params.single { it.param.name == name }.key, text)
 
-		// Named: params, then a read.
+		// Named: params then read.
 		val table = paramTable(runsView(arg(arg(pointed(warm), "room", SANDBOX_DEVICE), "degrees", "21"), none, offer, emptyList())!!)
 		assertEquals(listOf(true, true), listOf(table.header, table.add))
 		assertEquals(listOf("room", "degrees", "reading"), table.rows.map { it.name })
@@ -268,7 +292,7 @@ class FunctionRulesTest {
 		assertEquals(listOf("room", "degrees", "reading"), heldTable.rows.map { it.name })
 		assertEquals(RunsIssue.NameWithParams, held.issue)
 
-		// Blank name: issue under row.
+		// Blank-name issue.
 		val blank = runsView(arg(arg(pointed(warm), "room", SANDBOX_DEVICE), "degrees", "21").plusFunctionParam(), none, offer, emptyList())!!
 		val blankTable = paramTable(blank)
 		val blankRow = blankTable.rows[2] as ParamRow.Param
@@ -294,7 +318,7 @@ class FunctionRulesTest {
 		assertEquals(RunsIssue.BadParam("lamp", ParamIssue.DUPLICATE), issue(listOf(FunctionParam("lamp", "text"), FunctionParam("lamp", "number"))))
 		assertNull(issue(listOf(FunctionParam("device", "text"))))
 		assertEquals(RunsIssue.TooManyParams, issue((0..Protocol.Wire.FUNCTION_PARAMS_MAX).map { FunctionParam("v$it", "text") }))
-		// Params stay on an unnamed function only where the Gateway holds one.
+		// Unnamed params need Gateway support.
 		assertNull(issue(listOf(FunctionParam("lamp", "device")), name = ""))
 		assertEquals(RunsIssue.NameWithParams, issue(listOf(FunctionParam("lamp", "device")), name = "", offer = older))
 	}

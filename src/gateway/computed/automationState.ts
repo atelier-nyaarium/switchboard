@@ -58,9 +58,9 @@ export interface State {
 	functionVersions: Record<string, AutomationFunction>;
 	/** Unused since. */
 	unusedFunctions: Record<string, number>;
-	/** The newest set landed, per device. */
+	/** Latest landed device set. */
 	landedSets: Record<string, DeviceLanded>;
-	/** A run's cool-down clock, set at admission. */
+	/** Cool-down clock, set at admission. */
 	firedAt: Record<string, RunFired>;
 	/** Each automation's last run, as its row serves it. */
 	lastRuns: LastRuns;

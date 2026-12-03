@@ -273,13 +273,13 @@ class AutomationDraftTest {
 
 	@Test
 	fun anEditKeepsWhatTheEditorDoesNotShow() {
-		val held = event(reason("mention")).copy(label = "Kept", actions = listOf(future, AutomationAction.TellAssistant("now")))
+		val held = event(reason("mention")).copy(label = "Porch light", actions = listOf(future, AutomationAction.TellAssistant("now")))
 		val opened = automationDraftOf(row("a", held, revision = 3L), HERE)!!
 		val draft = opened.withAction(opened.steps[1].key, quietly)
 
 		val saved = draft.toAutomation(TELL_ONLY)!!
 
-		assertEquals("Kept", saved.label)
+		assertEquals("Porch light", saved.label)
 		assertEquals(listOf(future, AutomationAction.TellAssistant("quietly")), written(saved))
 		assertEquals(3L, draft.revision)
 	}
@@ -369,9 +369,9 @@ class AutomationDraftTest {
 
 	@Test
 	fun aNameSavesTrimmedAndNoneWhenBlankAndAStoredOneOpensInTheField() {
-		val opened = automationDraftOf(row("a", event().copy(label = "Kept")), HERE)!!
+		val opened = automationDraftOf(row("a", event().copy(label = "Porch light")), HERE)!!
 
-		assertEquals("Kept", opened.label)
+		assertEquals("Porch light", opened.toAutomation(TELL_ONLY)!!.label)
 		assertEquals("Front door", opened.copy(label = "  Front door  ").toAutomation(TELL_ONLY)!!.label)
 		assertNull(opened.copy(label = "   ").toAutomation(TELL_ONLY)!!.label)
 	}
@@ -778,7 +778,6 @@ class AutomationPartsTest {
 		assertEquals(listOf(true, true, true, false), offer.actions.map { it.drawable })
 		assertEquals(listOf(true, true, true, false), drafts.map { it is ActionDraft.Filled })
 		assertEquals(ActionDraft.Unsupported(called), drafts.last())
-		// Still titled by its row.
 		assertEquals("Run function", offer.labelOf(kindOf(called)))
 		assertEquals(listOf("tell_assistant", "device_set", "ifttt_trigger"), addableActions(offer, emptyList()).map { it.kind })
 		assertEquals(stored, drafts.map { actionOf(it, offer) })
@@ -787,7 +786,7 @@ class AutomationPartsTest {
 	}
 
 	@Test
-	fun anActionTheEditorCannotDrawWholeIsKeptAsSentAndSavedAsItWas() {
+	fun anActionTheEditorCannotDrawWholeSavesAsItWasSent() {
 		val messaged = AutomationAction.TellAssistant("now", "It is {value}")
 		val lamp = AutomationAction.DeviceSet(PLUG, "on")
 		val dialled = FULL.copy(

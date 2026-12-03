@@ -212,7 +212,7 @@ const LABEL_MAX = 80;
 const listed = (words: readonly string[]): string =>
 	words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
 
-/** The event's words a step needing confirmation would send out. */
+/** Event words a confirming step sends. */
 const sentWords = (at: FollowedEntry): string[] =>
 	visit(at, {
 		action: ({ action }) =>
@@ -243,7 +243,7 @@ const askLabel = (at: FollowedEntry): string => {
 	return (words.length === 0 ? label : `${label}, with the event's ${listed(words)}`).slice(0, LABEL_MAX);
 };
 
-/** New actions needing confirmation; for an event user, all new reach. */
+/** New confirming steps, plus new event reach. */
 function asksOf(next: FollowedEntry[], held: FollowedEntry[] | null, event: boolean, heldWasEvent: boolean): string[] {
 	const known = new Set((held ?? []).map(confirmKey).filter((key) => key !== null));
 	const confirms = next.filter((at) => {
@@ -581,13 +581,13 @@ function judgeCarry(
 	}
 	const moves = (user: string): boolean => leaves(user) || movingFunctions.has(user);
 	const takeable = takeableBy(view, moves);
-	/** The function an automation already here holds, which stays. */
+	/** Function an automation here holds. */
 	const heldBy = (id: string): string | null => {
 		const held = heldAt(id);
 		const own = held && movesWithHome(held.body) ? pointerOf(held.body)?.function : undefined;
 		return own !== undefined && (functionAt(own) !== undefined || view.unreadFunctionAt(own)) ? own : null;
 	};
-	/** Staying, with what it runs; nothing lands there. */
+	/** Staying functions; nothing lands on them. */
 	const inPlace = new Set<string>();
 	const stay = (id: string): void => {
 		if (inPlace.has(id)) return;
@@ -607,7 +607,7 @@ function judgeCarry(
 	const claimedBy = new Map<string, string>();
 	const landing = new Map<string, string>();
 	let unclaimed: Extract<Claim, { refused: string }> | null = null;
-	/** A carried function: its own id or a new one. One that did not come: where nothing is held. */
+	/** Carried: own or derived id. Else: vacant. */
 	const land = (source: string): string | null => {
 		const landed = landing.get(source);
 		if (landed !== undefined) return landed;
@@ -617,7 +617,7 @@ function judgeCarry(
 				intent.functions === null
 				? (at: string) => (at === source ? takeable(at) : vacant(at))
 				: vacant;
-		// A staying body's dangling run function step may share its id with a reference, never with a body.
+		// Dangling references may share ids, never bodies.
 		const reserved = (at: string) => inPlace.has(at) && (carried.has(source) || !vacant(at));
 		const claim = claimDerived(
 			source,
@@ -634,7 +634,6 @@ function judgeCarry(
 	};
 	const fnPuts: OwnerWrite[] = [];
 	const built = new Set<string>();
-	/** Writes a landed function, then what it runs. */
 	const build = (source: string): void => {
 		const body = carried.get(source);
 		const at = landing.get(source);

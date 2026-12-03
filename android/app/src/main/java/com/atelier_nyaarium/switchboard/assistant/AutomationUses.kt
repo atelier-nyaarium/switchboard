@@ -10,7 +10,7 @@ import com.atelier_nyaarium.switchboard.proto.AutomationTrigger
 internal fun triggeredBy(sourceId: String, rows: List<AutomationRow>): List<AutomationRow> =
 	rows.filter { (it.automation.trigger as? AutomationTrigger.Event)?.source == sourceId }
 
-/** The rows crossing one sensor's numbers. */
+/** Sensor crossing rows. */
 internal fun usedBy(deviceId: String, rows: List<AutomationRow>): List<AutomationRow> =
 	rows.filter { (it.automation.trigger as? AutomationTrigger.Crossing)?.device == deviceId }
 
@@ -21,7 +21,6 @@ internal sealed interface UsedBy {
 	data class Empty(val why: ListEmpty) : UsedBy
 }
 
-/** Answers apart. */
 internal fun usesOf(gatewayId: String, list: GatewayList<AutomationRow>, pick: (List<AutomationRow>) -> List<AutomationRow>): UsedBy =
 	when (list) {
 		is GatewayList.Listed -> pick(list.rows).let { if (it.isEmpty()) UsedBy.Empty(ListEmpty.None) else UsedBy.Rows(it) }

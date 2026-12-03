@@ -52,7 +52,7 @@ export const branchesOf = (body: readonly TreeStep[], at: Address): Address[] =>
 /** Task entry, if present. */
 export const taskOf = (body: readonly TreeStep[], at: Address): Address | null => first(body, [...at, "start"]);
 
-/** A path's numbers below the step that runs it, read against the body they address. Null where they name no step. */
+/** Numbers to an address; null: no such step. */
 export const addressIn = (body: readonly TreeStep[], numbers: readonly number[]): Address | null => {
 	const address: (number | Side)[] = [];
 	let list: readonly TreeStep[] | undefined = body;

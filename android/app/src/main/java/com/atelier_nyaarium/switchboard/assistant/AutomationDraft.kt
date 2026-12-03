@@ -480,7 +480,7 @@ internal data class AutomationDraft(
 internal fun mirrorKey(draft: AutomationDraft): Any =
 	Triple(draft.revision, (draft.runsDraft() as? RunsDraft.Pointing)?.base, draft.callees.mapValues { it.value.base })
 
-/** Functions the cards run, script-only cards included. */
+/** Functions run, script-only cards included. */
 internal fun runTargets(steps: List<StepDraft>): List<String> = everyStep(steps).flatMap { step ->
 	when (step) {
 		is StepDraft.RunFunction -> listOf(step.function)
@@ -541,7 +541,7 @@ internal fun droppedLine(dropped: List<CalleeDraft>): String? =
 internal fun AutomationDraft.reachedCallees(offer: AutomationOffer): Set<String> =
 	reached(runTargets(steps), offer).filterTo(mutableSetOf()) { it in callees }
 
-/** A crossing of that sensor's first number; null when not offered. */
+/** Crossing of the sensor's first number. */
 private fun sensorTrigger(device: String, offer: AutomationOffer, zone: String): TriggerDraft? {
 	val read = offer.copy(numbers = offer.numbers.filter { it.device == device })
 	if (!offersChoice(read, TriggerChoice.CROSSING, sources = false)) return null
@@ -748,7 +748,7 @@ internal fun saidRefuses(said: AutomationSaid?): Boolean = said != null && said 
 internal fun reloadable(runs: RunsDraft): String? =
 	(runs as? RunsDraft.Pointing)?.takeIf { it.mode == PointMode.SHARED || it.mode == PointMode.UNIQUE }?.functionId
 
-/** A changed function stays selected. */
+/** Changed functions stay selected. */
 internal fun changedFor(said: AutomationSaid?, runs: RunsDraft): Boolean =
 	said is AutomationSaid.FunctionChanged && said.functionId == reloadable(runs)
 
@@ -811,7 +811,7 @@ internal sealed interface AutomationSaid {
 		override val line get() = "Needs your confirmation: ${labels.joinToString(", ")}"
 	}
 
-	/** A template's placeholder the Gateway refused. */
+	/** Refused template placeholder. */
 	data class Placeholder(
 		/** The card's key. */
 		val key: String,
@@ -943,7 +943,6 @@ internal fun outcomeOf(
 internal fun ranText(row: AutomationRow, ago: (Long) -> String, until: (Long) -> String = { "soon" }): String =
 	row.nextRunAt?.let { "Next ${until(it)}" } ?: row.lastRanAt?.let { "Ran ${ago(it)}" } ?: "Never ran"
 
-/** "4 automations use this source". */
 internal fun usesText(count: Int): String = when (count) {
 	0 -> "No automation uses this source"
 	1 -> "1 automation uses this source"

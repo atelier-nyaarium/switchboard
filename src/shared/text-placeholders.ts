@@ -3,10 +3,10 @@ import { lexConsoleText } from "./live-console-grammar.js";
 export const hasPlaceholders = (text: string): boolean =>
 	lexConsoleText(text).some((part) => part.kind === "placeholder");
 
-/** What a placeholder that could not be read prints. */
+/** Failed placeholder marker. */
 export const PLACEHOLDER_FAILED = "{?}";
 
-/** The text with every placeholder marked unread. */
+/** Mark every placeholder unread. */
 export const unreadText = (text: string): string =>
 	lexConsoleText(text)
 		.map((part) => (part.kind === "placeholder" ? PLACEHOLDER_FAILED : part.value))

@@ -379,7 +379,7 @@ internal const val FUNCTION_CHANGED_HERE = "This function changed elsewhere."
 
 internal const val CANNOT_SAVE = "Cannot be saved"
 
-/** A refused `automation_save`; `code` null for one this build does not know. */
+/** A refused save's line; `code` null if unknown. */
 internal fun automationSaveLine(
 	code: Protocol.Wire.AutomationSaveRefusalCode?,
 	refusal: AutomationSaveRefusal?,
@@ -467,7 +467,6 @@ internal fun savedIssuesLine(issues: List<AutomationIssue>): String? {
 	return issues.takeIf { it.isNotEmpty() }?.let { "Saved with ${issueCountsLine(errors, warnings)}." }
 }
 
-/** "2 errors · 1 warning". */
 internal fun issueCountsLine(errors: Int, warnings: Int): String = listOfNotNull(
 	errors.takeIf { it > 0 }?.let { if (it == 1) "1 error" else "$it errors" },
 	warnings.takeIf { it > 0 }?.let { if (it == 1) "1 warning" else "$it warnings" },

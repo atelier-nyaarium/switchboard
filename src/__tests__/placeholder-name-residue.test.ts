@@ -10,7 +10,7 @@ const LOOKUP = /\bregistry\.get\(/;
 /** A scope spread together by hand. */
 const MERGE = /\.\.\.\s*functionScopeOf\(|\.\.\.\s*\(?fire\.names\b/;
 
-/** Files a placeholder's name passes through. */
+/** Placeholder name lookup sites. */
 const READERS = [
 	"src/gateway/liveConsole/placeholders.ts",
 	"src/gateway/liveConsole/evaluate.ts",

@@ -45,8 +45,7 @@ import com.atelier_nyaarium.switchboard.assistant.withFunctionArg
 import com.atelier_nyaarium.switchboard.assistant.uniqueFunctionName
 import com.atelier_nyaarium.switchboard.assistant.withFunctionParam
 import com.atelier_nyaarium.switchboard.assistant.withoutFunctionParam
-import com.atelier_nyaarium.switchboard.assistant.argsByName
-import com.atelier_nyaarium.switchboard.assistant.wireParams
+import com.atelier_nyaarium.switchboard.assistant.actionHint
 import com.atelier_nyaarium.switchboard.assistant.written
 import com.atelier_nyaarium.switchboard.proto.Automation
 import com.atelier_nyaarium.switchboard.proto.AutomationAction
@@ -204,21 +203,12 @@ class FunctionDraftTest {
 	}
 
 	@Test
-	fun paramRowsKeepTheirArgsAndStepsAcrossANameCollisionAndSaveCurrentNames() {
+	fun aRenamedParameterSavesItsStepAndArgumentUnderTheNewName() {
 		val (opened, offer) = twoDeviceParams()
 		val secondKey = paramKey(opened, "lamp2")
-		val crossed = opened.withFunctionParam(secondKey, FunctionParam("lamp", "device"))
-		val renamed = crossed.withFunctionParam(secondKey, FunctionParam("lamp3", "device"))
-		val runs = renamed.runsDraft() as RunsDraft.Pointing
-
-		assertEquals(mapOf("lamp" to "switch-a", "lamp3" to "switch-b"), runs.argsByName())
-		assertEquals(listOf("lamp", "lamp3"), runs.wireParams().map { it.name })
-		assertEquals(listOf("lamp", "lamp2"), runs.steps.filterIsInstance<StepDraft.Action>().map { step ->
-			(step.action as ActionDraft.Filled).references.getValue("device").name
-		})
-		assertEquals(listOf(runs.params[0].key, runs.params[1].key), runs.steps.filterIsInstance<StepDraft.Action>().map { step ->
-			(step.action as ActionDraft.Filled).references.getValue("device").key
-		})
+		val renamed = opened
+			.withFunctionParam(secondKey, FunctionParam("lamp", "device"))
+			.withFunctionParam(secondKey, FunctionParam("lamp3", "device"))
 
 		val op = functionSaveOf(renamed, none, offer, confirmed = false)!!
 		val savedFunction = (op.function as AutomationSaveFunction.Edit).body
@@ -232,40 +222,53 @@ class FunctionDraftTest {
 	}
 
 	@Test
-	fun blankRowsKeepDistinctArgsAndReferences() {
-		val (opened, _) = twoDeviceParams()
+	fun blankRowsRefuseTheSaveAndRestoredNamesBindEachArgumentToItsStep() {
+		val (opened, offer) = twoDeviceParams()
 		val firstKey = paramKey(opened, "lamp")
 		val secondKey = paramKey(opened, "lamp2")
-		val draft = opened
+		val blanked = opened
 			.withFunctionParam(firstKey, FunctionParam("", "device"))
 			.withFunctionParam(secondKey, FunctionParam("", "device"))
-		val runs = draft.runsDraft() as RunsDraft.Pointing
+		assertNull(functionSaveOf(blanked, none, offer, confirmed = false))
+		val named = blanked
+			.withFunctionParam(firstKey, FunctionParam("lamp", "device"))
+			.withFunctionParam(secondKey, FunctionParam("lamp3", "device"))
+		val op = functionSaveOf(named, none, offer, confirmed = false)!!
+		val steps = written((op.function as AutomationSaveFunction.Edit).body).filterIsInstance<FunctionStep.Action>()
 
-		assertEquals(setOf(firstKey, secondKey), runs.args.keys)
-		assertEquals(listOf(firstKey, secondKey), runs.steps.filterIsInstance<StepDraft.Action>().map { (it.action as ActionDraft.Filled).references.getValue("device").key })
-		assertNull(functionSaveOf(draft, none, draft.context.offer, confirmed = false))
+		assertEquals(
+			listOf(StepArg.Expression("lamp"), StepArg.Expression("lamp3")),
+			steps.map { step -> wireJson.decodeFromJsonElement(StepArg.serializer(), step.args.getValue("device")) },
+		)
+		assertEquals(
+			buildJsonObject { put("lamp", "switch-a"); put("lamp3", "switch-b") },
+			(written(op.automation).single() as AutomationAction.RunFunction).args,
+		)
 	}
 
 	@Test
-	fun removingAParamKeepsItsStepReferenceAndBlocksSave() {
+	fun removingAParamBlocksTheSaveThroughItsUnwritableStep() {
 		val (opened, offer) = twoDeviceParams()
 		val secondKey = paramKey(opened, "lamp2")
 		val removed = opened.withoutFunctionParam(secondKey)
 		val runs = removed.runsDraft() as RunsDraft.Pointing
 
-		assertEquals(secondKey, ((runs.steps[1] as StepDraft.Action).action as ActionDraft.Filled).references.getValue("device").key)
 		assertEquals(RunsIssue.NotAStep(runs.steps[1].key), draftRunsIssue(removed, none, offer))
 		assertNull(functionSaveOf(removed, none, offer, confirmed = false))
 	}
 
 	@Test
 	fun aRemovedParamIsNamedAsItStoodWhenRemoved() {
-		val (opened, _) = twoDeviceParams()
+		val (opened, offer) = twoDeviceParams()
 		val secondKey = paramKey(opened, "lamp2")
 		val removed = opened.withFunctionParam(secondKey, FunctionParam("lamp3", "device")).withoutFunctionParam(secondKey)
-		val runs = removed.runsDraft() as RunsDraft.Pointing
+		val pointing = removed.runsDraft() as RunsDraft.Pointing
+		val step = removed.steps[1] as StepDraft.Action
 
-		assertEquals("lamp3", ((runs.steps[1] as StepDraft.Action).action as ActionDraft.Filled).references.getValue("device").name)
+		assertEquals(
+			"lamp3 is no longer a parameter; pick again",
+			actionHint(step.action, offer, pointing.params.map { it.key }.toSet()),
+		)
 	}
 
 	@Test

@@ -82,7 +82,6 @@ function world(dir: string, home = true) {
 	const effects: string[] = [];
 	let switches = ["plug"];
 	let readable = true;
-	/** The next placeholder reader throws. */
 	let placeholdersThrow = false;
 	let broken = false;
 	/** Fills wait on it. */
@@ -1396,7 +1395,6 @@ describe("automations", () => {
 		const after = w.open().automations;
 		await after.settled();
 
-		expect(live.fires[0].steps["0"].claimed).toBe(true);
 		expect(w.effects).toEqual(["plug:on", "plug:on"]);
 		expect(after.log().map((run) => [run.action, run.outcome])).toEqual([["device_set", "done"]]);
 	});

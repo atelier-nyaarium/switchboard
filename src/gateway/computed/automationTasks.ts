@@ -47,7 +47,7 @@ export function factsOf(waited: Waited, steps: Steps): TaskFacts {
 
 const shownOf = (facts: TaskFacts): string => (facts.failed ? "failed" : facts.done ? "done" : "running");
 
-/** A variable's value as a step reads it: every task in it with how it stands now. */
+/** Value with each task's standing. */
 export function dressed(value: unknown, steps: Steps): unknown {
 	const waited = waitedOf(value);
 	if (waited !== null) {

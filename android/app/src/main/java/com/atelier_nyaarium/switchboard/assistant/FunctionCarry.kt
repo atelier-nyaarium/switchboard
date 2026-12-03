@@ -16,7 +16,7 @@ private fun calledBy(entry: WalkEntry): String? = when (entry) {
 	is WalkAction, is WalkStep -> null
 }
 
-/** Each function a carried automation runs or reaches through the functions it runs, once, in listing order; one not listed stays behind. */
+/** Reached functions, once, in listing order. */
 internal fun carriedFunctionsOf(automations: List<CarriedAutomation>, listed: List<CarriedFunction>): List<CarriedFunction> {
 	val byId = listed.associateBy { it.id }
 	val runs = mutableSetOf<String>()

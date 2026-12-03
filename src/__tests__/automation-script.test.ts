@@ -67,7 +67,7 @@ const tables: ScriptTables = {
 
 const lit = (value: string | number | boolean): StepArg => ({ kind: "literal", value });
 const expr = (text: string): StepArg => ({ kind: "expression", text });
-/** A template: an expression, written as it stands. */
+/** Template expression as written. */
 const quoted = (body: string): StepArg => ({ kind: "expression", text: `"${body}"` });
 const turn = (device: StepArg, verb = "on"): FunctionStep => ({
 	kind: "action",
@@ -263,7 +263,7 @@ describe("a function's steps as script", () => {
 				spans: [second.statements, second.variables],
 			});
 			expect(canonical.steps.every((step) => FunctionStepSchema.safeParse(step).success)).toBe(true);
-			// Round one keeps each meaning.
+			// Canonicalization preserves meaning.
 			expect({ seed, texts: meaningOf(canonical.steps) }).toEqual({ seed, texts: meaningOf(loose) });
 		}
 	});
@@ -397,7 +397,7 @@ describe("a function's steps as script", () => {
 			{ kind: "variable", name: "y", value: lit("plain") },
 			{ kind: "run_function", function: "fn-blink", args: { lamp: lit(LAMP), message: lit("{kept}") } },
 		]);
-		// A plug, a word and a function's name take no placeholder.
+		// Placeholders belong to text.
 		expect(spansOf('devices.set("{room}", "on")\nifttt.trigger("go {x}")\nfunctions.run("{f}")')).toEqual([
 			'"{room}"',
 			'"go {x}"',
@@ -707,7 +707,7 @@ const PIECES = [
 	"{'q\\'s' + \"\\\\\"}",
 	"{if(a, \"x\", 'y')}",
 ];
-/** A brace opening no placeholder. */
+/** Literal braces. */
 const LOOSE = [...PIECES, "{", "{open"];
 const EXPRESSIONS = [
 	"count + 1",
@@ -736,7 +736,6 @@ function drawn(seed: number): FunctionStep[] {
 	const draw = drawer(seed);
 	const drawnFrom = (pieces: readonly string[]) =>
 		Array.from({ length: draw.int(6) }, () => draw.pick(pieces)).join("");
-	/** A text with placeholders read. */
 	const text = () => {
 		const said = drawnFrom(PIECES);
 		return parseConsoleText(said).issues.length === 0 ? said : "";
@@ -826,7 +825,7 @@ function drawn(seed: number): FunctionStep[] {
 	return list(1, 7);
 }
 
-/** What each value says: a text's runs as they fill and its placeholders as written, a constant as it is. */
+/** What each value says. */
 function meaningOf(steps: readonly FunctionStep[]): unknown[] {
 	/** Runs join where an escape stood, so what a run says is compared whole. */
 	const said = (text: string) => {

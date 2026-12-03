@@ -59,7 +59,6 @@ const event: AutomationTrigger = { kind: "event", source: "github", conditions: 
 
 const lit = (value: string | number) => ({ kind: "literal" as const, value });
 const expr = (text: string) => ({ kind: "expression" as const, text });
-/** A text whose placeholders fill. */
 /** A template: an expression. */
 const filled = (body: string) => ({ kind: "expression" as const, text: `"${body}"` });
 const turn = (verb: string, device: StepArg = expr("room")) =>

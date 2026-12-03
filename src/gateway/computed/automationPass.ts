@@ -91,7 +91,7 @@ export interface PassPorts {
 	kindAt(fire: Fire, path: string): string | undefined;
 	/** Its values are still to read. */
 	unreadAt(fire: Fire, path: string): boolean;
-	/** A tell's written message, when it had placeholders. */
+	/** Tell template before fill. */
 	noteAt(fire: Fire, path: string): string | null;
 	/** The lane told it already. */
 	laneTold(fire: Fire, path: string): boolean;
@@ -375,7 +375,6 @@ export function createPass(ports: PassPorts): {
 		return { ...frame, branches: { ...frame.branches, [within(site, root)]: failed } };
 	};
 
-	/** Opens a function's frame, or ends its step refused. */
 	const entering = (
 		held: Fire,
 		rows: Log,

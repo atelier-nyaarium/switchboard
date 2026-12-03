@@ -69,7 +69,6 @@ class UnreadableActionKindTest {
 		val card = draft.steps.single() as StepDraft.Action
 
 		assertTrue(card.action is ActionDraft.Unsupported)
-		// Still titled by its row.
 		assertEquals("Run a function", served.labelOf(kindOf(unread)))
 		assertTrue(editable(alone, served))
 		assertTrue(addableActions(served, draft.steps).none { it.kind == kind })

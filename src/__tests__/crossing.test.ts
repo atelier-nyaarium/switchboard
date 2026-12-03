@@ -308,7 +308,6 @@ describe("a crossing", () => {
 		);
 
 		expect(preview.condition).toEqual({});
-		// Nothing held: no shown.
 		expect(preview.names).toEqual([{ name: "event" }, { name: "source" }]);
 	});
 

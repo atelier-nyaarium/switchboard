@@ -75,7 +75,7 @@ internal fun RunsDraft.Pointing.argsByName(): Map<String, String> = params.mapNo
 
 /** What an automation runs, less its cards. */
 internal sealed interface RunsHead {
-	/** Its own steps: flat, or an unnamed function. */
+	/** Own steps: flat or an unnamed function. */
 	data object Unnamed : RunsHead
 
 	/** `pointing.steps` is unused; the cards are the steps. */
@@ -96,7 +96,7 @@ internal fun headOf(runs: RunsDraft): Pair<RunsHead, List<StepDraft>> = when (ru
 	is RunsDraft.Unlisted -> RunsHead.Unlisted(runs.action) to emptyList()
 }
 
-/** An action step's card; what it cannot draw stays whole. */
+/** Undrawable actions stay intact. */
 internal fun stepDraftOf(step: FunctionStep, offer: AutomationOffer, params: List<FunctionParamDraft> = emptyList()): ActionDraft {
 	val raw = wireJson.encodeToJsonElement(FunctionStep.serializer(), step).jsonObject
 	// Labelled by its action; carried whole.
@@ -176,7 +176,7 @@ internal fun runsDraftOf(automationId: String, automation: Automation, functions
 	)
 }
 
-/** Point at a listed function, carrying what the pointer held. */
+/** Points at a listed function, carrying the pointer. */
 internal fun pointedAt(runs: RunsDraft, automationId: String, row: AutomationFunctionRow, offer: AutomationOffer): RunsDraft.Pointing {
 	val held = (runs as? RunsDraft.Pointing)?.held ?: AutomationAction.RunFunction(function = row.id)
 	val params = paramDrafts(row.function.params)
@@ -353,7 +353,6 @@ internal fun AutomationDraft.plusFunctionParam(): AutomationDraft = when (val he
 	RunsHead.Unnamed, is RunsHead.Unlisted -> this
 }
 
-/** The key just added. */
 internal fun addedParamKey(draft: AutomationDraft): String? =
 	(draft.runs as? RunsHead.Points)?.pointing?.params?.lastOrNull()?.key
 

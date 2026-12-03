@@ -26,7 +26,7 @@ const vectors = JSON.parse(
 	fs.readFileSync(path.resolve(import.meta.dirname, "../../tests/fixtures/live-console-tokens/vectors.json"), "utf8"),
 ) as { cases: Tokens[]; texts: Parts[]; scripts: Tokens[]; strings: Quoted[] };
 
-/** Every leaf a token covers, in order: a string's quotes, runs and escapes, and its placeholders' own. */
+/** Token leaves include placeholders. */
 function leaves(tokens: readonly ConsoleToken[], into: [number, number][] = []): [number, number][] {
 	for (const token of tokens) {
 		if (!token.parts) {
@@ -77,7 +77,7 @@ describe("the one lexer, against the shared corpus", () => {
 				.map((part) => (part.kind === "placeholder" ? source.slice(part.start, part.end) : part.value))
 				.join("");
 		for (const { input, parts } of vectors.texts) {
-			// Between quotes a placeholder ends with its line, so one that passes a line is written on one.
+			// Newlines close quoted placeholders.
 			if (parts.some((part) => part.kind === "placeholder" && (!part.closed || lineIn(input, part)))) continue;
 			const written = quoteConsoleText(input);
 			const [token] = lexConsole(written);

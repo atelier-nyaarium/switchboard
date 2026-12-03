@@ -71,7 +71,7 @@ class TextPageRulesTest {
 		assertEquals("{sensors" to 8, pick("{sens", "sensors", 1, 5))
 		assertEquals("{source and more" to 7, pick("{sou and more", "source", 1, 4))
 		assertEquals("{round(value) + source}" to 23, pick("{round(value) + sou", "source", 16, 19))
-		// Open bracket keeps it open.
+		// An open bracket leaves it open.
 		assertEquals("{readings[source" to 16, pick("{readings[sou", "source", 10, 13))
 		assertEquals("{readings[source]}" to 18, pick("{readings[source", "]", 16, 16))
 	}

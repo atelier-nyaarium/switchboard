@@ -61,7 +61,7 @@ internal fun CardsSection(
 	reload: (String) -> Unit,
 	/** Null selects automation cards. */
 	tree: String? = null,
-	/** Script lines of script-only cards. */
+	/** Script-only card lines. */
 	scriptLines: Map<String, ScriptOnlyLine> = emptyMap(),
 	/** Opens script at offset. */
 	onScriptAt: ((Int) -> Unit)? = null,
@@ -300,7 +300,7 @@ private fun ConditionBlock(
 	ConditionSaidBlock(step.condition, shown, refused)
 }
 
-/** An expression opened on its own page. */
+/** Standalone expression page. */
 @Composable
 private fun ExpressionBlock(
 	key: String,
@@ -445,7 +445,7 @@ private fun ConditionField(value: String, label: String, enabled: Boolean, refus
 	}
 }
 
-/** Its issue, else the warning the preview answers. */
+/** Issue or preview warning. */
 @Composable
 internal fun ConditionSaidBlock(value: String, said: ConditionSaid, refused: AutomationSaid.Placeholder?) {
 	when (said) {

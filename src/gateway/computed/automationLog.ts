@@ -98,7 +98,7 @@ const KEYS: Readonly<Record<LogRow["kind"], (row: LogRow) => string>> = {
 	trigger: () => "trigger",
 };
 
-/** A failure stands, and so does every lost run. */
+/** Failures and lost runs stand. */
 const stands = (row: LogRow): boolean => row.kind === "lost" || row.outcome === "failed";
 
 export interface Log {

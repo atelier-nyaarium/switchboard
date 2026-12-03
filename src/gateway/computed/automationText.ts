@@ -1,5 +1,3 @@
-// An automation's texts with placeholders, and how its tells are told.
-
 import {
 	type FollowedEntry,
 	type FunctionOf,

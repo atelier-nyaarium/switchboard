@@ -42,7 +42,7 @@ export const LiteralValueSchema = z.union([z.string().max(STEP_TEXT_MAX), z.numb
 /** Read at step start. */
 export const StepArgSchema = z
 	.discriminatedUnion("kind", [
-		/** As written; an action's text parameter alone fills its placeholders. */
+		/** As written; only action text parameters fill. */
 		z.strictObject({ kind: z.literal("literal"), value: LiteralValueSchema }),
 		/** Blank text fails. */
 		z.strictObject({ kind: z.literal("expression"), text: z.string().max(STEP_TEXT_MAX) }),
@@ -119,7 +119,7 @@ export const FunctionStepSchema = z
 				return side();
 			},
 		}),
-		/** A task named by `as`. */
+		/** Task from `as`. */
 		z.strictObject({
 			kind: z.literal("start"),
 			as: z.string().regex(PARAM_NAME_RE).optional(),
@@ -143,7 +143,7 @@ export const FunctionStepSchema = z
 		z.strictObject({
 			kind: z.literal("run_function"),
 			function: z.string().regex(RULE_ID_RE),
-			/** By its parameter names; read when it starts. */
+			/** Arguments read at entry. */
 			args: z
 				.record(z.string().regex(PARAM_NAME_RE), StepArgSchema)
 				.refine((args) => Object.keys(args).length <= FUNCTION_PARAMS_MAX, { message: "too many arguments" })

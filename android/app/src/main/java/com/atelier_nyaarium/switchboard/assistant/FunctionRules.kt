@@ -157,7 +157,7 @@ internal sealed interface RunsNote {
 private fun nameIssue(name: String): RunsIssue? =
 	RunsIssue.NameTooLong(Protocol.Wire.FUNCTION_NAME_MAX).takeIf { name.trim().length > Protocol.Wire.FUNCTION_NAME_MAX }
 
-/** A typed argument its type cannot read. */
+/** Argument type mismatch. */
 internal fun argIssue(step: StepDraft.RunFunction, calleeParams: CalleeParams): String? {
 	val params = calleeParams(step.function).orEmpty().associateBy { it.name }
 	return step.args.entries.firstNotNullOfOrNull { (name, arg) ->
@@ -284,19 +284,14 @@ internal data class ParamTable(
 	val add: Boolean,
 )
 
-/** One table row. */
 internal sealed interface ParamRow {
-	/** Its name cell. */
 	val name: String
 
-	/** Its type cell. */
 	val type: TypeWord
 
-	/** A declared parameter. */
 	data class Param(
 		override val name: String,
 		override val type: TypeWord,
-		/** The Argument column. */
 		val arg: ParamArg,
 		val param: FunctionParam,
 		/** Its edit line's key. */
@@ -311,18 +306,15 @@ internal sealed interface ParamRow {
 	data class Given(override val name: String, override val type: TypeWord) : ParamRow
 }
 
-/** The Argument column. */
 internal sealed interface ParamArg {
 	data object FromTrigger : ParamArg
 
-	/** The type-mismatch line. */
 	data class Mismatch(val gets: GivenType, val wants: String) : ParamArg
 
 	/** This automation's own value. */
 	data class Own(val text: String) : ParamArg
 }
 
-/** A row's one line. */
 internal sealed interface ParamLine {
 	data class Issue(val issue: ParamIssue) : ParamLine
 
@@ -356,7 +348,6 @@ internal fun paramTable(view: RunsView): ParamTable {
 	return ParamTable(true, params + given, add = canAddParam(view))
 }
 
-/** Rows draw their own. */
 private fun blockIssue(issue: RunsIssue?): RunsIssue? = when (issue) {
 	null, RunsIssue.NoSteps, is RunsIssue.BadParam -> null
 	is RunsIssue.NotAStep,
@@ -449,7 +440,6 @@ internal fun rowScriptErrors(row: AutomationRow, served: Served): Boolean {
 	return rows.any { it.id in reached && written(it.function).singleOrNull() is FunctionStep.Unparsed }
 }
 
-/** Null where nothing draws. */
 internal fun rowFunction(row: AutomationRow, served: Served): FunctionLine? = when (served) {
 	is Served.Known -> served.offer.functions?.let { functionLine(row, it.rows, served.offer) }
 	is Served.Unknown -> null

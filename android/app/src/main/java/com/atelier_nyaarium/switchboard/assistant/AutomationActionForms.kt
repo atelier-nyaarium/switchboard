@@ -139,7 +139,7 @@ private fun TemplateField(
 	TextPreviewBlock(value, preview, refused)
 }
 
-/** Gateway reading, or refused placeholder. */
+/** Gateway read or refusal. */
 @Composable
 internal fun TextPreviewBlock(value: String, preview: TextPreview, refused: AutomationSaid.Placeholder?) {
 	val dim = MaterialTheme.colorScheme.onSurfaceVariant

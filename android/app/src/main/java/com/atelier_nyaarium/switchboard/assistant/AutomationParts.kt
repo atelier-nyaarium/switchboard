@@ -321,7 +321,7 @@ internal sealed interface TextPreview {
 
 internal fun hasPlaceholder(text: String): Boolean = lexConsoleText(text).any { it is ConsoleStringPart.Placeholder }
 
-/** The template a preview asks about; null when it holds no placeholder. */
+/** Null without a placeholder. */
 internal fun previewText(text: String): String? = text.takeIf(::hasPlaceholder)
 
 internal data class PreviewRead(val answer: ConsoleAutomationPreviewResult? = null, val failed: Boolean = false)

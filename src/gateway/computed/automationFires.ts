@@ -27,7 +27,7 @@ const NamesSchema = z.record(z.string(), z.object({ value: z.unknown(), shown: z
 const TellSchema = z.strictObject({
 	when: z.enum(TELL_WHEN),
 	fields: z.record(z.string(), z.string()),
-	/** Its messages' placeholders are unread. */
+	/** Messages have unread placeholders. */
 	fill: z.literal(true).optional(),
 });
 
@@ -40,7 +40,7 @@ const FireBase = {
 	/** The transition it answers; zero for a slot or an event. */
 	seq: z.number().int().nonnegative(),
 	at: z.number().int(),
-	/** What the trigger read, for its texts' placeholders. */
+	/** Trigger values for placeholders. */
 	names: NamesSchema.optional(),
 	// skew:fire-tell: one tell for the whole fire, as 8.14.87 stored it.
 	tell: TellSchema.optional(),
@@ -75,7 +75,7 @@ export const FrameSchema = z.strictObject({
 	branches: z.record(StepPathSchema, FailureSchema).optional(),
 	/** By name. */
 	variables: z.record(z.string(), z.json()).optional(),
-	/** What its run gave it, by parameter name. */
+	/** Run arguments by parameter. */
 	args: FunctionArgsSchema.optional(),
 });
 export type Frame = z.infer<typeof FrameSchema>;
@@ -91,7 +91,7 @@ export const FireSchema = z
 		steps: z.record(StepPathSchema, StepSchema),
 		/** Active step per branch. */
 		active: z.array(StepPathSchema).max(RUN_BRANCHES_MAX),
-		/** By the path of the step that runs it. */
+		/** By run function step path. */
 		frames: z.record(StepPathSchema, FrameSchema).optional(),
 		/** Tell fields. */
 		fields: z.record(z.string(), z.string()).optional(),
@@ -142,7 +142,7 @@ export interface StepRef {
 
 export const stepKey = (ref: StepRef): string => `${ref.member}#${ref.path}`;
 
-/** The run function step a step runs under; null for the automation's own step. */
+/** Owning run function step. */
 export const siteIn = (fire: Pick<Fire, "frames">, path: string): string | null =>
 	siteAmong(path, Object.keys(fire.frames ?? {}));
 
@@ -170,7 +170,7 @@ export const withStep = (fire: Fire, path: string, step: Step): Fire => ({
 
 export const claimedPaths = (fire: Fire): string[] => pathsOf(fire).filter((path) => fire.steps[path]?.claimed);
 
-/** A run function step's record stays open while its function runs. */
+/** Run function steps stay open until their frame ends. */
 const hasOpenSteps = (fire: Fire): boolean => Object.values(fire.steps).some((step) => !isEnded(step));
 
 export const finished = (fire: Fire): boolean => !fire.tell && !hasOpenSteps(fire);

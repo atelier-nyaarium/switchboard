@@ -395,11 +395,11 @@ export const ConsoleOpSchema = z
 		z.object({
 			kind: z.literal("automation_preview"),
 			trigger: AutomationTriggerSchema,
-			/** A text whose placeholders to fill. */
+			/** Text with placeholders. */
 			text: z.string().max(AUTOMATION_MESSAGE_MAX).optional(),
 			params: z.array(FunctionParamSchema).max(FUNCTION_PARAMS_MAX).optional(),
 			args: FunctionArgsSchema.optional(),
-			/** An expression to check as a save would. */
+			/** Expression checked as a save would. */
 			condition: z.string().min(1).max(STEP_TEXT_MAX).optional(),
 			/** Names a run sets before the step: its variables, and `e` in a catch. */
 			variables: z.array(z.string().regex(PARAM_NAME_RE)).max(RUN_VARIABLES_MAX).optional(),

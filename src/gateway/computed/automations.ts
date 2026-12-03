@@ -233,7 +233,7 @@ const actionAt = (body: Automation, path: string): AutomationAction | undefined 
 	);
 };
 
-/** An `action` step and the path it runs at. */
+/** An `action` step with its path. */
 interface WrittenAction {
 	path: string;
 	step: Extract<FunctionStep, { kind: "action" }>;
@@ -264,7 +264,7 @@ const isAutomationRecord = (record: OwnerRecord<StoredBody>): record is OwnerRec
 const isFunctionRecord = (record: OwnerRecord<StoredBody>): record is OwnerRecord<AutomationFunction> =>
 	record.kind === FUNCTION_KIND;
 
-/** Placeholders in a text, checked and filled. */
+/** Text placeholders, checked and filled. */
 export interface AutomationPlaceholders {
 	issue: (text: string, names: readonly string[]) => { start: number; end: number; message: string } | null;
 	/** A bare expression, no braces. */
@@ -501,7 +501,7 @@ export function createAutomations(deps: AutomationsDeps) {
 	const frameFunction = (frame: Frame): AutomationFunction | null =>
 		own(state.value.functionVersions, frameKey(frame)) ?? liveFunction(frame) ?? null;
 
-	/** The `action` step written at a frame's path, in the body its frame pinned. */
+	/** Action step in the pinned body. */
 	const writtenStep = (fire: Fire, path: string): WrittenAction | null => {
 		const step = treeStep(fire, path);
 		return step?.kind === "action" ? { path, step } : null;
@@ -514,7 +514,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		return action && isTell(action) ? action : null;
 	};
 
-	/** As read, else as fired; null while a tell's placeholders are unread. */
+	/** As read, else as fired; null while unread. */
 	const actionOf = (fire: Fire, path: string): AutomationAction | null => {
 		const site = siteIn(fire, path);
 		if (site !== null) return fire.frames?.[site]?.resolved?.[path] ?? null;
@@ -901,11 +901,11 @@ export function createAutomations(deps: AutomationsDeps) {
 		return issue === null ? null : triggerRow(fire, "failed", issue);
 	};
 
-	/** How many held automations run a function as their own action. */
+	/** Automations pointing at it. */
 	const pointingAt = (id: string): number =>
 		records.list().filter((record) => pointerOf(record.body)?.function === id).length;
 
-	/** Opens the frame on its first step; the record of the step that runs it stays. */
+	/** Opens its frame; the run function step stays open. */
 	const enter = (
 		fire: Fire,
 		path: string,
@@ -926,7 +926,7 @@ export function createAutomations(deps: AutomationsDeps) {
 			revision: record.revision,
 			...(runFunction.args ? { args: runFunction.args } : {}),
 		};
-		// One automation's own steps: never run by a function, never shared.
+		// Unnamed: one automation, no function runs it.
 		if (unnamed(record.body) && (above.length > 0 || pointingAt(record.id) > 1))
 			return { refused: FUNCTION_UNNAMED };
 		const body = bodyOf(fire) as Automation;
@@ -1150,13 +1150,13 @@ export function createAutomations(deps: AutomationsDeps) {
 	const patched = (member: string, patch: Partial<Fire>): Fire[] =>
 		state.value.fires.map((held) => (held.member === member ? { ...held, ...patch } : held));
 
-	/** Arguments over names, then the frame's variables and a catch's `e`. */
+	/** Step scope; variables and `e` win. */
 	const scopeOf = (fire: Fire, at: Pick<WalkStep, "path">): FireNames => {
 		const body = bodyOf(fire);
 		const site = siteIn(fire, at.path);
 		const frame = site === null ? undefined : fire.frames?.[site];
 		const fn = frame ? frameFunction(frame) : null;
-		// skew:frame-values: a frame stored before it held its arguments reads its automation's.
+		// skew:frame-values: Missing arguments use automation values.
 		const pointed = body && site !== null && frame?.args === undefined ? pointerAt(body, site)?.args : undefined;
 		const scope = placeholderScope(fire.names, fn?.params ?? [], frame?.args ?? pointed, deps.actions?.deviceName);
 		if (!frame || !fn || site === null) return scope;
@@ -1288,7 +1288,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		return commit({ ...state.value, fires, log: failed.reduce(logged, log) });
 	}
 
-	/** Another fire set this device since; a toggle never outdates a toggle. */
+	/** Another fire set it since; toggles never outdate toggles. */
 	const outdated = (fire: Fire, path: string, action: AutomationAction): boolean => {
 		const target = isEffect(action) ? switchOf(action) : null;
 		const newer = target ? own(state.value.landedSets, target.device) : undefined;
@@ -1300,7 +1300,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		);
 	};
 
-	/** Read in the scope of the step that runs it. */
+	/** Read in the run function step's scope. */
 	async function argsOf(
 		fire: Fire,
 		path: string,
@@ -1407,7 +1407,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		}
 	};
 
-	/** Fills a text's placeholders; a failed one prints a mark and logs once. */
+	/** Fills placeholders; a failure marks and logs once. */
 	const fillerOf = (fire: Fire, path: string, rows: LogRow[], names: FireNames = fire.names ?? {}) => {
 		const placeholders = deps.placeholders?.();
 		let threw = false;
@@ -1677,7 +1677,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		}
 	};
 
-	/** Trigger reads, those of the functions it runs included. */
+	/** Trigger reads, through functions it runs. */
 	const readsThrough = (fn: AutomationFunction, lookup: FunctionOf): { names: string[]; eventFields: string[] } => {
 		const own = functionReads(fn);
 		const names = new Set(own.names);

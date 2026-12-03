@@ -44,7 +44,7 @@ export const AUTOMATION_SAVE_REFUSALS = [
 	"no_free_id",
 	/** `id`: a function its calls reach again. */
 	"loop",
-	/** `id`: an unnamed function another automation runs, or a function runs. */
+	/** `id`: shared unnamed function. */
 	"unnamed",
 ] as const;
 export type AutomationSaveRefusalCode = (typeof AUTOMATION_SAVE_REFUSALS)[number];
