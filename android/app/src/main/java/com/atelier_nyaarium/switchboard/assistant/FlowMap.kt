@@ -37,6 +37,9 @@ internal sealed interface FlowKey {
 
 	data class Function(val id: String) : FlowKey
 
+	/** Path under its owner's body. */
+	data class Loop(val owner: FlowKey, val path: String) : FlowKey
+
 	data class Plug(val device: String) : FlowKey
 
 	/** Expression plug per body. */
@@ -53,7 +56,7 @@ internal sealed interface FlowKey {
 internal fun roleOf(key: FlowKey): FlowRole = when (key) {
 	is FlowKey.Source, is FlowKey.Sensor, is FlowKey.Expression, is FlowKey.Field, FlowKey.Schedule, is FlowKey.Trigger -> FlowRole.START
 	is FlowKey.Automation -> FlowRole.AUTOMATION
-	is FlowKey.Function -> FlowRole.FUNCTION
+	is FlowKey.Function, is FlowKey.Loop -> FlowRole.FUNCTION
 	is FlowKey.Plug, is FlowKey.Named, FlowKey.Assistant, FlowKey.Ifttt, is FlowKey.Other -> FlowRole.ACTED
 }
 
@@ -298,9 +301,11 @@ internal fun flowGraph(input: FlowInput): FlowGraph {
 				}
 				is WalkStep -> {
 					held[entry.path] = entry
-					val owner = if (b.named(entry.via)) FlowKey.Function(entry.via) else self
-					val (guarded, caught) = guardOf(entry, held)
+					val base = if (b.named(entry.via)) FlowKey.Function(entry.via) else self
 					val site = siteAbove(sites, entry.path)
+					val loopKey = { path: String -> FlowKey.Loop(base, if (base is FlowKey.Function && site != null) path.removePrefix("$site.") else path) }
+					val owner = loopAbove(entry, held)?.let(loopKey) ?: base
+					val (guarded, caught) = guardOf(entry, held)
 					val case = caseOf(entry, held, site)
 					when (val step = entry.step) {
 						is FunctionStep.Action -> {
@@ -321,13 +326,19 @@ internal fun flowGraph(input: FlowInput): FlowGraph {
 								b.line(owner, FlowKey.Function(step.function), FlowAct.RUNS, caught, row.id, entry.path, case)
 							}
 						}
+						is FunctionStep.Loop -> {
+							reached[entry.path] = FlowStep(owner, guarded)
+							val loop = loopKey(entry.path)
+							b.node(loop, LOOP_LABEL)
+							b.line(owner, loop, FlowAct.RUNS, caught, row.id, entry.path, case)
+						}
 						is FunctionStep.Unparsed -> {
 							reached[entry.path] = FlowStep(owner, guarded)
 							b.note(owner, FlowNote.ScriptErrors)
 						}
 						is FunctionStep.If, is FunctionStep.Switch, is FunctionStep.Try, is FunctionStep.Parallel,
 						is FunctionStep.Start, is FunctionStep.Await, is FunctionStep.Return, is FunctionStep.Throw,
-						is FunctionStep.Variable, is FunctionStep.Wait, is FunctionStep.Comment,
+						is FunctionStep.Variable, is FunctionStep.Wait, is FunctionStep.Comment, FunctionStep.Break, FunctionStep.Continue,
 						is FunctionStep.Unknown -> reached[entry.path] = FlowStep(owner, guarded)
 					}
 				}
@@ -365,6 +376,19 @@ private fun guardOf(entry: WalkStep, held: Map<String, WalkStep>): Pair<Boolean,
 }
 
 private const val DEFAULT_LABEL = "Default"
+private const val LOOP_LABEL = "Loop"
+
+/** Nearest loop in the same body. */
+private fun loopAbove(entry: WalkStep, held: Map<String, WalkStep>): String? {
+	val parts = entry.path.split('.')
+	for (cut in parts.size - 1 downTo 1) {
+		val at = parts.subList(0, cut).joinToString(".")
+		val above = held[at] ?: continue
+		if (above.via != entry.via) return null
+		if (above.step is FunctionStep.Loop) return at
+	}
+	return null
+}
 
 /** Nearest same-body case. */
 private fun caseOf(entry: WalkStep, held: Map<String, WalkStep>, site: String?): FlowCase? {
@@ -531,7 +555,7 @@ internal fun flowFacts(graph: FlowGraph, runs: Map<String, AutomationLastRun>, p
 				val started = graph.lines.filter { it.from == key }.map { (it.to as FlowKey.Automation).id }
 				if (started.any { runs[it] != null || graph.ranAt[it] != null }) told else NONE
 			}
-			is FlowKey.Plug, is FlowKey.Named, FlowKey.Assistant, FlowKey.Ifttt, is FlowKey.Other -> {
+			is FlowKey.Loop, is FlowKey.Plug, is FlowKey.Named, FlowKey.Assistant, FlowKey.Ifttt, is FlowKey.Other -> {
 				val into = graph.lines.withIndex().filter { it.value.to == key }
 					.let { all -> all.filter { prefer != null && prefer in it.value.steps }.ifEmpty { all } }
 				into.mapNotNull { (index, _) -> lineAt[index]?.let { it to lineFacts[index] } }

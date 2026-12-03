@@ -190,8 +190,9 @@ private fun unwritable(steps: List<StepDraft>, offer: AutomationOffer, params: L
 			is StepDraft.Variable -> !nameFits(step.name)
 			is StepDraft.Start -> step.name.isNotBlank() && !nameFits(step.name)
 			is StepDraft.Await -> step.task.isBlank() || (step.name.isNotBlank() && !nameFits(step.name))
+			is StepDraft.Loop -> loopHead(step) == null
 			is StepDraft.If, is StepDraft.Try, is StepDraft.Switch, is StepDraft.Wait, is StepDraft.Return, is StepDraft.Comment,
-			is StepDraft.Parallel, is StepDraft.Throw, is StepDraft.ScriptOnly -> false
+			is StepDraft.Parallel, is StepDraft.Throw, is StepDraft.ScriptOnly, is StepDraft.Break, is StepDraft.Continue -> false
 		}
 	}
 

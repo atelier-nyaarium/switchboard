@@ -178,6 +178,13 @@ export function functionSources(fn: Pick<AutomationFunction, "steps">): SourcesR
 		throw: (step) => (step.text === undefined ? undefined : text(step.text)),
 		run_function: (step) => Object.values(step.args ?? {}).forEach(value),
 		await: (step) => read(step.task),
+		loop: (step) => {
+			if (step.mode === "each") return read(step.list ?? "");
+			if (step.mode === "for") for (const held of [step.init, step.increment]) if (held) value(held.value);
+			read(step.condition ?? "");
+		},
+		break: none,
+		continue: none,
 		try: none,
 		parallel: none,
 		start: none,

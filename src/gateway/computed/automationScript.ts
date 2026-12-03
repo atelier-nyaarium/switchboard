@@ -26,6 +26,7 @@ import {
 	type FunctionParam,
 	type FunctionStep,
 	FunctionStepSchema,
+	type LoopAssign,
 	PARAM_NAME_RE,
 	SCRIPT_SOURCE_MAX,
 	STEP_TEXT_MAX,
@@ -37,6 +38,7 @@ import type { ConsoleDescription } from "../../shared/schemasLiveConsole.js";
 import {
 	opensStatement,
 	parseScriptSource,
+	type ScriptAssign,
 	type ScriptIf,
 	type ScriptNode,
 	type ScriptSwitch,
@@ -332,8 +334,33 @@ export function printScript(steps: readonly FunctionStep[], tables: ScriptTables
 					variables.push({ name: step.name, from: first, to: null, value: step.value });
 					break;
 				case "return":
-					lines.push(`${indent}return`);
+				case "break":
+				case "continue":
+					lines.push(`${indent}${step.kind}`);
 					break;
+				case "loop": {
+					const condition = canonicalExpression(step.condition ?? "");
+					const assigned = (held: LoopAssign | undefined): string => {
+						if (!held) return "";
+						unwritable ||= !nameable(held.name);
+						return `${held.name} = ${value(held.value, VALUE)}`;
+					};
+					if (step.mode === "each") {
+						unwritable ||= !nameable(step.name);
+						lines.push(`${indent}for (${step.name ?? ""} in ${canonicalExpression(step.list ?? "")}) {`);
+						if (step.name) variables.push({ name: step.name, from: first, to: null, type: RESULT });
+					} else if (step.mode === "for") {
+						const increment = assigned(step.increment);
+						const last = increment === "" ? "" : ` ${increment}`;
+						lines.push(`${indent}for (${assigned(step.init)}; ${condition};${last}) {`);
+						for (const held of [step.init, step.increment]) {
+							if (held) variables.push({ name: held.name, from: first, to: null, value: held.value });
+						}
+					} else lines.push(`${indent}${step.mode === "while" ? `while (${condition})` : "do"} {`);
+					block(step.steps ?? [], `${indent}\t`, `${path}.0.`);
+					lines.push(`${indent}}${step.mode === "do_while" ? ` while (${condition})` : ""}`);
+					break;
+				}
 				case "unparsed":
 					unwritable = true;
 					lines.push(`${indent}// ${SCRIPT_UNWRITABLE}`);
@@ -725,7 +752,52 @@ export function parseScript(source: string, tables: ScriptTables): ScriptParse {
 				return { kind: "await", task, ...(as ? { as } : {}) };
 			}
 			case "return":
-				return { kind: "return" };
+			case "break":
+			case "continue":
+				return { kind: node.kind };
+			case "loop": {
+				const steps = () => {
+					const body = block(node.body.steps, `${path}.0`);
+					return body.length > 0 ? { steps: body } : {};
+				};
+				const offered = (name: { text: string; start: number; end: number }, param: string) => {
+					if (!PARAM_NAME_RE.test(name.text)) {
+						fail(name.start, name.end, "a name is lowercase letters, digits and _");
+					}
+					places.push({ step: path, param, start: name.start, end: name.end });
+					return name.text;
+				};
+				if (node.mode === "each") {
+					const name = offered(node.name, "name");
+					const list = expression(node.list, { step: path, param: "list" });
+					variables.push({ name, start: node.body.start + 1, end: source.length, type: RESULT });
+					return { kind: "loop", mode: "each", name, list, ...steps() };
+				}
+				if (node.mode !== "for") {
+					// A do while reads its body first.
+					const body = node.mode === "do_while" ? steps() : null;
+					const condition = expression(node.condition, { step: path, param: "condition" });
+					return { kind: "loop", mode: node.mode, condition, ...(body ?? steps()) };
+				}
+				const assign = (held: ScriptAssign | undefined, param: string): LoopAssign | undefined => {
+					if (!held) return undefined;
+					const name = offered(held.name, param);
+					const value = lift(held.value, { step: path, param }, VALUE);
+					variables.push({ name, start: node.body.start + 1, end: source.length, value });
+					return { name, value };
+				};
+				const init = assign(node.init, "init");
+				const condition = expression(node.condition, { step: path, param: "condition" });
+				const increment = assign(node.increment, "increment");
+				return {
+					kind: "loop",
+					mode: "for",
+					...(init ? { init } : {}),
+					condition,
+					...(increment ? { increment } : {}),
+					...steps(),
+				};
+			}
 			case "throw": {
 				if (!node.text) return { kind: "throw" };
 				if (!quoted(node.text)) fail(node.text.start, node.text.end, "throw takes a text in quotes");

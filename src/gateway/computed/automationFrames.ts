@@ -90,8 +90,14 @@ export const stepAt = <T extends TreeStep>(body: readonly T[], address: Address)
 const first = (body: readonly TreeStep[], base: Address): Address | null =>
 	(listAt(body, base)?.length ?? 0) > 0 ? [...base, 0] : null;
 
-/** Next or branch end. */
-const after = (body: readonly TreeStep[], address: Address): Address | "ran" | null => {
+/** Innermost loop of its branch. */
+export const loopOf = (address: Address): Address | null => {
+	const at = address.lastIndexOf("loop");
+	return at < 0 || at < branchAt(address) ? null : address.slice(0, at);
+};
+
+/** Next, branch end, or its loop's turn again. */
+const after = (body: readonly TreeStep[], address: Address): Address | "ran" | null | { again: Address } => {
 	let at = address;
 	for (;;) {
 		const base = at.slice(0, -1);
@@ -101,6 +107,7 @@ const after = (body: readonly TreeStep[], address: Address): Address | "ran" | n
 		if (side !== "parallel" && index + 1 < (listAt(body, base)?.length ?? 0)) return [...base, index + 1];
 		if (base.length === 0) return null;
 		if (side === "parallel" || side === "start") return "ran";
+		if (side === "loop") return { again: base.slice(0, -1) };
 		at = base.slice(0, -1);
 	}
 };
@@ -124,11 +131,13 @@ export type Ended =
 	| { how: "took"; side: Side | null }
 	| { how: "failed"; failure: Failure }
 	| { how: "thrown"; failure: Failure }
+	| { how: "break" }
+	| { how: "continue" }
 	| { how: "return" };
 
 export type Move =
-	/** `caught`: the catch entered, with its `try` and what it holds as `e`. */
-	| { to: Address; caught?: { by: Address; failure: Failure } }
+	/** `caught`: the catch entered, with its `try` and what it holds as `e`. `again`: a loop's next pass. */
+	| { to: Address; caught?: { by: Address; failure: Failure }; again?: true }
 	| { end: "done" }
 	| { end: "failed"; failure: Failure }
 	/** Branch completion and owner. */
@@ -148,7 +157,8 @@ const ended = (at: Address, memory: FrameMemory): Move => {
 
 const onward = (body: readonly TreeStep[], from: Address, memory: FrameMemory): Move => {
 	const to = after(body, from);
-	return to === null || to === "ran" ? ended(from, memory) : { to };
+	if (to === null || to === "ran") return ended(from, memory);
+	return Array.isArray(to) ? { to } : { to: (to as { again: Address }).again, again: true };
 };
 
 /** The first step, or an empty body's end. */
@@ -168,7 +178,17 @@ export function moved(
 			return { move: onward(body, at, memory), memory };
 		case "took": {
 			const to = how.side === null ? null : first(body, [...at, how.side]);
-			return { move: to ? { to } : onward(body, at, memory), memory };
+			if (to) return { move: { to }, memory };
+			// An empty loop body still loops.
+			return { move: how.side === "loop" ? { to: at, again: true } : onward(body, at, memory), memory };
+		}
+		case "break": {
+			const loop = loopOf(at);
+			return { move: onward(body, loop ?? at, memory), memory };
+		}
+		case "continue": {
+			const loop = loopOf(at);
+			return { move: loop ? { to: loop, again: true } : onward(body, at, memory), memory };
 		}
 		case "return":
 			return { move: ended(at, memory), memory };

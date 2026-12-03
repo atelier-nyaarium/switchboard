@@ -207,7 +207,7 @@ internal fun AutomationEditorPage(
 				ids = console?.ids,
 				shapes = variableShapes(here, fields.fields),
 				enabled = can.edit,
-				onChange = { text -> edit { it.withStep(ref.key) { held -> (held as? StepDraft.If)?.copy(condition = text) ?: held } } },
+				onChange = { text -> edit { it.withCondition(ref.key, text) } },
 				onBack = { edit { it.copy(text = null) } },
 			) { text -> ConditionSaidBlock(text, shown, refused) }
 			return

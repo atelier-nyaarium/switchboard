@@ -490,6 +490,8 @@ export const AutomationLastStepSchema = z
 		side: z.enum(["then", "else"]).optional(),
 		/** Taken case index. */
 		case: z.number().int().nonnegative().optional(),
+		/** Passes a loop began. */
+		passes: z.number().int().nonnegative().optional(),
 		/** What a switch, a wait or a variable read. */
 		value: ShownValueSchema.optional(),
 		/** The function it ran in. */

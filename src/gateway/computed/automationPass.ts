@@ -16,6 +16,8 @@ import {
 	mayRun,
 	nextEffects,
 	outdatedSets,
+	paced,
+	passAgain,
 	pathsOf,
 	type Runnable,
 	type StepRef,
@@ -57,6 +59,8 @@ import {
 	failureOf,
 	heard,
 	isEnded,
+	looped,
+	looping,
 	type Nature,
 	outOfTime,
 	recovered,
@@ -342,6 +346,12 @@ export function createPass(ports: PassPorts): {
 				return { how: "took", side: "try" };
 			case "return":
 				return { how: "return" };
+			case "loop":
+				return { how: "took", side: step.entered ? "loop" : null };
+			case "break":
+				return { how: "break" };
+			case "continue":
+				return { how: "continue" };
 			case "action":
 			case "parallel":
 			case "start":
@@ -578,14 +588,13 @@ export function createPass(ports: PassPorts): {
 			const went = moved(body, address, how, memoryOf(frame, site, address));
 			let next = remembered(frame, site, address, went.memory);
 			if ("to" in went.move) {
-				const { caught } = went.move;
+				const { caught, again } = went.move;
 				if (caught) next = { ...next, caught: { ...next.caught, [within(site, caught.by)]: caught.failure } };
 				const to = within(site, went.move.to);
-				fire = {
-					...fire,
-					steps: { ...fire.steps, [to]: fire.steps[to] ?? FRESH_STEP },
-					frames: { ...fire.frames, [site]: next },
-				};
+				fire = { ...fire, frames: { ...fire.frames, [site]: next } };
+				fire = again
+					? passAgain(fire, site, to)
+					: { ...fire, steps: { ...fire.steps, [to]: fire.steps[to] ?? FRESH_STEP } };
 				queue.unshift(to);
 				return;
 			}
@@ -709,8 +718,38 @@ export function createPass(ports: PassPorts): {
 				end(path, failedAs(step, "unread", SCRIPT_ERRORS), SCRIPT_ERRORS);
 				return;
 			}
+			if (kind === "loop" && tree && address && site !== null) {
+				if (paced(fire, at.now)) {
+					waiting.push(path);
+					return;
+				}
+				const loop = stepAt(tree, address) as Extract<FunctionStep, { kind: "loop" }>;
+				const enters = (): void => {
+					fire = withStep(fire, path, looping(step));
+					queue.unshift(path);
+				};
+				// Its first pass reads no condition.
+				if (loop.mode === "do_while" && step.passes === undefined) enters();
+				else if (loop.mode === "each" && step.items !== undefined) {
+					const index = step.passes ?? 0;
+					const full = index < step.items.length ? setVariable(site, loop.name, step.items[index]) : null;
+					if (full !== null) end(path, refusedUnsent(step), full);
+					else if (index < step.items.length) enters();
+					else {
+						fire = withStep(fire, path, looped(step));
+						queue.unshift(path);
+					}
+				} else unread();
+				return;
+			}
 			if (kind !== undefined && kind !== "action") {
-				if (kind === "try" || kind === "return" || kind === "comment") {
+				if (
+					kind === "try" ||
+					kind === "return" ||
+					kind === "comment" ||
+					kind === "break" ||
+					kind === "continue"
+				) {
 					fire = withStep(fire, path, steered(step));
 					queue.unshift(path);
 				} else if (kind === "wait" && step.until !== undefined) {
@@ -821,7 +860,7 @@ export function createPass(ports: PassPorts): {
 			const message = action.message === undefined ? [] : [action.message];
 			const note = ports.noteAt(fire, path);
 			const fields = ports.withMessage(fire.fields ?? {}, message, note === null ? [] : [note]);
-			const entry = { member: stepMember(fire.member, path), when: action.when, fields };
+			const entry = { member: stepMember(fire.member, path, fire.passes), when: action.when, fields };
 			const room = told(queue, entry, ports.sentenceOf(body), input.now);
 			if (!room) return "full";
 			queue = room.queue;

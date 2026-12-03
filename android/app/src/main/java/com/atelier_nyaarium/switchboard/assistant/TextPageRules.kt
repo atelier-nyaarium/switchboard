@@ -57,11 +57,25 @@ internal const val VALUE = "value"
 internal const val TASK = "task"
 internal const val AS = "as"
 internal const val TEXT = "text"
+internal const val LIST = "list"
+internal const val INIT = "init"
+internal const val INCREMENT = "increment"
 
 internal enum class TextMode { TEMPLATE, EXPRESSION, SCRIPT }
 
-internal fun conditionAt(draft: AutomationDraft, ref: TextRef): String? =
-	(draft.stepAt(ref.key) as? StepDraft.If)?.condition?.takeIf { ref.param == CONDITION }
+internal fun conditionAt(draft: AutomationDraft, ref: TextRef): String? = when (val step = draft.stepAt(ref.key)) {
+	is StepDraft.If -> step.condition
+	is StepDraft.Loop -> step.condition.orEmpty()
+	else -> null
+}?.takeIf { ref.param == CONDITION }
+
+internal fun AutomationDraft.withCondition(key: String, text: String): AutomationDraft = withStep(key) { held ->
+	when (held) {
+		is StepDraft.If -> held.copy(condition = text)
+		is StepDraft.Loop -> held.copy(condition = text)
+		else -> held
+	}
+}
 
 /** Expression page, no preview. */
 internal data class ExpressionAt(val title: String, val text: String)
@@ -70,6 +84,12 @@ internal fun expressionAt(draft: AutomationDraft, ref: TextRef): ExpressionAt? =
 	is StepDraft.Switch -> ExpressionAt("Subject", step.subject).takeIf { ref.param == SUBJECT }
 	is StepDraft.Variable -> ExpressionAt("Value", step.value).takeIf { ref.param == VALUE }
 	is StepDraft.Await -> ExpressionAt("Task", step.task).takeIf { ref.param == TASK }
+	is StepDraft.Loop -> when (ref.param) {
+		LIST -> ExpressionAt("List", step.list.orEmpty())
+		INIT -> ExpressionAt("Initializer", step.init?.text.orEmpty())
+		INCREMENT -> ExpressionAt("Increment", step.increment?.text.orEmpty())
+		else -> null
+	}
 	else -> null
 }
 
@@ -78,6 +98,9 @@ internal fun AutomationDraft.withExpression(ref: TextRef, text: String): Automat
 		held is StepDraft.Switch && ref.param == SUBJECT -> held.copy(subject = text)
 		held is StepDraft.Variable && ref.param == VALUE -> held.copy(value = text)
 		held is StepDraft.Await && ref.param == TASK -> held.copy(task = text)
+		held is StepDraft.Loop && ref.param == LIST -> held.copy(list = text)
+		held is StepDraft.Loop && ref.param == INIT -> held.copy(init = AssignDraft(text, held.init?.read))
+		held is StepDraft.Loop && ref.param == INCREMENT -> held.copy(increment = AssignDraft(text, held.increment?.read))
 		else -> held
 	}
 }
@@ -93,6 +116,7 @@ internal fun setVariablesHere(steps: List<StepDraft>, key: String): List<Variabl
 			is StepDraft.Action -> listOf(step.result to "Variable")
 			is StepDraft.Await -> listOf(step.name to "Variable")
 			is StepDraft.Start -> listOf(step.name to "Task")
+			is StepDraft.Loop -> loopVariables(step).map { it to "Variable" }
 			is StepDraft.ScriptOnly -> listOfNotNull(
 				when (val held = step.step) {
 					is FunctionStep.Variable -> held.name

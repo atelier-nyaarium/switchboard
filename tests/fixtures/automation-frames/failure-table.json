@@ -311,6 +311,108 @@
 			"visits": [[0]],
 			"caught": [null],
 			"end": { "end": "failed", "code": "unread" }
+		},
+		{
+			"name": "a loop's body ends at its loop's turn again, and a loop that takes no side moves on",
+			"body": [{ "kind": "loop", "steps": [{ "kind": "action" }, { "kind": "action" }] }, { "kind": "action" }],
+			"events": [
+				{ "how": "took", "side": "loop" },
+				{ "how": "done" },
+				{ "how": "done" },
+				{ "how": "took", "side": "loop" },
+				{ "how": "done" },
+				{ "how": "done" },
+				{ "how": "took", "side": null },
+				{ "how": "done" }
+			],
+			"visits": [[0], [0, "loop", 0], [0, "loop", 1], [0], [0, "loop", 0], [0, "loop", 1], [0], [1]],
+			"caught": [null, null, null, null, null, null, null, null],
+			"end": { "end": "done" }
+		},
+		{
+			"name": "a loop with an empty body takes its turn again",
+			"body": [{ "kind": "loop", "steps": [] }],
+			"events": [
+				{ "how": "took", "side": "loop" },
+				{ "how": "took", "side": "loop" },
+				{ "how": "took", "side": null }
+			],
+			"visits": [[0], [0], [0]],
+			"caught": [null, null, null],
+			"end": { "end": "done" }
+		},
+		{
+			"name": "a continue goes to its loop's turn, and a break leaves the loop for the step after it",
+			"body": [
+				{
+					"kind": "loop",
+					"steps": [
+						{ "kind": "if", "steps": [{ "kind": "continue" }] },
+						{ "kind": "break" },
+						{ "kind": "action" }
+					]
+				},
+				{ "kind": "action" }
+			],
+			"events": [
+				{ "how": "took", "side": "loop" },
+				{ "how": "took", "side": "then" },
+				{ "how": "continue" },
+				{ "how": "took", "side": "loop" },
+				{ "how": "took", "side": null },
+				{ "how": "break" },
+				{ "how": "done" }
+			],
+			"visits": [[0], [0, "loop", 0], [0, "loop", 0, "then", 0], [0], [0, "loop", 0], [0, "loop", 1], [1]],
+			"caught": [null, null, null, null, null, null, null],
+			"end": { "end": "done" }
+		},
+		{
+			"name": "a break leaves only the loop around it, and the outer loop takes its turn again",
+			"body": [{ "kind": "loop", "steps": [{ "kind": "loop", "steps": [{ "kind": "break" }] }] }],
+			"events": [
+				{ "how": "took", "side": "loop" },
+				{ "how": "took", "side": "loop" },
+				{ "how": "break" },
+				{ "how": "took", "side": null }
+			],
+			"visits": [[0], [0, "loop", 0], [0, "loop", 0, "loop", 0], [0]],
+			"caught": [null, null, null, null],
+			"end": { "end": "done" }
+		},
+		{
+			"name": "a failure in a loop's body is noted and the pass carries on; a try around the loop catches it and leaves the loop",
+			"body": [
+				{
+					"kind": "try",
+					"steps": [{ "kind": "loop", "steps": [{ "kind": "action" }, { "kind": "action" }] }],
+					"catch": [{ "kind": "action" }]
+				},
+				{ "kind": "loop", "steps": [{ "kind": "action" }] }
+			],
+			"events": [
+				{ "how": "took", "side": "try" },
+				{ "how": "took", "side": "loop" },
+				{ "how": "failed", "failure": { "code": "refused", "message": "m" } },
+				{ "how": "done" },
+				{ "how": "took", "side": "loop" },
+				{ "how": "failed", "failure": { "code": "timeout", "message": "m" } },
+				{ "how": "took", "side": null }
+			],
+			"visits": [[0], [0, "try", 0], [0, "try", 0, "loop", 0], [0, "catch", 0], [1], [1, "loop", 0], [1]],
+			"caught": [null, null, null, { "by": [0], "code": "refused" }, null, null, null],
+			"end": { "end": "failed", "code": "timeout" }
+		},
+		{
+			"name": "a throw in a loop's body ends the frame, and a return ends it done",
+			"body": [{ "kind": "loop", "steps": [{ "kind": "throw" }] }, { "kind": "action" }],
+			"events": [
+				{ "how": "took", "side": "loop" },
+				{ "how": "thrown", "failure": { "code": "thrown", "message": "m" } }
+			],
+			"visits": [[0], [0, "loop", 0]],
+			"caught": [null, null],
+			"end": { "end": "failed", "code": "thrown" }
 		}
 	]
 }

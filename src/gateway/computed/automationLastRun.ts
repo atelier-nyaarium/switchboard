@@ -73,6 +73,7 @@ const stepOf = (fire: Fire, path: string, step: Step, ports: LastRunPorts, stamp
 		...(reason ? { reason: reason.slice(0, LAST_STEP_REASON_MAX) } : {}),
 		...(step.side ? { side: step.side } : {}),
 		...(step.case === undefined ? {} : { case: step.case }),
+		...(step.passes === undefined ? {} : { passes: step.passes }),
 		...(step.read ? { value: step.read } : {}),
 		...(fn ? { function: fn } : {}),
 		...(startMs !== undefined ? { startMs } : {}),

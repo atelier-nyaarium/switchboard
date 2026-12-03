@@ -73,7 +73,7 @@ export type WalkHandlers<E extends WalkEntry, R> = {
 };
 
 /** Concurrent `parallel` and `start`. */
-export const SIDES = ["then", "else", "try", "catch", "parallel", "start"] as const;
+export const SIDES = ["then", "else", "try", "catch", "parallel", "start", "loop"] as const;
 type Fixed = (typeof SIDES)[number];
 
 interface StepKindRow {
@@ -89,6 +89,7 @@ export const STEP_KINDS = {
 	action: { label: "Action", sides: [], steering: false },
 	if: { label: "If", sides: ["then", "else"], steering: true },
 	switch: { label: "Switch", sides: "cases", steering: true },
+	loop: { label: "Loop", sides: ["loop"], steering: true },
 	variable: { label: "Variable", sides: [], steering: true },
 	run_function: { label: "Run function", sides: [], steering: false },
 	wait: { label: "Wait", sides: [], steering: true },
@@ -97,6 +98,8 @@ export const STEP_KINDS = {
 	parallel: { label: "Parallel", sides: ["parallel"], steering: true },
 	start: { label: "Start task", sides: ["start"], steering: true },
 	await: { label: "Await task", sides: [], steering: true },
+	break: { label: "Break", sides: [], steering: true },
+	continue: { label: "Continue", sides: [], steering: true },
 	return: { label: "Return", sides: [], steering: true },
 	comment: { label: "Comment", sides: [], steering: true },
 	unparsed: { label: "Script with errors", sides: [], steering: true },
@@ -170,6 +173,7 @@ const fieldOf = (side: Fixed): "steps" | "else" | "catch" => {
 		case "try":
 		case "parallel":
 		case "start":
+		case "loop":
 			return "steps";
 		case "else":
 			return "else";

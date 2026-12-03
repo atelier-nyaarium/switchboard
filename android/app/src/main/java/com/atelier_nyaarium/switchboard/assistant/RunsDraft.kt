@@ -492,5 +492,5 @@ private fun stepAction(draft: StepDraft, offer: AutomationOffer): AutomationActi
 	}
 	is StepDraft.If, is StepDraft.Try, is StepDraft.Switch, is StepDraft.Wait, is StepDraft.Return, is StepDraft.Comment,
 	is StepDraft.RunFunction, is StepDraft.Variable, is StepDraft.Parallel, is StepDraft.Start, is StepDraft.Await,
-	is StepDraft.Throw, is StepDraft.ScriptOnly -> null
+	is StepDraft.Throw, is StepDraft.ScriptOnly, is StepDraft.Loop, is StepDraft.Break, is StepDraft.Continue -> null
 }

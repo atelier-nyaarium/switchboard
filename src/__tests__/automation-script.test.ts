@@ -112,6 +112,28 @@ const CANONICAL: Record<string, FunctionStep[]> = {
 			catch: [tell("It failed: {e}")],
 		},
 	],
+	"every loop": [
+		{
+			kind: "loop",
+			mode: "while",
+			condition: "count < 3",
+			steps: [
+				{ kind: "if", condition: "armed", steps: [{ kind: "break" }], else: [{ kind: "continue" }] },
+				{ kind: "variable", name: "count", value: expr("count + 1") },
+			],
+		},
+		{ kind: "loop", mode: "do_while", condition: "count > 0", steps: [{ kind: "wait", minutes: lit(1) }] },
+		{
+			kind: "loop",
+			mode: "for",
+			init: { name: "i", value: lit(0) },
+			condition: "i < 3",
+			increment: { name: "i", value: expr("i + 1") },
+			steps: [{ kind: "comment", text: "each pass" }],
+		},
+		{ kind: "loop", mode: "for", condition: "armed" },
+		{ kind: "loop", mode: "each", name: "item", list: "items", steps: [{ kind: "return" }] },
+	],
 	"values of each kind": [
 		{ kind: "variable", name: "count", value: lit(3) },
 		{ kind: "variable", name: "low", value: lit(-0.5) },
@@ -240,6 +262,40 @@ describe("a call in script", () => {
 });
 
 describe("a function's steps as script", () => {
+	it("prints each loop as its own form", () => {
+		expect(print(CANONICAL["every loop"] as FunctionStep[])).toBe(
+			[
+				"while (count < 3) {",
+				"\tif (armed) {",
+				"\t\tbreak",
+				"\t} else {",
+				"\t\tcontinue",
+				"\t}",
+				"\tcount = count + 1",
+				"}",
+				"do {",
+				"\twait(1)",
+				"} while (count > 0)",
+				"for (i = 0; i < 3; i = i + 1) {",
+				"\t// each pass",
+				"}",
+				"for (; armed;) {",
+				"}",
+				"for (item in items) {",
+				"\treturn",
+				"}",
+			].join("\n"),
+		);
+	});
+
+	it("refuses a loop's header it cannot read, and a do with no while", () => {
+		const refused = (source: string) => read(source).issues?.length ?? 0;
+
+		expect(
+			["for (i = 0) {\n}", "for (in items) {\n}", "do {\n}", "while {\n}", "while (true)"].map(refused),
+		).toEqual([1, 1, 1, 1, 1]);
+	});
+
 	it("prints the layout the phone shows", () => {
 		expect(print(CANONICAL["every statement"] as FunctionStep[])).toBe(
 			[
@@ -851,6 +907,29 @@ function drawn(seed: number): FunctionStep[] {
 				nested
 					? { kind: "start", ...(draw.chance(0.5) ? { as: "task" } : {}), steps: list(depth + 1, 2) }
 					: { kind: "return" },
+			() => draw.pick<FunctionStep>([{ kind: "break" }, { kind: "continue" }]),
+			() => {
+				if (!nested) return { kind: "break" };
+				const steps = list(depth + 1, 3);
+				const assign = () => ({ name: draw.pick(NAMES), value: value() });
+				return draw.pick<() => FunctionStep>([
+					() => ({
+						kind: "loop",
+						mode: draw.pick(["while", "do_while"]),
+						condition: draw.pick(EXPRESSIONS),
+						steps,
+					}),
+					() => ({
+						kind: "loop",
+						mode: "for",
+						...(draw.chance(0.7) ? { init: assign() } : {}),
+						condition: draw.pick(EXPRESSIONS),
+						...(draw.chance(0.7) ? { increment: assign() } : {}),
+						steps,
+					}),
+					() => ({ kind: "loop", mode: "each", name: draw.pick(NAMES), list: draw.pick(EXPRESSIONS), steps }),
+				])();
+			},
 			() => ({
 				kind: "await",
 				task: draw.pick(["task", "all(task)", "any(task, task)"]),

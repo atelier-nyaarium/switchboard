@@ -100,6 +100,8 @@ internal fun sidesOf(step: FunctionStep): List<Pair<Side, List<FunctionStep>>> =
 	is FunctionStep.Try -> listOf(Side.Body to step.steps, Side.Catch to step.catch)
 	is FunctionStep.Parallel -> listOf(Side.Body to step.steps)
 	is FunctionStep.Start -> listOf(Side.Body to step.steps)
+	is FunctionStep.Loop -> listOf(Side.Body to step.steps.orEmpty())
+	FunctionStep.Break, FunctionStep.Continue,
 	is FunctionStep.Action, is FunctionStep.Return, is FunctionStep.Throw, is FunctionStep.Variable, is FunctionStep.Await,
 	is FunctionStep.Wait, is FunctionStep.Comment, is FunctionStep.Unparsed, is FunctionStep.RunFunction, is FunctionStep.Unknown -> emptyList()
 }

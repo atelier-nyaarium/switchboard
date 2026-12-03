@@ -30,7 +30,9 @@ const bounded = (member: string): string => {
 export const memberOf = (automation: string, ...parts: (string | number)[]): string =>
 	bounded([MEMBER_HEAD, automation, ...parts].join(":"));
 
-export const stepMember = (member: string, path: string): string => bounded(`${member}:${path}`);
+/** `pass`: a loop tells again. */
+export const stepMember = (member: string, path: string, pass = 0): string =>
+	bounded(pass === 0 ? `${member}:${path}` : `${member}:${path}#${pass}`);
 
 /** Ids hold no colon, and a digest keeps the head. */
 export function ownerOf(member: string): string | null {

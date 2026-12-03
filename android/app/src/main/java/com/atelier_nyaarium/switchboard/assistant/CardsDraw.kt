@@ -238,8 +238,10 @@ private class CardsDrawer(
 				side(step.key, Side.Catch, step.catch, path, depth)
 		is StepDraft.Parallel -> parallelRows(step, path, depth)
 		is StepDraft.Start -> side(step.key, Side.Body, step.steps, path, depth)
+		is StepDraft.Loop -> side(step.key, Side.Body, step.steps, path, depth)
 		is StepDraft.Action, is StepDraft.Wait, is StepDraft.Return, is StepDraft.Comment, is StepDraft.RunFunction,
-		is StepDraft.Variable, is StepDraft.Await, is StepDraft.Throw, is StepDraft.ScriptOnly -> emptyList()
+		is StepDraft.Variable, is StepDraft.Await, is StepDraft.Throw, is StepDraft.ScriptOnly, is StepDraft.Break,
+		is StepDraft.Continue -> emptyList()
 	}
 
 	private fun parallelRows(step: StepDraft.Parallel, path: String, depth: Int): List<CardRow> {
@@ -322,6 +324,9 @@ internal fun freshStatement(kind: String): StepDraft? = when (servedKind(kind)) 
 	Protocol.Wire.StepKind.START -> StepDraft.Start(freshKey(), "", emptyList())
 	Protocol.Wire.StepKind.AWAIT -> StepDraft.Await(freshKey(), "", "")
 	Protocol.Wire.StepKind.THROW -> StepDraft.Throw(freshKey(), "")
+	Protocol.Wire.StepKind.LOOP -> StepDraft.Loop(freshKey(), LoopMode.WHILE, "", null, null, null, null, emptyList())
+	Protocol.Wire.StepKind.BREAK -> StepDraft.Break(freshKey())
+	Protocol.Wire.StepKind.CONTINUE -> StepDraft.Continue(freshKey())
 	Protocol.Wire.StepKind.ACTION, Protocol.Wire.StepKind.UNPARSED, null -> null
 }
 
@@ -330,12 +335,43 @@ internal data class SlotOffers(val actions: List<ActionOffer>, val statements: L
 	val empty: Boolean get() = actions.isEmpty() && statements.isEmpty()
 }
 
-internal fun slotOffers(draft: AutomationDraft, offer: AutomationOffer, slot: CardRow.AddSlot): SlotOffers {
+internal fun slotOffers(draft: AutomationDraft, offer: AutomationOffer, slot: CardRow.AddSlot, tree: String? = null): SlotOffers {
 	if (slot.full) return SlotOffers(emptyList(), emptyList())
 	val plainOnly = offer.functions == null || (!unnamedServed(offer) && draft.runs is RunsHead.Unnamed)
 	val capped = plainOnly && draft.steps.size >= MAX_ACTIONS
 	val actions = if (capped) emptyList() else offer.actions.filter { freshAction(it.kind, offer) != null }
-	return SlotOffers(actions, statementsOffered(draft, offer))
+	val around = loopAround(draft.stepsOf(tree), slot.slot)
+	val statements = statementsOffered(draft, offer).filter { statement ->
+		when (servedKind(statement.kind)) {
+			Protocol.Wire.StepKind.BREAK, Protocol.Wire.StepKind.CONTINUE -> around.leavable
+			Protocol.Wire.StepKind.START -> !around.inLoop
+			else -> true
+		}
+	}
+	return SlotOffers(actions, statements)
+}
+
+/** `leavable`: a loop holds it with no branch between. */
+internal data class LoopAround(val inLoop: Boolean, val leavable: Boolean)
+
+/** A branch cannot leave the loop around it. */
+internal fun loopAround(steps: List<StepDraft>, slot: Slot): LoopAround {
+	var inLoop = false
+	var leavable = false
+	var branched = false
+	var at = slot.parent
+	while (at != null) {
+		when (findStep(steps, at)) {
+			is StepDraft.Loop -> {
+				inLoop = true
+				if (!branched) leavable = true
+			}
+			is StepDraft.Parallel, is StepDraft.Start -> branched = true
+			else -> Unit
+		}
+		at = parentOf(steps, at)
+	}
+	return LoopAround(inLoop, leavable)
 }
 
 /** Names a run sets, plus `e`. */
@@ -364,6 +400,9 @@ private fun statementKind(step: StepDraft): Protocol.Wire.StepKind? = when (step
 	is StepDraft.Start -> Protocol.Wire.StepKind.START
 	is StepDraft.Await -> Protocol.Wire.StepKind.AWAIT
 	is StepDraft.Throw -> Protocol.Wire.StepKind.THROW
+	is StepDraft.Loop -> Protocol.Wire.StepKind.LOOP
+	is StepDraft.Break -> Protocol.Wire.StepKind.BREAK
+	is StepDraft.Continue -> Protocol.Wire.StepKind.CONTINUE
 	is StepDraft.Action, is StepDraft.ScriptOnly -> null
 }
 
@@ -423,6 +462,8 @@ internal fun lastLineOf(drawn: StepDraft, step: AutomationLastStep?): ValueLine?
 	return when (Protocol.Wire.RunOutcome.entries.find { it.wire == step.outcome }) {
 		null -> ValueLine(if (step.outcome == null) "Started" else "Last run: ${step.outcome}$reason")
 		Protocol.Wire.RunOutcome.DONE -> when {
+			step.passes != null && drawn is StepDraft.Loop ->
+				ValueLine("Last run looped: ", "${step.passes}", ValueType.NUMBER, if (step.passes == 1L) " time" else " times")
 			step.case != null -> (drawn as? StepDraft.Switch)?.let { caseRunLine(it, step.case.toInt(), step.value) } ?: ValueLine("Last run: Done")
 			step.side == "then" -> ValueLine("Last run evaluated: ", "true", ValueType.BOOLEAN)
 			step.side == "else" -> ValueLine("Last run evaluated: ", "false", ValueType.BOOLEAN)
@@ -453,8 +494,9 @@ internal fun cardHint(step: StepDraft, offer: AutomationOffer, valueNames: Set<S
 	is StepDraft.Variable -> nameHint(step.name)
 	is StepDraft.Start -> nameHint(step.name)
 	is StepDraft.Await -> nameHint(step.name)
+	is StepDraft.Loop -> loopVariables(step).firstNotNullOfOrNull(::nameHint)
 	is StepDraft.If, is StepDraft.Try, is StepDraft.Switch, is StepDraft.Return, is StepDraft.Comment, is StepDraft.Parallel,
-	is StepDraft.Throw, is StepDraft.ScriptOnly -> null
+	is StepDraft.Throw, is StepDraft.ScriptOnly, is StepDraft.Break, is StepDraft.Continue -> null
 }
 
 private fun nameHint(name: String): String? = name.takeIf { it.isNotBlank() && !nameFits(it) }?.let { paramIssueLine(ParamIssue.INVALID) }

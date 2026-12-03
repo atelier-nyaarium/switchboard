@@ -193,7 +193,7 @@ object Protocol {
 
 		val CONSOLE_INSTANT_KEYS: Set<String> = setOf("at", "heardAt", "lastAt", "firedAt", "readAt", "lastSuccessAt", "nextPollAt")
 
-		val SCRIPT_RESERVED: Set<String> = setOf("if", "else", "switch", "case", "default", "try", "catch", "return", "throw", "wait", "parallel", "start", "await", "all", "any")
+		val SCRIPT_RESERVED: Set<String> = setOf("if", "else", "switch", "case", "default", "try", "catch", "while", "do", "for", "break", "continue", "return", "throw", "wait", "parallel", "start", "await", "all", "any")
 
 		enum class ConsoleCompletes(val wire: String) {
 			DEVICES("devices"),
@@ -243,6 +243,7 @@ object Protocol {
 			ACTION("action"),
 			IF("if"),
 			SWITCH("switch"),
+			LOOP("loop"),
 			VARIABLE("variable"),
 			RUN_FUNCTION("run_function"),
 			WAIT("wait"),
@@ -251,6 +252,8 @@ object Protocol {
 			PARALLEL("parallel"),
 			START("start"),
 			AWAIT("await"),
+			BREAK("break"),
+			CONTINUE("continue"),
 			RETURN("return"),
 			COMMENT("comment"),
 			UNPARSED("unparsed"),
@@ -3090,6 +3093,32 @@ sealed class FunctionStep {
 	) : FunctionStep()
 
 	@Serializable
+	@SerialName("loop")
+	data class Loop(
+		val mode: String,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val condition: String? = null,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val init: LoopAssign? = null,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val increment: LoopAssign? = null,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val name: String? = null,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val list: String? = null,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val steps: List<FunctionStep>? = null,
+	) : FunctionStep()
+
+	@Serializable
+	@SerialName("break")
+	data object Break : FunctionStep()
+
+	@Serializable
+	@SerialName("continue")
+	data object Continue : FunctionStep()
+
+	@Serializable
 	@SerialName("return")
 	data object Return : FunctionStep()
 
@@ -3154,6 +3183,9 @@ object FunctionStepSerializer : KSerializer<FunctionStep> {
 				"parallel" -> input.json.decodeFromJsonElement(FunctionStep.Parallel.serializer(), body)
 				"start" -> input.json.decodeFromJsonElement(FunctionStep.Start.serializer(), body)
 				"await" -> input.json.decodeFromJsonElement(FunctionStep.Await.serializer(), body)
+				"loop" -> input.json.decodeFromJsonElement(FunctionStep.Loop.serializer(), body)
+				"break" -> input.json.decodeFromJsonElement(FunctionStep.Break.serializer(), body)
+				"continue" -> input.json.decodeFromJsonElement(FunctionStep.Continue.serializer(), body)
 				"return" -> input.json.decodeFromJsonElement(FunctionStep.Return.serializer(), body)
 				"throw" -> input.json.decodeFromJsonElement(FunctionStep.Throw.serializer(), body)
 				"variable" -> input.json.decodeFromJsonElement(FunctionStep.Variable.serializer(), body)
@@ -3179,6 +3211,9 @@ object FunctionStepSerializer : KSerializer<FunctionStep> {
 			is FunctionStep.Parallel -> tagged("parallel", output.json.encodeToJsonElement(FunctionStep.Parallel.serializer(), value))
 			is FunctionStep.Start -> tagged("start", output.json.encodeToJsonElement(FunctionStep.Start.serializer(), value))
 			is FunctionStep.Await -> tagged("await", output.json.encodeToJsonElement(FunctionStep.Await.serializer(), value))
+			is FunctionStep.Loop -> tagged("loop", output.json.encodeToJsonElement(FunctionStep.Loop.serializer(), value))
+			is FunctionStep.Break -> tagged("break", output.json.encodeToJsonElement(FunctionStep.Break.serializer(), value))
+			is FunctionStep.Continue -> tagged("continue", output.json.encodeToJsonElement(FunctionStep.Continue.serializer(), value))
 			is FunctionStep.Return -> tagged("return", output.json.encodeToJsonElement(FunctionStep.Return.serializer(), value))
 			is FunctionStep.Throw -> tagged("throw", output.json.encodeToJsonElement(FunctionStep.Throw.serializer(), value))
 			is FunctionStep.Variable -> tagged("variable", output.json.encodeToJsonElement(FunctionStep.Variable.serializer(), value))
@@ -5547,6 +5582,12 @@ data class SwitchCase(
 )
 
 @Serializable
+data class LoopAssign(
+	val name: String,
+	val value: StepArg,
+)
+
+@Serializable
 data class AutomationSaveRunFunction(
 	val id: String,
 	val body: AutomationFunction,
@@ -5936,6 +5977,8 @@ data class AutomationLastStep(
 	val side: String? = null,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val case: Long? = null,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val passes: Long? = null,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val value: ShownValue? = null,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)

@@ -391,7 +391,7 @@ private fun DrawScope.drawNode(
 			}
 			drawRoundRect(fill, topLeft, size, corner, alpha = alpha)
 			drawRoundRect(colour, topLeft, size, corner, alpha = alpha, style = outline)
-			val mark = if (role == FlowRole.FUNCTION) "$FUNCTION_MARK " else ""
+			val mark = if (node.key is FlowKey.Function) "$FUNCTION_MARK " else ""
 			val room = ((box.width - FlowSize.PILL_PAD) * k).toInt().coerceAtLeast(1)
 			val label = measurer.measure(mark + node.label, style.copy(color = textColour), maxLines = if (role == FlowRole.AUTOMATION) 2 else 1, overflow = TextOverflow.Ellipsis, constraints = Constraints(maxWidth = room + if (mark.isEmpty()) 0 else (FlowSize.MARK * k).toInt()))
 			drawText(label, alpha = alpha, topLeft = Offset(center.x - label.size.width / 2f, center.y - label.size.height / 2f))

@@ -38,7 +38,8 @@ internal fun runTargets(steps: List<StepDraft>): List<String> = everyStep(steps)
 		is StepDraft.RunFunction -> listOf(step.function)
 		is StepDraft.ScriptOnly -> functionsRunIn(listOf(step.step))
 		is StepDraft.Action, is StepDraft.If, is StepDraft.Try, is StepDraft.Switch, is StepDraft.Wait, is StepDraft.Return,
-		is StepDraft.Comment, is StepDraft.Variable, is StepDraft.Parallel, is StepDraft.Start, is StepDraft.Await, is StepDraft.Throw -> emptyList()
+		is StepDraft.Comment, is StepDraft.Variable, is StepDraft.Parallel, is StepDraft.Start, is StepDraft.Await, is StepDraft.Throw,
+		is StepDraft.Loop, is StepDraft.Break, is StepDraft.Continue -> emptyList()
 	}
 }.filter { it.isNotBlank() }
 

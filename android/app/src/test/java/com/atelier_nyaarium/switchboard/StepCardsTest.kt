@@ -505,7 +505,7 @@ class StepCardsTest {
 		assertTrue(slotOffers(full, older, top).empty)
 		val served = slotOffers(full, FN_OFFER, top)
 		assertTrue(served.actions.isNotEmpty())
-		assertEquals(listOf("if", "switch", "variable", "run_function", "wait", "try", "throw", "parallel", "start", "await", "return", "comment"), served.statements.map { it.kind })
+		assertEquals(listOf("if", "switch", "loop", "variable", "run_function", "wait", "try", "throw", "parallel", "start", "await", "return", "comment"), served.statements.map { it.kind })
 		assertTrue(slotOffers(full, FN_OFFER, top.copy(full = true)).empty)
 	}
 

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { composeAutomations } from "../gateway/compose/composeAutomations.js";
-import type { Fire } from "../gateway/computed/automationFires.js";
+import { type Fire, RUN_PASSES_BURST } from "../gateway/computed/automationFires.js";
 import { type LastRuns, recorded } from "../gateway/computed/automationLastRun.js";
 import { QUEUE_FULL, QUEUE_MAX_EVENTS } from "../gateway/computed/automationOutbox.js";
 import {
@@ -19,6 +19,7 @@ import {
 	type AutomationPlaceholders,
 	CONDITION_UNREAD,
 	NEWER_SET,
+	NOT_A_LIST,
 	NOT_TRUE_OR_FALSE,
 	STEP_UNFIT,
 	SUBJECT_UNREAD,
@@ -32,7 +33,9 @@ import {
 	FUNCTION_GONE,
 	FUNCTION_LOOPS,
 	FUNCTION_UNREAD,
+	NOT_IN_LOOP,
 	RETURN_IN_BRANCH,
+	START_IN_LOOP,
 	TOO_WIDE,
 	UNPARSED_ALONE,
 	VARIABLE_TAKEN,
@@ -2535,5 +2538,248 @@ describe("a script saved with errors", () => {
 			said([{ kind: "try", steps: [unparsed], catch: [] }]),
 			said([unparsed]),
 		]).toEqual([UNPARSED_ALONE, UNPARSED_ALONE, "stored"]);
+	});
+});
+
+describe("a loop", () => {
+	const set = (name: string, text: string) => ({ kind: "variable" as const, name, value: expr(text) });
+	const assign = (name: string, text: string) => ({ name, value: expr(text) });
+	const when = (condition: string, ...steps: AutomationFunctionInput["steps"]) =>
+		({ kind: "if", condition, steps }) as const;
+	const each = (name: string, list: string, ...steps: AutomationFunctionInput["steps"]) =>
+		({ kind: "loop", mode: "each", name, list, steps }) as const;
+	const loopOf = (w: ReturnType<typeof world>) =>
+		w.automations.lastRun("warm")?.steps.find((step) => step.kind === "loop");
+
+	it("repeats its body while its condition holds, then carries on after it", async () => {
+		const w = world();
+		w.save(pointing(hourly), [
+			set("i", "0"),
+			{ kind: "loop", mode: "while", condition: "i < 3", steps: [ifttt("pass", "{i}"), set("i", "i + 1")] },
+			ifttt("after", "{i}"),
+		]);
+		await w.later(HOUR);
+
+		expect(w.effects).toEqual(["ifttt:pass:0", "ifttt:pass:1", "ifttt:pass:2", "ifttt:after:3"]);
+		expect(loopOf(w)).toMatchObject({ outcome: "done", passes: 3 });
+	});
+
+	it("runs a do while's body once before it reads its condition", async () => {
+		const w = world();
+		w.save(pointing(hourly), [
+			{ kind: "loop", mode: "do_while", condition: "false", steps: [ifttt("once")] },
+			{ kind: "loop", mode: "while", condition: "false", steps: [ifttt("never")] },
+		]);
+		await w.later(HOUR);
+
+		expect(w.effects).toEqual(["ifttt:once"]);
+	});
+
+	it("sets a for loop's variable before its first pass and after each one, and continue skips to the next", async () => {
+		const w = world();
+		w.save(pointing(hourly), [
+			{
+				kind: "loop",
+				mode: "for",
+				init: assign("i", "0"),
+				condition: "i < 4",
+				increment: assign("i", "i + 1"),
+				steps: [when("i == 1", { kind: "continue" }), when("i == 3", { kind: "break" }), ifttt("n", "{i}")],
+			},
+			ifttt("after", "{i}"),
+		]);
+		await w.later(HOUR);
+
+		expect(w.effects).toEqual(["ifttt:n:0", "ifttt:n:2", "ifttt:after:3"]);
+	});
+
+	it("hands a for each one item a pass from the list as first read, and break leaves only the loop around it", async () => {
+		const w = world();
+		w.save(pointing(hourly), [
+			set("rows", '["a", "b"]'),
+			each(
+				"row",
+				"rows",
+				set("rows", "[]"),
+				each("n", "[1, 2, 3]", when("n == 2", { kind: "break" }), ifttt("at", "{row}{n}")),
+			),
+			each("none", "[]", ifttt("never")),
+			ifttt("after"),
+		]);
+		await w.later(HOUR);
+
+		expect(w.effects).toEqual(["ifttt:at:a1", "ifttt:at:b1", "ifttt:after"]);
+	});
+
+	it("fails a for each over what is no list, and the steps after it still run", async () => {
+		const w = world();
+		w.save(pointing(hourly), [each("row", "5", ifttt("never")), ifttt("after")]);
+		await w.later(HOUR);
+
+		expect(w.effects).toEqual(["ifttt:after"]);
+		expect(w.rows()).toContainEqual(["loop", "failed", NOT_A_LIST]);
+	});
+
+	it("tells the assistant on every pass", async () => {
+		const w = world();
+		w.save(pointing(hourly), [
+			each("n", "[1, 2, 3]", {
+				kind: "action",
+				action: "tell_assistant",
+				args: { when: lit("now"), message: filled("pass {n}") },
+			}),
+		]);
+		await w.later(HOUR);
+
+		expect(w.automations.outbox.events().map((held) => held.fields.message)).toEqual([
+			"pass 1",
+			"pass 2",
+			"pass 3",
+		]);
+	});
+
+	it("carries on past a failed step, catches afresh on each pass, and ends at a throw", async () => {
+		const w = world();
+		w.answer((effect) => (effect === "ifttt:bad" ? { word: "refused" } : { word: "done" }));
+		w.save(pointing(hourly), [
+			each("n", "[1, 2]", ifttt("bad"), {
+				kind: "try",
+				steps: [when("n == 2", { kind: "throw", text: "second" }), ifttt("ok", "{n}")],
+				catch: [ifttt("caught", "{e}")],
+			}),
+			each("n", "[1, 2]", ifttt("once"), { kind: "throw" }),
+			ifttt("never"),
+		]);
+		await w.later(HOUR);
+
+		expect(w.effects).toEqual(["ifttt:bad", "ifttt:ok:1", "ifttt:bad", "ifttt:caught:second", "ifttt:once"]);
+	});
+
+	it("reads a call's answer again on each pass, as its condition does", async () => {
+		const w = world();
+		let left = 3;
+		w.answer((effect) =>
+			effect === "mcp:queue" ? { word: "done", value: { backlog: left-- } } : { word: "done" },
+		);
+		w.save(pointing(hourly), [
+			call("queue", undefined, "now"),
+			{
+				kind: "loop",
+				mode: "while",
+				condition: "now.backlog > 1",
+				steps: [{ kind: "wait", minutes: lit(1) }, call("queue", undefined, "now")],
+			},
+			ifttt("caught_up", "{now.backlog}"),
+		]);
+		await w.later(HOUR);
+		const waiting = [...w.effects];
+		await w.later(60_000);
+		await w.later(60_000);
+
+		expect(waiting).toEqual(["mcp:queue:{}"]);
+		expect(w.effects).toEqual(["mcp:queue:{}", "mcp:queue:{}", "mcp:queue:{}", "ifttt:caught_up:1"]);
+	});
+
+	it("goes on from the pass it was in after a restart", async () => {
+		const w = world();
+		w.save(pointing(hourly), [
+			each("n", "[1, 2, 3]", { kind: "wait", minutes: lit(1) }, ifttt("n", "{n}")),
+			ifttt("after"),
+		]);
+		await w.later(HOUR);
+		await w.later(60_000);
+		w.restartWith((rows) => rows);
+		await w.later(60_000);
+		await w.later(60_000);
+
+		expect(w.effects).toEqual(["ifttt:n:1", "ifttt:n:2", "ifttt:n:3", "ifttt:after"]);
+	});
+
+	it("keeps a for loop's assignment though its condition cannot be read", async () => {
+		const w = world();
+		w.save(pointing(hourly), [
+			{ kind: "loop", mode: "for", init: assign("i", "7"), condition: "1", steps: [ifttt("never")] },
+			ifttt("after", "{i}"),
+		]);
+		await w.later(HOUR);
+
+		expect(w.effects).toEqual(["ifttt:after:7"]);
+	});
+
+	it("enters a function it runs afresh on each pass, and its last run goes when that function changes", async () => {
+		const w = world();
+		const shown = () => w.automations.listing().automations.find((row) => row.id === "warm")?.lastRun;
+		const saved = (base: number, sound: string) =>
+			w.automations.saveOp({
+				automationId: "warm",
+				automation: AutomationSchema.parse(pointing(hourly)),
+				automationBase: base,
+				function: {
+					as: "edit",
+					id: "warm-up",
+					body: FunctionSchema.parse({
+						name: "Warm up",
+						params: room,
+						steps: [
+							each("n", "[1, 2]", { kind: "run_function", function: "ring", args: { times: expr("n") } }),
+						],
+					}),
+					base,
+				},
+				runFunctions: [
+					{
+						id: "ring",
+						body: FunctionSchema.parse({
+							name: "Ring",
+							params: [{ name: "times", type: "number" }],
+							steps: [set("twice", "times * 2"), ifttt(sound, "{twice}")],
+						}),
+						base,
+					},
+				],
+				confirmed: true,
+			});
+		saved(0, "ring");
+		await w.later(HOUR);
+		const before = shown();
+		const edited = saved(1, "chime");
+
+		expect(w.effects).toEqual(["ifttt:ring:2", "ifttt:ring:4"]);
+		expect([edited.stored, before === undefined, shown()]).toEqual([true, false, undefined]);
+	});
+
+	it("paces a loop that spins, and it runs until its automation is switched off", async () => {
+		const w = world();
+		w.save(pointing(hourly), [{ kind: "loop", mode: "do_while", condition: "true", steps: [] }, ifttt("never")]);
+		await w.later(HOUR);
+		const burst = loopOf(w)?.passes;
+		await w.later(5_000);
+		const paced = loopOf(w)?.passes;
+		w.save({ ...pointing(hourly), enabled: false }, [ifttt("x")], { automation: 1, function: 1 });
+		await w.later(60_000);
+
+		expect([burst, paced]).toEqual([RUN_PASSES_BURST, RUN_PASSES_BURST + 5]);
+		expect(w.automations.listing().automations.find((row) => row.id === "warm")?.lastRun?.running).not.toBe(true);
+		expect(w.effects).toEqual([]);
+	});
+
+	it("saves a break outside a loop, and a task started inside one, as errors on those steps", () => {
+		const at = (steps: AutomationFunctionInput["steps"]) =>
+			(world().saveOp(pointing(hourly), steps).issues ?? []).map((issue) => [issue.step, issue.line]);
+		const task: AutomationFunctionInput["steps"][number] = { kind: "start", steps: [ifttt("x")] };
+
+		expect([
+			at([{ kind: "break" }]),
+			at([each("n", "[1]", { kind: "parallel", steps: [{ kind: "continue" }] })]),
+			at([each("n", "[1]", when("true", task))]),
+			at([each("room", "[1]")]),
+			at([each("n", "[1]", when("n == 1", { kind: "break" }))]),
+		]).toEqual([
+			[["0", NOT_IN_LOOP]],
+			[["0.0.0.0.0", NOT_IN_LOOP]],
+			[["0.0.0.0.0", START_IN_LOOP]],
+			[["0", VARIABLE_TAKEN]],
+			[],
+		]);
 	});
 });

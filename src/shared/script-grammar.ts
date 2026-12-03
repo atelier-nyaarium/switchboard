@@ -15,6 +15,11 @@ export const SCRIPT_RESERVED = [
 	"default",
 	"try",
 	"catch",
+	"while",
+	"do",
+	"for",
+	"break",
+	"continue",
 	"return",
 	"throw",
 	"wait",
@@ -57,9 +62,23 @@ export type ScriptSwitch = Span & {
 	default?: ScriptBlock;
 };
 
+type ScriptName = Span & { text: string };
+
+export interface ScriptAssign {
+	name: ScriptName;
+	value: ConsoleNode;
+}
+
+export type ScriptLoop = Span & { kind: "loop"; body: ScriptBlock } & (
+		| { mode: "while" | "do_while"; condition: ConsoleNode }
+		| { mode: "for"; init?: ScriptAssign; condition: ConsoleNode; increment?: ScriptAssign }
+		| { mode: "each"; name: ScriptName; list: ConsoleNode }
+	);
+
 export type ScriptNode =
 	| ScriptIf
 	| ScriptSwitch
+	| ScriptLoop
 	| (Span &
 			(
 				| { kind: "comment"; text: string }
@@ -70,6 +89,8 @@ export type ScriptNode =
 				| { kind: "start"; as?: Span & { text: string }; body: ScriptBlock }
 				| { kind: "await"; as?: Span & { text: string }; task: ConsoleNode }
 				| { kind: "return" }
+				| { kind: "break" }
+				| { kind: "continue" }
 				| { kind: "throw"; text?: ConsoleNode }
 				| { kind: "wait"; minutes: ConsoleNode }
 			));
@@ -150,8 +171,7 @@ class ScriptParser extends ConsoleParser {
 			return [];
 		}
 		const blocky =
-			first.kind === "ident" &&
-			(first.text === "if" || first.text === "switch" || first.text === "try" || first.text === "parallel");
+			first.kind === "ident" && ["if", "switch", "try", "parallel", "while", "for"].includes(first.text);
 		const faults = this.faults;
 		const step = first.kind === "ident" && RESERVED.has(first.text) ? this.worded(first) : this.plain(first);
 		// Faults say so once.
@@ -270,6 +290,58 @@ class ScriptParser extends ConsoleParser {
 		}
 		const elseSteps = this.block(other);
 		return elseSteps && { kind: "if", condition, then, else: elseSteps, start: word.start, end: elseSteps.end };
+	}
+
+	private punct(text: string, message: string): boolean {
+		if (this.is(text)) {
+			this.at++;
+			return true;
+		}
+		const at = this.next ?? this.tokens[this.at - 1];
+		this.issue("incomplete", at?.start ?? 0, at?.end ?? 0, message);
+		return false;
+	}
+
+	/** `name = value`, when one stands here. */
+	private assigned(): ScriptAssign | undefined {
+		const [name, equals] = this.tokens.slice(this.at, this.at + 2);
+		if (name?.kind !== "ident" || equals?.kind !== "op" || equals.text !== "=") return undefined;
+		this.at += 2;
+		return { name: { text: name.text, start: name.start, end: name.end }, value: this.expression() };
+	}
+
+	private looped(word: ConsoleToken): ScriptLoop | null {
+		const { start } = word;
+		const header = "write for (variable in list) or for (i = 0; i < n; i = i + 1)";
+		if (!this.punct("(", header)) return null;
+		const [name, within] = this.tokens.slice(this.at, this.at + 2);
+		if (name?.kind === "ident" && within?.kind === "ident" && within.text === "in") {
+			this.at += 2;
+			const list = this.expression();
+			if (!this.punct(")", header)) return null;
+			const body = this.block(word);
+			const named = { text: name.text, start: name.start, end: name.end };
+			return body && { kind: "loop", mode: "each", name: named, list, body, start, end: body.end };
+		}
+		const init = this.assigned();
+		if (!this.punct(";", header)) return null;
+		const condition = this.expression();
+		if (!this.punct(";", header)) return null;
+		const increment = this.assigned();
+		if (!this.punct(")", header)) return null;
+		const body = this.block(word);
+		return (
+			body && {
+				kind: "loop",
+				mode: "for",
+				...(init ? { init } : {}),
+				condition,
+				...(increment ? { increment } : {}),
+				body,
+				start,
+				end: body.end,
+			}
+		);
 	}
 
 	/** Value-less case syntax. */
@@ -412,6 +484,27 @@ class ScriptParser extends ConsoleParser {
 				const task = this.expression();
 				return { kind: "await", task, start, end: task.end };
 			}
+			case "while": {
+				const condition = this.parenthesized(word, "write while (condition) {", "write the condition in ( )");
+				const body = condition && this.block(word);
+				return condition && body && { kind: "loop", mode: "while", condition, body, start, end: body.end };
+			}
+			case "do": {
+				const body = this.block(word);
+				if (!body) return null;
+				const tail = this.follows("while");
+				if (!tail) {
+					this.issue("incomplete", word.start, word.end, "a do needs its while (condition)");
+					return null;
+				}
+				const condition = this.parenthesized(tail, "write while (condition)", "write the condition in ( )");
+				return condition && { kind: "loop", mode: "do_while", condition, body, start, end: this.last };
+			}
+			case "for":
+				return this.looped(word);
+			case "break":
+			case "continue":
+				return { kind: word.text as "break" | "continue", start, end: word.end };
 			case "return":
 				if (this.next && this.next.kind !== "newline" && this.next.kind !== "comment" && !this.is("}")) {
 					this.issue("unexpected", this.next.start, this.next.end, "return stands alone");

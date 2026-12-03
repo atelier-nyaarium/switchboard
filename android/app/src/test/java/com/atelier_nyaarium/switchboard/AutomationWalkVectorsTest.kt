@@ -46,6 +46,9 @@ class AutomationWalkVectorsTest {
 				is FunctionStep.Comment -> "comment"
 				is FunctionStep.Unparsed -> "unparsed"
 				is FunctionStep.RunFunction -> "run_function"
+				is FunctionStep.Loop -> "loop"
+				FunctionStep.Break -> "break"
+				FunctionStep.Continue -> "continue"
 				is FunctionStep.Unknown -> step.kind
 			},
 			entry.index,

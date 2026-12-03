@@ -671,7 +671,16 @@ internal fun saidText(draft: AutomationDraft, at: SaidAt): String = when (at) {
 			else -> ""
 		}
 		is StepDraft.Throw -> step.text.takeIf { at.param == TEXT }.orEmpty()
-		is StepDraft.Try, is StepDraft.Return, is StepDraft.Comment, is StepDraft.Parallel, is StepDraft.ScriptOnly, null -> ""
+		is StepDraft.Loop -> when (at.param) {
+			CONDITION -> step.condition.orEmpty()
+			LIST -> step.list.orEmpty()
+			NAME -> step.name.orEmpty()
+			INIT -> step.init?.text.orEmpty()
+			INCREMENT -> step.increment?.text.orEmpty()
+			else -> ""
+		}
+		is StepDraft.Try, is StepDraft.Return, is StepDraft.Comment, is StepDraft.Parallel, is StepDraft.ScriptOnly, is StepDraft.Break,
+		is StepDraft.Continue, null -> ""
 	}
 }
 
@@ -689,8 +698,9 @@ private fun drawsField(draft: AutomationDraft, at: SaidAt, offer: AutomationOffe
 		is StepDraft.Start -> at.param == AS
 		is StepDraft.Await -> at.param == TASK || at.param == AS
 		is StepDraft.Throw -> at.param == TEXT
+		is StepDraft.Loop -> at.param in setOf(CONDITION, LIST, NAME, INIT, INCREMENT)
 		is StepDraft.If, is StepDraft.Try, is StepDraft.Switch, is StepDraft.Wait, is StepDraft.Return, is StepDraft.Comment,
-		is StepDraft.Parallel, is StepDraft.ScriptOnly, null -> false
+		is StepDraft.Parallel, is StepDraft.ScriptOnly, is StepDraft.Break, is StepDraft.Continue, null -> false
 	}
 }
 

@@ -1,10 +1,14 @@
 package com.atelier_nyaarium.switchboard.assistant
 
+import com.atelier_nyaarium.switchboard.liveconsole.ConsoleLiteral
+import com.atelier_nyaarium.switchboard.liveconsole.assignParts
+import com.atelier_nyaarium.switchboard.liveconsole.literalOf
 import com.atelier_nyaarium.switchboard.liveconsole.quoteConsoleString
 import com.atelier_nyaarium.switchboard.parseDecimal
 import com.atelier_nyaarium.switchboard.proto.AssistantFieldOption
 import com.atelier_nyaarium.switchboard.proto.FunctionParam
 import com.atelier_nyaarium.switchboard.proto.FunctionStep
+import com.atelier_nyaarium.switchboard.proto.LoopAssign
 import com.atelier_nyaarium.switchboard.proto.Protocol
 import com.atelier_nyaarium.switchboard.proto.Protocol.Wire.FunctionParamType
 import com.atelier_nyaarium.switchboard.proto.StepArg
@@ -70,8 +74,75 @@ internal sealed interface StepDraft {
 	/** Null: no message. */
 	data class Throw(override val key: String, val text: String?) : StepDraft
 
+	/** Unread mode fields are kept. */
+	data class Loop(
+		override val key: String,
+		val mode: LoopMode,
+		val condition: String?,
+		val init: AssignDraft?,
+		val increment: AssignDraft?,
+		val name: String?,
+		val list: String?,
+		val steps: List<StepDraft>,
+	) : StepDraft
+
+	data class Break(override val key: String) : StepDraft
+
+	data class Continue(override val key: String) : StepDraft
+
 	/** Drawn as script; written back as read. */
 	data class ScriptOnly(override val key: String, val step: FunctionStep) : StepDraft
+}
+
+internal enum class LoopMode(val wire: String, val label: String) {
+	WHILE("while", "While"),
+	DO_WHILE("do_while", "Do while"),
+	FOR("for", "For"),
+	EACH("each", "For each"),
+}
+
+/** `name = value` as typed. */
+internal data class AssignDraft(val text: String, val read: LoopAssign? = null)
+
+/** As the field shows it. */
+internal fun assignText(assign: LoopAssign): String? = argText(assign.value)?.let { "${assign.name} = $it" }
+
+/** Null when unwritable. */
+internal fun assignOf(draft: AssignDraft): LoopAssign? {
+	draft.read?.takeIf { assignText(it) == draft.text }?.let { return it }
+	val (name, value) = assignParts(draft.text) ?: return null
+	if (!nameFits(name) || value.isBlank()) return null
+	return LoopAssign(name, typedArg(value))
+}
+
+/** A number or quoted text is literal. */
+private fun typedArg(value: String): StepArg = when (val literal = literalOf(value)) {
+	is ConsoleLiteral.Number -> StepArg.Literal(literal.text.toLongOrNull()?.let(::JsonPrimitive) ?: JsonPrimitive(literal.text.toBigDecimal()))
+	is ConsoleLiteral.Text -> StepArg.Literal(JsonPrimitive(literal.value))
+	is ConsoleLiteral.Word, null -> StepArg.Expression(value)
+}
+
+private fun assignWritable(draft: AssignDraft?): Boolean = draft == null || draft.text.isBlank() || assignOf(draft) != null
+
+/** Its fields without its body. */
+internal fun loopHead(draft: StepDraft.Loop): FunctionStep.Loop? {
+	if (!assignWritable(draft.init) || !assignWritable(draft.increment)) return null
+	if (draft.name != null && draft.name.isNotBlank() && !nameFits(draft.name)) return null
+	return FunctionStep.Loop(
+		mode = draft.mode.wire,
+		condition = draft.condition,
+		init = draft.init?.takeIf { it.text.isNotBlank() }?.let(::assignOf),
+		increment = draft.increment?.takeIf { it.text.isNotBlank() }?.let(::assignOf),
+		name = draft.name?.takeIf { it.isNotBlank() },
+		list = draft.list,
+	)
+}
+
+/** Names a loop's header sets. */
+internal fun loopVariables(draft: StepDraft.Loop): List<String> = when (draft.mode) {
+	LoopMode.FOR -> listOfNotNull(draft.init, draft.increment).mapNotNull { assignParts(it.text)?.first }
+	LoopMode.EACH -> listOfNotNull(draft.name)
+	LoopMode.WHILE, LoopMode.DO_WHILE -> emptyList()
 }
 
 /** Key minted once. */
@@ -101,8 +172,9 @@ internal fun sidesOf(step: StepDraft): List<Pair<Side, List<StepDraft>>> = when 
 		step.cases.mapIndexed { at, held -> Side.Case(at) to held.steps } + (Side.Default(step.cases.size) to step.default)
 	is StepDraft.Parallel -> listOf(Side.Body to step.branches)
 	is StepDraft.Start -> listOf(Side.Body to step.steps)
+	is StepDraft.Loop -> listOf(Side.Body to step.steps)
 	is StepDraft.Action, is StepDraft.Wait, is StepDraft.Return, is StepDraft.Comment, is StepDraft.RunFunction,
-	is StepDraft.Variable, is StepDraft.Await, is StepDraft.Throw, is StepDraft.ScriptOnly -> emptyList()
+	is StepDraft.Variable, is StepDraft.Await, is StepDraft.Throw, is StepDraft.ScriptOnly, is StepDraft.Break, is StepDraft.Continue -> emptyList()
 }
 
 private fun withSide(step: StepDraft, side: Side, list: List<StepDraft>): StepDraft = when (step) {
@@ -123,8 +195,9 @@ private fun withSide(step: StepDraft, side: Side, list: List<StepDraft>): StepDr
 	}
 	is StepDraft.Parallel -> if (side == Side.Body) step.copy(branches = list) else step
 	is StepDraft.Start -> if (side == Side.Body) step.copy(steps = list) else step
+	is StepDraft.Loop -> if (side == Side.Body) step.copy(steps = list) else step
 	is StepDraft.Action, is StepDraft.Wait, is StepDraft.Return, is StepDraft.Comment, is StepDraft.RunFunction,
-	is StepDraft.Variable, is StepDraft.Await, is StepDraft.Throw, is StepDraft.ScriptOnly -> step
+	is StepDraft.Variable, is StepDraft.Await, is StepDraft.Throw, is StepDraft.ScriptOnly, is StepDraft.Break, is StepDraft.Continue -> step
 }
 
 /** Side edits preserve keys. */
@@ -249,8 +322,9 @@ private fun drawnSides(step: StepDraft, choicesOf: (String) -> List<AssistantFie
 		is StepDraft.Try -> listOf("Try" to Slot(step.key, Side.Body, step.body.size), "Catch" to Slot(step.key, Side.Catch, step.catch.size))
 		is StepDraft.Parallel -> listOf("Parallel" to Slot(step.key, Side.Body, step.branches.size))
 		is StepDraft.Start -> listOf("Start task" to Slot(step.key, Side.Body, step.steps.size))
+		is StepDraft.Loop -> listOf("Loop" to Slot(step.key, Side.Body, step.steps.size))
 		is StepDraft.Action, is StepDraft.Wait, is StepDraft.Return, is StepDraft.Comment, is StepDraft.RunFunction,
-		is StepDraft.Variable, is StepDraft.Await, is StepDraft.Throw, is StepDraft.ScriptOnly -> emptyList()
+		is StepDraft.Variable, is StepDraft.Await, is StepDraft.Throw, is StepDraft.ScriptOnly, is StepDraft.Break, is StepDraft.Continue -> emptyList()
 	}
 	return numberedRepeats(sides.map { it.first }).zip(sides) { label, (_, slot) -> label to slot }
 }
@@ -274,6 +348,9 @@ private fun drawnOwner(steps: List<StepDraft>, key: String): String {
 	while (at in links) at = listHolding(steps, at)?.first ?: return at
 	return at
 }
+
+/** The step holding it. */
+internal fun parentOf(steps: List<StepDraft>, key: String): String? = listHolding(steps, key)?.first
 
 private fun listHolding(steps: List<StepDraft>, key: String): Triple<String?, Side?, List<StepDraft>>? {
 	if (steps.any { it.key == key }) return Triple(null, null, steps)
@@ -346,7 +423,21 @@ internal fun treeOf(
 	is FunctionStep.Start -> StepDraft.Start(key(), step.`as`.orEmpty(), step.steps.map { treeOf(it, offer, params, key) })
 	is FunctionStep.Await -> StepDraft.Await(key(), step.task, step.`as`.orEmpty())
 	is FunctionStep.Throw -> StepDraft.Throw(key(), step.text)
+	is FunctionStep.Loop -> loopDraftOf(step, key(), offer, params, key)
+	FunctionStep.Break -> StepDraft.Break(key())
+	FunctionStep.Continue -> StepDraft.Continue(key())
 	is FunctionStep.Unparsed, is FunctionStep.Unknown -> StepDraft.ScriptOnly(key(), step)
+}
+
+/** Script only for a mode or value it cannot draw. */
+private fun loopDraftOf(step: FunctionStep.Loop, own: String, offer: AutomationOffer, params: List<FunctionParamDraft>, key: () -> String): StepDraft {
+	val mode = LoopMode.entries.find { it.wire == step.mode } ?: return StepDraft.ScriptOnly(own, step)
+	fun assign(held: LoopAssign?): AssignDraft? = held?.let { assign -> AssignDraft(assignText(assign) ?: return null, assign) }
+	val init = assign(step.init)
+	val increment = assign(step.increment)
+	if ((step.init != null && init == null) || (step.increment != null && increment == null)) return StepDraft.ScriptOnly(own, step)
+	val body = step.steps.orEmpty().map { treeOf(it, offer, params, key) }
+	return StepDraft.Loop(own, mode, step.condition, init, increment, step.name, step.list, body)
 }
 
 /** As the Value field shows it. */
@@ -427,6 +518,9 @@ internal fun stepOfDraft(
 			FunctionStep.Await(task = draft.task, `as` = draft.name.ifBlank { null })
 		}
 		is StepDraft.Throw -> FunctionStep.Throw(draft.text)
+		is StepDraft.Loop -> loopHead(draft)?.copy(steps = (list(draft.steps) ?: return null).takeIf { it.isNotEmpty() })
+		is StepDraft.Break -> FunctionStep.Break
+		is StepDraft.Continue -> FunctionStep.Continue
 		is StepDraft.ScriptOnly -> draft.step
 	}
 }
@@ -470,6 +564,9 @@ internal fun unkeyed(steps: List<StepDraft>): List<StepDraft> = steps.map { step
 		is StepDraft.Start -> step.copy(key = "")
 		is StepDraft.Await -> step.copy(key = "")
 		is StepDraft.Throw -> step.copy(key = "")
+		is StepDraft.Loop -> step.copy(key = "")
+		is StepDraft.Break -> step.copy(key = "")
+		is StepDraft.Continue -> step.copy(key = "")
 		is StepDraft.ScriptOnly -> step.copy(key = "")
 	}
 	withSidesMapped(keyless, ::unkeyed)
@@ -498,6 +595,9 @@ internal fun stepKindOf(step: FunctionStep): String = when (step) {
 	is FunctionStep.Comment -> Protocol.Wire.StepKind.COMMENT.wire
 	is FunctionStep.Unparsed -> Protocol.Wire.StepKind.UNPARSED.wire
 	is FunctionStep.RunFunction -> Protocol.Wire.StepKind.RUN_FUNCTION.wire
+	is FunctionStep.Loop -> Protocol.Wire.StepKind.LOOP.wire
+	FunctionStep.Break -> Protocol.Wire.StepKind.BREAK.wire
+	FunctionStep.Continue -> Protocol.Wire.StepKind.CONTINUE.wire
 	is FunctionStep.Unknown -> step.kind
 }
 
@@ -518,5 +618,8 @@ internal fun cardLabel(step: StepDraft, offer: AutomationOffer): String = when (
 	is StepDraft.Start -> kindLabel(Protocol.Wire.StepKind.START.wire, offer)
 	is StepDraft.Await -> kindLabel(Protocol.Wire.StepKind.AWAIT.wire, offer)
 	is StepDraft.Throw -> kindLabel(Protocol.Wire.StepKind.THROW.wire, offer)
+	is StepDraft.Loop -> kindLabel(Protocol.Wire.StepKind.LOOP.wire, offer)
+	is StepDraft.Break -> kindLabel(Protocol.Wire.StepKind.BREAK.wire, offer)
+	is StepDraft.Continue -> kindLabel(Protocol.Wire.StepKind.CONTINUE.wire, offer)
 	is StepDraft.ScriptOnly -> kindLabel(stepKindOf(step.step), offer)
 }

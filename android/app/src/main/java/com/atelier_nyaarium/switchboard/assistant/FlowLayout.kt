@@ -63,26 +63,27 @@ internal fun boxHeight(role: FlowRole): Float = when (role) {
 	FlowRole.FUNCTION -> FlowSize.PILL_H
 }
 
+private fun middle(key: FlowKey): Boolean = roleOf(key) == FlowRole.FUNCTION
+
 /** Depth below deepest caller. */
-internal fun functionDepths(graph: FlowGraph): Map<String, Int> {
-	val runBy = graph.lines.filter { it.to is FlowKey.Function && it.act != FlowAct.STARTS }
-		.groupBy({ (it.to as FlowKey.Function).id }, { it.from })
-	val depth = mutableMapOf<String, Int>()
-	fun of(id: String, above: Set<String>): Int = depth[id] ?: run {
-		val deepest = runBy[id].orEmpty().mapNotNull { (it as? FlowKey.Function)?.id }
-			.filter { it !in above }
-			.maxOfOrNull { of(it, above + id) + 1 } ?: 0
-		deepest.also { depth[id] = it }
+internal fun middleDepths(graph: FlowGraph): Map<FlowKey, Int> {
+	val runBy = graph.lines.filter { middle(it.to) && it.act != FlowAct.STARTS }.groupBy({ it.to }, { it.from })
+	val depth = mutableMapOf<FlowKey, Int>()
+	fun of(key: FlowKey, above: Set<FlowKey>): Int = depth[key] ?: run {
+		val deepest = runBy[key].orEmpty().filter { middle(it) && it !in above }
+			.maxOfOrNull { of(it, above + key) + 1 } ?: 0
+		deepest.also { depth[key] = it }
 	}
-	graph.nodes.mapNotNull { (it.key as? FlowKey.Function)?.id }.forEach { of(it, emptySet()) }
+	graph.nodes.map { it.key }.filter(::middle).forEach { of(it, emptySet()) }
 	return depth
 }
 
+internal fun functionDepths(graph: FlowGraph): Map<String, Int> =
+	middleDepths(graph).mapNotNull { (key, depth) -> (key as? FlowKey.Function)?.let { it.id to depth } }.toMap()
+
 internal fun flowLayout(graph: FlowGraph, labelWidth: (FlowNode) -> Float, minWidth: Float): FlowLayout {
-	val depths = functionDepths(graph)
-	fun rowOf(node: FlowNode): Pair<FlowRole, Int> = roleOf(node.key).let { role ->
-		role to if (role == FlowRole.FUNCTION) depths[(node.key as FlowKey.Function).id] ?: 0 else 0
-	}
+	val depths = middleDepths(graph)
+	fun rowOf(node: FlowNode): Pair<FlowRole, Int> = roleOf(node.key).let { role -> role to (depths[node.key] ?: 0) }
 	val rowOrder = compareBy<Pair<FlowRole, Int>>({ it.first.ordinal }, { it.second })
 	val rows = graph.nodes.groupBy(::rowOf).toSortedMap(rowOrder)
 	val widths = graph.nodes.associate { it.key to boxWidth(roleOf(it.key), labelWidth(it)) }

@@ -82,6 +82,27 @@ class FlowMapTest {
 	private fun styles(facts: com.atelier_nyaarium.switchboard.assistant.FlowFacts) = Triple(colourOf(facts), patternOf(facts), weightOf(facts))
 
 	@Test
+	fun `a loop is one node owning its body, under the function that holds it`() {
+		val looped = functionRow(
+			"looped",
+			"Looped",
+			listOf("mine"),
+			steps = listOf(FunctionStep.Loop("while", condition = "true", steps = listOf(plugStep("on"), FunctionStep.Break))),
+		)
+		val graph = flowGraph(input(listOf(automationRow("mine", "Mine", listOf(point("looped", null))))).copy(functions = listOf(looped)))
+		val loop = FlowKey.Loop(FlowKey.Function("looped"), "0")
+
+		assertEquals("Loop", graph.node(loop)?.label)
+		assertEquals(
+			listOf(FlowKey.Function("looped") to loop, loop to FlowKey.Plug(SANDBOX_DEVICE)),
+			graph.lines.filter { it.act != com.atelier_nyaarium.switchboard.assistant.FlowAct.STARTS && it.from != FlowKey.Automation("mine") }.map { it.from to it.to },
+		)
+		val layout = flowLayout(graph, { it.label.length * 7f }, 360f)
+		val y = { key: FlowKey -> layout.boxes.getValue(key).center.y }
+		assertEquals(true, y(FlowKey.Function("looped")) < y(loop) && y(loop) < y(FlowKey.Plug(SANDBOX_DEVICE)))
+	}
+
+	@Test
 	fun `a shared function is one node, its runs are lines, and a device follows what each automation gives`() {
 		val rows = listOf(
 			automationRow("mine", "Mine", listOf(point("warm", "plug-a"))),

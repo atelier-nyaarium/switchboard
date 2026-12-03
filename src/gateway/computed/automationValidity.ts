@@ -51,7 +51,7 @@ import { choiceFieldOf, type SwitchCause, switchIssues } from "../../shared/swit
 import { hasPlaceholders } from "../../shared/text-placeholders.js";
 import type { OwnerIssue, OwnerRecord } from "../ownerRecords.js";
 import { clockIssue, isClock } from "./automationClock.js";
-import { ownerOf } from "./automationFrames.js";
+import { loopOf, ownerOf } from "./automationFrames.js";
 import type { EffectKind } from "./automationRunner.js";
 import { placeholderVariables } from "./automationScope.js";
 import type { AutomationsDeps } from "./automations.js";
@@ -93,6 +93,9 @@ const UNRUNNABLE = "this Gateway cannot run this kind of step";
 export const VARIABLE_TAKEN = "this variable is already set by a parameter or the trigger";
 export const VARIABLE_SHADOWS = "this variable shadows a built-in name";
 export const RETURN_IN_BRANCH = "a return here would leave other branches running";
+export const NOT_IN_LOOP = "this must be inside a loop";
+export const START_IN_LOOP = "a task can't be started inside a loop";
+export const LOOP_NO_VARIABLE = "a for each loop needs a variable";
 export const TOO_WIDE = `more than ${RUN_BRANCHES_MAX} steps would run at once`;
 export const UNPARSED_ALONE = "a script with errors must be the only step in its function";
 
@@ -468,18 +471,27 @@ export function createAutomationValidity(
 
 	type Checked = Pick<AutomationFunction, "params" | "steps">;
 
-	const variableName = (step: FunctionStep): string | undefined =>
-		step.kind === "variable"
-			? step.name
-			: step.kind === "start" || step.kind === "await" || step.kind === "action"
-				? step.as
-				: undefined;
+	/** The variables a step sets, each with the field that names it. */
+	const variablesOf = (step: FunctionStep): { param: string; name: string }[] => {
+		const named = (param: string, name: string | undefined) => (name === undefined ? [] : [{ param, name }]);
+		switch (step.kind) {
+			case "variable":
+				return named("name", step.name);
+			case "start":
+			case "await":
+			case "action":
+				return named("as", step.as);
+			case "loop":
+				if (step.mode === "each") return named("name", step.name);
+				if (step.mode !== "for") return [];
+				return [...named("init", step.init?.name), ...named("increment", step.increment?.name)];
+			default:
+				return [];
+		}
+	};
 
 	const variablesSet = (fn: Checked): string[] =>
-		stepsOf(fn).flatMap(({ step }) => {
-			const name = variableName(step);
-			return name === undefined ? [] : [name];
-		});
+		stepsOf(fn).flatMap(({ step }) => variablesOf(step).map((held) => held.name));
 
 	/** The run scopes `e` to a catch. */
 	const variablesIn = (fn: Checked): string[] => [
@@ -521,7 +533,28 @@ export function createAutomationValidity(
 			address.length !== 1 || stepsOf(fn).length !== 1 ? { message: UNPARSED_ALONE, cause: "alone" } : null,
 		try: () => null,
 		parallel: (_fn, step) => (widthOf([step]) > RUN_BRANCHES_MAX ? { message: TOO_WIDE } : null),
-		start: (fn, step) => {
+		break: (_fn, _step, address) => (loopOf(address) ? null : { message: NOT_IN_LOOP }),
+		continue: (_fn, _step, address) => (loopOf(address) ? null : { message: NOT_IN_LOOP }),
+		loop: (fn, step) => {
+			const variables = variablesIn(fn);
+			const taken = variablesOf(step).find((held) => variableTaken(fn, held.name));
+			if (taken) return { param: taken.param, message: VARIABLE_TAKEN };
+			if (step.mode === "each") {
+				if (step.name === undefined) return { param: "name", message: LOOP_NO_VARIABLE };
+				return expressionIssue("list", step.list ?? "", variables);
+			}
+			for (const [param, assign] of [
+				["init", step.init],
+				["increment", step.increment],
+			] as const) {
+				const issue = step.mode === "for" && assign ? valueIssue(param, assign.value, variables) : null;
+				if (issue) return issue;
+			}
+			return expressionIssue("condition", step.condition ?? "", variables);
+		},
+		start: (fn, step, address) => {
+			// A pass keeps nothing beneath it.
+			if (address.includes("loop")) return { message: START_IN_LOOP };
 			if (step.as !== undefined && variableTaken(fn, step.as)) return { param: "as", message: VARIABLE_TAKEN };
 			return functionWidth(fn) > RUN_BRANCHES_MAX ? { message: TOO_WIDE } : null;
 		},
@@ -573,9 +606,8 @@ export function createAutomationValidity(
 			address,
 		);
 		if (issue) return issue;
-		const named = variableName(step);
-		if (named === undefined || !reservedVariable(named)) return null;
-		return { param: step.kind === "variable" ? "name" : "as", message: VARIABLE_SHADOWS, cause: "shadows" };
+		const shadows = variablesOf(step).find((held) => reservedVariable(held.name));
+		return shadows ? { param: shadows.param, message: VARIABLE_SHADOWS, cause: "shadows" } : null;
 	};
 
 	/** Primary issue first. */

@@ -85,7 +85,7 @@ internal fun flowSheet(graph: FlowGraph, facts: FlowFactsMap, rows: List<Automat
 			},
 		)
 		is FlowKey.Source, is FlowKey.Sensor, is FlowKey.Expression, is FlowKey.Field, FlowKey.Schedule, is FlowKey.Trigger,
-		is FlowKey.Plug, is FlowKey.Named, FlowKey.Assistant, FlowKey.Ifttt, is FlowKey.Other -> FlowSheet.OfThing(
+		is FlowKey.Loop, is FlowKey.Plug, is FlowKey.Named, FlowKey.Assistant, FlowKey.Ifttt, is FlowKey.Other -> FlowSheet.OfThing(
 			label = node.label,
 			touches = graph.lines.indices
 				.filter { graph.lines[it].from == key || graph.lines[it].to == key }

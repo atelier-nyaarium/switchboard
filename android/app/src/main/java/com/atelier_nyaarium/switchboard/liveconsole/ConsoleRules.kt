@@ -272,6 +272,13 @@ internal fun recordKey(key: String): String =
 internal fun recordSource(entries: List<RecordEntry>): String =
 	if (entries.isEmpty()) "" else entries.joinToString(", ", "{", "}") { "${recordKey(it.key)}: ${it.value}" }
 
+/** Name and value at the first assign. */
+internal fun assignParts(source: String): Pair<String, String>? {
+	val tokens = lexConsole(source)
+	val at = tokens.firstOrNull { it.kind == ConsoleTokenKind.OP && it.text == "=" } ?: return null
+	return source.substring(0, at.start).trim() to source.substring(at.end).trim()
+}
+
 /** A constant as written. */
 internal sealed interface ConsoleLiteral {
 	data class Text(val value: String) : ConsoleLiteral

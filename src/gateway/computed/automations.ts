@@ -59,6 +59,7 @@ import {
 	type FunctionParam,
 	FunctionSchema,
 	type FunctionStep,
+	LOOP_LIST_BYTES_MAX,
 	type StepArg,
 	unnamed,
 	WAIT_MINUTES_MAX,
@@ -132,7 +133,17 @@ import {
 import { placeholderScope } from "./automationScope.js";
 import type { StepIssueAt } from "./automationScriptOps.js";
 import { type Checkpoint, FIRED_MAX, own, restore, type State, versionKey } from "./automationState.js";
-import { FRESH_STEP, failedAs, isEnded, refusedUnsent, type Step, steered, type Waited } from "./automationSteps.js";
+import {
+	FRESH_STEP,
+	failedAs,
+	isEnded,
+	looped,
+	looping,
+	refusedUnsent,
+	type Step,
+	steered,
+	type Waited,
+} from "./automationSteps.js";
 import {
 	NO_TASK,
 	stored as storedValue,
@@ -217,6 +228,9 @@ export { STEP_UNFIT };
 export const VALUE_UNREAD = "one of its arguments could not be evaluated";
 export const CONDITION_UNREAD = "its condition could not be evaluated";
 export const NOT_TRUE_OR_FALSE = "its condition is not true or false";
+export const LIST_UNREAD = "its list could not be evaluated";
+export const NOT_A_LIST = "it loops over a list, and this is not one";
+export const LIST_TOO_LARGE = "its list is too large to loop over";
 export const SUBJECT_UNREAD = "its subject could not be evaluated";
 export { VALUE_TOO_LARGE };
 export const WAIT_UNREAD = "its minutes could not be evaluated";
@@ -1001,7 +1015,7 @@ export function createAutomations(deps: AutomationsDeps) {
 	/** What a run ran: its body but for `enabled`, each function it entered at its version. */
 	const stampOf = (fire: Fire): RunStamp => ({
 		body: bodyStamp(bodyOf(fire)),
-		functions: [...new Set(Object.values(fire.frames ?? {}).map(functionStamp))].sort(),
+		functions: [...new Set([...Object.values(fire.frames ?? {}), ...(fire.left ?? [])].map(functionStamp))].sort(),
 	});
 
 	/** Pinned fire bodies. */
@@ -1302,7 +1316,49 @@ export function createAutomations(deps: AutomationsDeps) {
 				}
 				break;
 			}
+			case "loop": {
+				if (written.mode === "each") {
+					const read = written.list === undefined ? null : await evaluated(written.list, variables);
+					if (read === null) outcome = fail("unread", LIST_UNREAD);
+					else if (!Array.isArray(read.value)) outcome = fail("unread", NOT_A_LIST);
+					else {
+						const items = storedValue(read.value) as Step["items"];
+						const fits = Buffer.byteLength(JSON.stringify(items) ?? "", "utf8") <= LOOP_LIST_BYTES_MAX;
+						outcome = fits ? { step: (held) => ({ ...held, items }) } : fail("refused", LIST_TOO_LARGE);
+					}
+					break;
+				}
+				let scope = variables;
+				let variable: { name: string; value: unknown } | undefined;
+				const assign =
+					written.mode !== "for"
+						? undefined
+						: fire.steps[ref.path]?.passes === undefined
+							? written.init
+							: written.increment;
+				if (assign) {
+					const set = await argValue(assign.value);
+					if (set === null) {
+						outcome = fail("unread", VALUE_UNREAD);
+						break;
+					}
+					variable = { name: assign.name, value: storedValue(set.value) };
+					scope = { ...variables, [assign.name]: { value: variable.value } };
+				}
+				const read = await evaluated(written.condition ?? "", scope);
+				// Its assignment stands though its condition fails.
+				if (read === null) outcome = { ...fail("unread", CONDITION_UNREAD), variable };
+				else if (typeof read.value !== "boolean") outcome = { ...fail("unread", NOT_TRUE_OR_FALSE), variable };
+				else {
+					const shown = shownValue(read.value);
+					const enters = read.value;
+					outcome = { step: (held) => (enters ? looping(held, shown) : looped(held, shown)), variable };
+				}
+				break;
+			}
 			// The pass handles these.
+			case "break":
+			case "continue":
 			case "try":
 			case "return":
 			case "comment":
@@ -1318,7 +1374,8 @@ export function createAutomations(deps: AutomationsDeps) {
 		const current = state.value.fires.find((held) => sameRun(held, fire));
 		const step = current?.steps[ref.path];
 		const frame = current?.frames?.[site];
-		if (!current || !step || isEnded(step) || step.until !== undefined || step.awaits !== undefined || !frame) {
+		const read = step?.until !== undefined || step?.awaits !== undefined || step?.items !== undefined;
+		if (!current || !step || isEnded(step) || read || !frame) {
 			return unwanted(rows, log, current, step);
 		}
 		if (awaits) {

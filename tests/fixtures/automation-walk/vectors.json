@@ -725,6 +725,203 @@
 					"reason": "missing"
 				}
 			]
+		},
+		{
+			"name": "a loop's body is its side 0, with a break and a continue inside",
+			"automation": {
+				"enabled": true,
+				"trigger": {
+					"kind": "interval",
+					"everyMin": 5
+				},
+				"actions": [
+					{
+						"kind": "run_function",
+						"function": "looped"
+					}
+				]
+			},
+			"functions": {
+				"looped": {
+					"name": "Looped",
+					"params": [],
+					"steps": [
+						{
+							"kind": "loop",
+							"mode": "while",
+							"condition": "count < 3",
+							"steps": [
+								{
+									"kind": "wait",
+									"minutes": {
+										"kind": "literal",
+										"value": 1
+									}
+								},
+								{
+									"kind": "if",
+									"condition": "count > 1",
+									"steps": [
+										{
+											"kind": "break"
+										}
+									]
+								},
+								{
+									"kind": "continue"
+								}
+							]
+						},
+						{
+							"kind": "action",
+							"action": "tell_assistant",
+							"args": {
+								"when": {
+									"kind": "literal",
+									"value": "now"
+								}
+							}
+						}
+					]
+				}
+			},
+			"reached": [
+				{
+					"reach": "step",
+					"path": "0.0",
+					"index": 0,
+					"kind": "loop"
+				},
+				{
+					"reach": "step",
+					"path": "0.0.0.0",
+					"index": 0,
+					"kind": "wait"
+				},
+				{
+					"reach": "step",
+					"path": "0.0.0.1",
+					"index": 1,
+					"kind": "if"
+				},
+				{
+					"reach": "step",
+					"path": "0.0.0.1.0.0",
+					"index": 0,
+					"kind": "break"
+				},
+				{
+					"reach": "step",
+					"path": "0.0.0.2",
+					"index": 2,
+					"kind": "continue"
+				},
+				{
+					"reach": "step",
+					"path": "0.1",
+					"index": 1,
+					"kind": "tell_assistant"
+				}
+			]
+		},
+		{
+			"name": "a loop inside a function a loop's run reaches is walked under the run's path",
+			"automation": {
+				"enabled": true,
+				"trigger": {
+					"kind": "interval",
+					"everyMin": 5
+				},
+				"actions": [
+					{
+						"kind": "run_function",
+						"function": "outer"
+					}
+				]
+			},
+			"functions": {
+				"outer": {
+					"name": "Outer",
+					"params": [],
+					"steps": [
+						{
+							"kind": "loop",
+							"mode": "for",
+							"init": {
+								"name": "i",
+								"value": {
+									"kind": "literal",
+									"value": 0
+								}
+							},
+							"condition": "i < 3",
+							"increment": {
+								"name": "i",
+								"value": {
+									"kind": "expression",
+									"text": "i + 1"
+								}
+							},
+							"steps": [
+								{
+									"kind": "run_function",
+									"function": "inner"
+								}
+							]
+						}
+					]
+				},
+				"inner": {
+					"name": "Inner",
+					"params": [],
+					"steps": [
+						{
+							"kind": "loop",
+							"mode": "each",
+							"name": "item",
+							"list": "[1, 2]",
+							"steps": [
+								{
+									"kind": "action",
+									"action": "tell_assistant",
+									"args": {
+										"when": {
+											"kind": "literal",
+											"value": "now"
+										}
+									}
+								}
+							]
+						}
+					]
+				}
+			},
+			"reached": [
+				{
+					"reach": "step",
+					"path": "0.0",
+					"index": 0,
+					"kind": "loop"
+				},
+				{
+					"reach": "step",
+					"path": "0.0.0.0",
+					"index": 0,
+					"kind": "run_function"
+				},
+				{
+					"reach": "step",
+					"path": "0.0.0.0.0",
+					"index": 0,
+					"kind": "loop"
+				},
+				{
+					"reach": "step",
+					"path": "0.0.0.0.0.0.0",
+					"index": 0,
+					"kind": "tell_assistant"
+				}
+			]
 		}
 	]
 }

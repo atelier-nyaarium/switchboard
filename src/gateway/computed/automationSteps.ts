@@ -79,6 +79,12 @@ export const StepSchema = z.strictObject({
 	read: ShownValueSchema.optional(),
 	/** When a `wait` ends. */
 	until: z.number().int().optional(),
+	/** A loop's body is entered. */
+	entered: z.literal(true).optional(),
+	/** Passes a loop began. */
+	passes: z.number().int().nonnegative().optional(),
+	/** A `for each` list, read once. */
+	items: z.array(z.json()).optional(),
 	awaits: WaitedSchema.optional(),
 	seen: z.literal(true).optional(),
 	ended: z.number().int().positive().optional(),
@@ -214,6 +220,27 @@ export const steered = (step: Step, taken?: "then" | "else" | number, read?: Sho
 	...ending(step, "done", "done"),
 	...(typeof taken === "number" ? { case: taken } : taken ? { side: taken } : {}),
 	...(read ? { read } : {}),
+});
+
+/** A loop enters its body. */
+export const looping = (step: Step, read?: ShownValue): Step => ({
+	...ending(step, "done", "done"),
+	entered: true,
+	passes: (step.passes ?? 0) + 1,
+	...(read ? { read } : {}),
+});
+
+/** A loop ends and its list is let go. */
+export const looped = (step: Step, read?: ShownValue): Step => {
+	const { items: _items, ...rest } = step;
+	return steered(rest, undefined, read);
+};
+
+/** A loop's turn again. */
+export const nextPass = (step: Step): Step => ({
+	attempts: 0,
+	...(step.passes === undefined ? {} : { passes: step.passes }),
+	...(step.items === undefined ? {} : { items: step.items }),
 });
 
 /** How an ended step logs. */

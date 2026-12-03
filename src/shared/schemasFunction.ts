@@ -50,6 +50,17 @@ export const StepArgSchema = z
 	.meta({ id: "StepArg" });
 export type StepArg = z.infer<typeof StepArgSchema>;
 
+export const LOOP_MODES = ["while", "do_while", "for", "each"] as const;
+export type LoopMode = (typeof LOOP_MODES)[number];
+/** A `for each` list's JSON. */
+export const LOOP_LIST_BYTES_MAX = 32 * 1024;
+
+/** A `for` loop's `name = value`. */
+export const LoopAssignSchema = z
+	.strictObject({ name: z.string().regex(PARAM_NAME_RE), value: StepArgSchema })
+	.meta({ id: "LoopAssign" });
+export type LoopAssign = z.infer<typeof LoopAssignSchema>;
+
 /** A list a step holds. */
 const side = () => z.array(FunctionStepSchema).max(FUNCTION_STEPS_MAX);
 
@@ -132,6 +143,26 @@ export const FunctionStepSchema = z
 			task: z.string().min(1).max(STEP_TEXT_MAX),
 			as: z.string().regex(PARAM_NAME_RE).optional(),
 		}),
+		/** Fields of other modes are kept. */
+		z.strictObject({
+			kind: z.literal("loop"),
+			mode: z.enum(LOOP_MODES),
+			/** Blank fails, and `each` reads none. */
+			condition: z.string().max(STEP_TEXT_MAX).optional(),
+			/** `for`: before the first pass. */
+			init: LoopAssignSchema.optional(),
+			/** `for`: after each pass. */
+			increment: LoopAssignSchema.optional(),
+			/** `each`: one item a pass. */
+			name: z.string().regex(PARAM_NAME_RE).optional(),
+			/** `each`: read once. */
+			list: z.string().max(STEP_TEXT_MAX).optional(),
+			get steps() {
+				return side().optional();
+			},
+		}),
+		z.strictObject({ kind: z.literal("break") }),
+		z.strictObject({ kind: z.literal("continue") }),
 		z.strictObject({ kind: z.literal("return") }),
 		z.strictObject({ kind: z.literal("throw"), text: z.string().max(STEP_TEXT_MAX).optional() }),
 		z.strictObject({ kind: z.literal("variable"), name: z.string().regex(PARAM_NAME_RE), value: StepArgSchema }),

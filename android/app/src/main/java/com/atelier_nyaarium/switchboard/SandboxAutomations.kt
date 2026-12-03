@@ -28,6 +28,7 @@ import com.atelier_nyaarium.switchboard.proto.ConsoleScriptPrintResult
 import com.atelier_nyaarium.switchboard.proto.ScriptIssue
 import com.atelier_nyaarium.switchboard.proto.ScriptStatement
 import com.atelier_nyaarium.switchboard.proto.ShownValue
+import com.atelier_nyaarium.switchboard.assistant.stepsOf
 import com.atelier_nyaarium.switchboard.assistant.written
 import com.atelier_nyaarium.switchboard.proto.FunctionParam
 import com.atelier_nyaarium.switchboard.proto.FunctionReads
@@ -178,6 +179,7 @@ internal val SANDBOX_SERVES = AutomationServes(
 			AutomationStatementOffer("action", "Action"),
 			AutomationStatementOffer("if", "If"),
 			AutomationStatementOffer("switch", "Switch"),
+			AutomationStatementOffer("loop", "Loop"),
 			AutomationStatementOffer("variable", "Variable"),
 			AutomationStatementOffer("run_function", "Run function"),
 			AutomationStatementOffer("wait", "Wait"),
@@ -186,6 +188,8 @@ internal val SANDBOX_SERVES = AutomationServes(
 			AutomationStatementOffer("parallel", "Parallel"),
 			AutomationStatementOffer("start", "Start task"),
 			AutomationStatementOffer("await", "Await task"),
+			AutomationStatementOffer("break", "Break"),
+			AutomationStatementOffer("continue", "Continue"),
 			AutomationStatementOffer("return", "Return"),
 			AutomationStatementOffer("comment", "Comment"),
 			AutomationStatementOffer("unparsed", "Script with errors"),
@@ -208,8 +212,8 @@ private const val SANDBOX_SCRIPT_ONLY = "The emulator reads only its own script.
 
 private const val SANDBOX_RETRY_FUNCTION = "fn-retry"
 
-private const val SANDBOX_RETRY_SCRIPT = "queue = \"orders\"\nretried = mcp.call(\"Ops\", \"retry_job\", {queue: queue, tries: 2})\n" +
-	"wait(1)\nassistant.tell(\"now\", \"Retried {retried.count} jobs in {queue}.\")"
+private const val SANDBOX_RETRY_SCRIPT = "queue = \"orders\"\nwhile (true) {\n\tretried = mcp.call(\"Ops\", \"retry_job\", {queue: queue, tries: 2})\n" +
+	"\tif (retried.count == 0) {\n\t\tbreak\n\t}\n\twait(1)\n}\nassistant.tell(\"now\", \"Retried {retried.count} jobs in {queue}.\")"
 
 /** One shelf for both hosts. */
 internal val sandboxAutomations by lazy { SandboxAutomationGateway() }
@@ -275,11 +279,12 @@ internal fun sandboxReads(function: AutomationFunction): FunctionReads {
 }
 
 /** Variables and results its steps name. */
-private fun setVariables(function: AutomationFunction): Set<String> = written(function).mapNotNull { step ->
+private fun setVariables(function: AutomationFunction): Set<String> = stepsOf(function).flatMap { step ->
 	when (step) {
-		is FunctionStep.Variable -> step.name
-		is FunctionStep.Action -> step.`as`
-		else -> null
+		is FunctionStep.Variable -> listOf(step.name)
+		is FunctionStep.Action -> listOfNotNull(step.`as`)
+		is FunctionStep.Loop -> listOfNotNull(step.init?.name, step.increment?.name, step.name)
+		else -> emptyList()
 	}
 }.toSet()
 
@@ -378,18 +383,25 @@ internal class SandboxAutomationGateway(
 	private val retrySteps by lazy {
 		listOf(
 			FunctionStep.Variable("queue", StepArg.Literal(JsonPrimitive("orders"))),
-			FunctionStep.Action(
-				action = "mcp_call",
-				args = JsonObject(
-					mapOf(
-						"connection" to stepArg(StepArg.Literal(JsonPrimitive("sandbox-mcp"))),
-						"tool" to stepArg(StepArg.Literal(JsonPrimitive("retry_job"))),
-						"args" to stepArg(StepArg.Expression("{queue: queue, tries: 2}")),
+			FunctionStep.Loop(
+				mode = "while",
+				condition = "true",
+				steps = listOf(
+					FunctionStep.Action(
+						action = "mcp_call",
+						args = JsonObject(
+							mapOf(
+								"connection" to stepArg(StepArg.Literal(JsonPrimitive("sandbox-mcp"))),
+								"tool" to stepArg(StepArg.Literal(JsonPrimitive("retry_job"))),
+								"args" to stepArg(StepArg.Expression("{queue: queue, tries: 2}")),
+							),
+						),
+						`as` = "retried",
 					),
+					FunctionStep.If("retried.count == 0", steps = listOf(FunctionStep.Break)),
+					FunctionStep.Wait(StepArg.Literal(JsonPrimitive(1))),
 				),
-				`as` = "retried",
 			),
-			FunctionStep.Wait(StepArg.Literal(JsonPrimitive(1))),
 			step("tell_assistant", "when" to StepArg.Literal(JsonPrimitive("now")), "message" to StepArg.Literal(JsonPrimitive("Retried {retried.count} jobs in {queue}."))),
 		)
 	}
@@ -568,9 +580,12 @@ internal class SandboxAutomationGateway(
 						steps = listOf(
 							AutomationLastStep("0", "run_function", outcome = Protocol.Wire.RunOutcome.DONE.wire),
 							AutomationLastStep("0.0", "variable", outcome = Protocol.Wire.RunOutcome.DONE.wire, function = SANDBOX_RETRY_FUNCTION, value = ShownValue("orders", "Text")),
-							AutomationLastStep("0.1", "mcp_call", outcome = Protocol.Wire.RunOutcome.DONE.wire, function = SANDBOX_RETRY_FUNCTION),
-							AutomationLastStep("0.2", "wait", outcome = Protocol.Wire.RunOutcome.DONE.wire, function = SANDBOX_RETRY_FUNCTION, value = ShownValue("1", "Number")),
-							AutomationLastStep("0.3", "tell_assistant", outcome = Protocol.Wire.RunOutcome.DONE.wire, function = SANDBOX_RETRY_FUNCTION),
+							AutomationLastStep("0.1", "loop", outcome = Protocol.Wire.RunOutcome.DONE.wire, function = SANDBOX_RETRY_FUNCTION, value = ShownValue("true", "Boolean"), passes = 14L),
+							AutomationLastStep("0.1.0.0", "mcp_call", outcome = Protocol.Wire.RunOutcome.DONE.wire, function = SANDBOX_RETRY_FUNCTION),
+							AutomationLastStep("0.1.0.1", "if", outcome = Protocol.Wire.RunOutcome.DONE.wire, side = "then", function = SANDBOX_RETRY_FUNCTION),
+							AutomationLastStep("0.1.0.1.0.0", "break", outcome = Protocol.Wire.RunOutcome.DONE.wire, function = SANDBOX_RETRY_FUNCTION),
+							AutomationLastStep("0.1.0.2", "wait", outcome = Protocol.Wire.RunOutcome.DONE.wire, function = SANDBOX_RETRY_FUNCTION, value = ShownValue("1", "Number")),
+							AutomationLastStep("0.2", "tell_assistant", outcome = Protocol.Wire.RunOutcome.DONE.wire, function = SANDBOX_RETRY_FUNCTION),
 						),
 						running = false,
 					),
@@ -1052,7 +1067,7 @@ internal class SandboxAutomationGateway(
 			filled = filled,
 			placeholder = placeholder,
 			expression = (trigger as? AutomationTrigger.Expression)?.let(::sandboxExpression),
-			condition = ask.condition?.let { sandboxCondition(it, variables) },
+			condition = ask.condition?.let { sandboxCondition(it, variables, ask.variables.orEmpty()) },
 		)
 	}
 }
@@ -1073,8 +1088,9 @@ private fun sandboxCompare(source: String): SandboxCompare? {
 private const val NEITHER = "the newest event makes it neither true nor false"
 
 /** Constants and comparisons pass; bare variables warn. */
-private fun sandboxCondition(condition: String, variables: List<AutomationPreviewVariable>): AutomationPreviewCondition {
+private fun sandboxCondition(condition: String, variables: List<AutomationPreviewVariable>, set: List<String>): AutomationPreviewCondition {
 	val tokens = lexConsole(condition)
+	if (everyToken(tokens).any { it.kind == ConsoleTokenKind.IDENT && it.text in set }) return AutomationPreviewCondition()
 	val constant = tokens.singleOrNull()?.takeIf { it.kind == ConsoleTokenKind.KEYWORD && it.text != "null" }
 	if (constant != null) return AutomationPreviewCondition()
 	val compare = sandboxCompare(condition)

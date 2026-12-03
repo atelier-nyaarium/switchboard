@@ -145,7 +145,7 @@ private fun LooseRow(row: CardRow, inputs: CardInputs) {
 			style = MaterialTheme.typography.labelLarge,
 			color = MaterialTheme.colorScheme.onSurfaceVariant,
 		)
-		is CardRow.AddSlot -> AddStep(addSlotText(row), slotOffers(inputs.draft, inputs.offer, row), enabled, { freshAction(it, inputs.offer) }) { added ->
+		is CardRow.AddSlot -> AddStep(addSlotText(row), slotOffers(inputs.draft, inputs.offer, row, inputs.tree), enabled, { freshAction(it, inputs.offer) }) { added ->
 			edit { held -> held.plusStep(row.slot, added, inputs.tree) }
 		}
 		is CardRow.Branch -> BranchRow(row, enabled, inputs.said, inputs.conditionRead, inputs.asked, edit)
@@ -188,6 +188,13 @@ private fun StepCard(row: CardRow.Card, inputs: CardInputs, inside: @Composable 
 				}
 			}
 			Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+				val bodyFirst = step is StepDraft.Loop && step.mode == LoopMode.DO_WHILE
+				if (step is StepDraft.Loop) {
+					ChoiceRow(LoopMode.entries, step.mode, { it.label }, { enabled }) { mode ->
+						edit { it.withStep(key) { held -> (held as? StepDraft.Loop)?.copy(mode = mode) ?: held } }
+					}
+				}
+				if (bodyFirst) inside()
 				when (step) {
 					is StepDraft.Action -> ActionFields(
 						key, step.action, offer, inputs.devices, inputs.paramKeys, enabled, said, inputs.textRead, asked, edit,
@@ -195,7 +202,9 @@ private fun StepCard(row: CardRow.Card, inputs: CardInputs, inside: @Composable 
 						variables = argVariables(inputs.draft, offer, inputs.tree, key),
 						result = resultShown(step, offer),
 					)
-					is StepDraft.If -> if (!drawnAsChain(step)) ConditionBlock(step, enabled, said, conditionRead, asked, edit)
+					is StepDraft.If -> if (!drawnAsChain(step)) ConditionBlock(key, step.condition, enabled, said, conditionRead, asked, edit)
+					is StepDraft.Loop -> LoopFields(step, enabled, said, conditionRead, asked, edit)
+					is StepDraft.Break, is StepDraft.Continue -> Unit
 					is StepDraft.Switch -> ExpressionBlock(key, SUBJECT, step.subject, "Subject", enabled, said, edit)
 					is StepDraft.Wait -> {
 						OutlinedTextField(
@@ -258,7 +267,7 @@ private fun StepCard(row: CardRow.Card, inputs: CardInputs, inside: @Composable 
 				}
 				CardIssueLine(row.issue)
 				lastStepLine(row, inputs.running)?.let { ValueLineText(it, MaterialTheme.typography.bodySmall, dim) }
-				inside()
+				if (!bodyFirst) inside()
 			}
 		}
 	}
@@ -296,19 +305,54 @@ private fun MoveMenu(movable: Boolean, enabled: Boolean, choicesOf: () -> List<M
 
 @Composable
 private fun ConditionBlock(
-	step: StepDraft.If,
+	key: String,
+	condition: String,
 	enabled: Boolean,
 	said: AutomationSaid?,
 	conditionRead: @Composable (String) -> PreviewRead,
 	asked: Boolean,
 	edit: ((AutomationDraft) -> AutomationDraft) -> Unit,
 ) {
-	val refused = refusedPlaceholder(said, step.key, CONDITION, step.condition)
-	val shown = conditionSaidOf(step.condition, asked, conditionRead(step.condition))
-	ConditionField(step.condition, "Condition", enabled, refused != null || shown is ConditionSaid.Issue) {
-		edit { it.copy(text = TextRef(step.key, CONDITION)) }
+	val refused = refusedPlaceholder(said, key, CONDITION, condition)
+	val shown = conditionSaidOf(condition, asked, conditionRead(condition))
+	ConditionField(condition, "Condition", enabled, refused != null || shown is ConditionSaid.Issue) {
+		edit { it.copy(text = TextRef(key, CONDITION)) }
 	}
-	ConditionSaidBlock(step.condition, shown, refused)
+	ConditionSaidBlock(condition, shown, refused)
+}
+
+/** Its mode's fields. */
+@Composable
+private fun LoopFields(
+	step: StepDraft.Loop,
+	enabled: Boolean,
+	said: AutomationSaid?,
+	conditionRead: @Composable (String) -> PreviewRead,
+	asked: Boolean,
+	edit: ((AutomationDraft) -> AutomationDraft) -> Unit,
+) {
+	val key = step.key
+	val condition = @Composable { ConditionBlock(key, step.condition.orEmpty(), enabled, said, conditionRead, asked, edit) }
+	when (step.mode) {
+		LoopMode.WHILE, LoopMode.DO_WHILE -> condition()
+		LoopMode.FOR -> {
+			ExpressionBlock(key, INIT, step.init?.text.orEmpty(), "Initializer", enabled, said, edit)
+			condition()
+			ExpressionBlock(key, INCREMENT, step.increment?.text.orEmpty(), "Increment", enabled, said, edit)
+		}
+		LoopMode.EACH -> {
+			Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+				Box(Modifier.weight(0.35f)) {
+					VariableField(step.name.orEmpty(), "Variable", enabled) { typed ->
+						edit { it.withStep(key) { held -> (held as? StepDraft.Loop)?.copy(name = typed) ?: held } }
+					}
+				}
+				Text("in", style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
+				Column(Modifier.weight(0.65f)) { ExpressionBlock(key, LIST, step.list.orEmpty(), "List", enabled, said, edit) }
+			}
+			IssueLine(refusedField(said, SaidAt.Card(key, NAME), step.name.orEmpty()))
+		}
+	}
 }
 
 /** Standalone expression page. */
@@ -359,7 +403,7 @@ private fun BranchRow(
 						}
 					}
 				}
-				ConditionBlock(label.step, enabled, said, conditionRead, asked, edit)
+				ConditionBlock(label.step.key, label.step.condition, enabled, said, conditionRead, asked, edit)
 				CardIssueLine(label.issue)
 				lastLineOf(label.step, label.last)?.let { ValueLineText(it, MaterialTheme.typography.bodySmall, dim) }
 			}

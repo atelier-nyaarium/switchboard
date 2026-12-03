@@ -12,7 +12,16 @@ import { FRAME_VARIABLES_MAX, FUNCTION_STEPS_MAX, RUN_BRANCHES_MAX } from "../..
 import { FAILURE_CODES, FAILURE_MESSAGE_MAX } from "./automationFrames.js";
 import { BEHIND, CROWDED, type LostReason, REPLACED, TOO_MANY } from "./automationLog.js";
 import { type AutomationEffect, natureOf } from "./automationRunner.js";
-import { claimed, FRESH_STEP, isEnded, type Nature, type Step, StepPathSchema, StepSchema } from "./automationSteps.js";
+import {
+	claimed,
+	FRESH_STEP,
+	isEnded,
+	type Nature,
+	nextPass,
+	type Step,
+	StepPathSchema,
+	StepSchema,
+} from "./automationSteps.js";
 
 /** Runs waiting on their steps. */
 export const FIRES_MAX = 64;
@@ -126,10 +135,52 @@ export const FireSchema = z
 		light: z.literal(true).optional(),
 		/** The tells the lane told, by path. */
 		lane: z.array(StepPathSchema).max(LANE_TELLS_MAX).optional(),
+		/** Loop passes begun again, across its loops. */
+		passes: z.number().int().nonnegative().optional(),
+		/** Functions a loop's earlier passes entered, each version once. */
+		left: z.array(FrameSchema.pick({ function: true, incarnation: true, revision: true })).optional(),
 	})
 	.refine((fire) => fire.active.every((path) => Object.hasOwn(fire.steps, path)));
 export type Fire = z.infer<typeof FireSchema>;
 export type FireVariables = NonNullable<Fire["variables"]>;
+
+/** Passes a run makes at once. */
+export const RUN_PASSES_BURST = 1_000;
+/** One more pass each, past the burst. */
+export const PASS_PACE_MS = 1_000;
+
+/** A spinning loop is paced, never ended. */
+export const paced = (fire: Pick<Fire, "passes" | "at">, now: number): boolean =>
+	(fire.passes ?? 0) >= RUN_PASSES_BURST + Math.floor(Math.max(0, now - fire.at) / PASS_PACE_MS);
+
+/** A loop's turn again: nothing beneath it is kept. */
+export function passAgain(fire: Fire, site: string, loop: string): Fire {
+	const kept = <T>(held: Readonly<Record<string, T>>): Record<string, T> =>
+		Object.fromEntries(Object.entries(held).filter(([path]) => !path.startsWith(`${loop}.`)));
+	const frames = kept(fire.frames ?? {});
+	const dropped = Object.entries(fire.frames ?? {}).filter(([at]) => !Object.hasOwn(frames, at));
+	const left = new Map((fire.left ?? []).map((held) => [frameKey(held), held]));
+	for (const [, { function: id, incarnation, revision }] of dropped) {
+		left.set(frameKey({ function: id, incarnation, revision }), { function: id, incarnation, revision });
+	}
+	const frame = frames[site];
+	if (frame) {
+		frames[site] = {
+			...frame,
+			...(frame.resolved ? { resolved: kept(frame.resolved) } : {}),
+			...(frame.caught ? { caught: kept(frame.caught) } : {}),
+			...(frame.branches ? { branches: kept(frame.branches) } : {}),
+		};
+	}
+	const step = fire.steps[loop];
+	return {
+		...fire,
+		passes: (fire.passes ?? 0) + 1,
+		...(left.size > 0 ? { left: [...left.values()] } : {}),
+		steps: { ...kept(fire.steps), [loop]: step ? nextPass(step) : FRESH_STEP },
+		frames,
+	};
+}
 
 /** A stored fire; null when unreadable. */
 export function readFire(row: unknown): Fire | null {
