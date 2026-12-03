@@ -103,8 +103,9 @@ Router's record names. That Gateway feeds it events. The session decides what to
         script". A card draws everything it owns inside its border:
         its fields, each side's label and chips, the side's steps indented as cards of their own, and
         "+ Case", "+ Branch", "+ Else if", Default or Else (`cardBlocks` groups the rows by depth). Each list
-        ends in "+ Add step", which offers the Gateway's actions and then the statements it runs
-        (`statementsOffered`). A condition's values and a case's values are the same outlined chip
+        ends in "+ Add step", which offers the Gateway's actions and then the statements it runs,
+        in the order and under the labels the Gateway serves (`statementsOffered`); a card's title
+        is the same served label (`kindLabel`). A condition's values and a case's values are the same outlined chip
         with an X, a tap anywhere on it removing it (`ValueChip`), and a case's + is `AddChip`. An
         issue line drawn on its own starts with a capital (`issueText`). A card has its remove and a
         move menu (`moveChoices`, read when it opens): up or down its own list, into the end of each
@@ -608,8 +609,9 @@ cannot rewrite what sorts its own events.
 - **Ops:** `automation_list` answers each row with its revision, sentence, `invalid`, `errors` and
   `warnings`, `lastRanAt` and a Schedule's `nextRunAt`, and `serves`, what this Gateway's automations can hold,
   `serves.conditions` naming the operators a condition takes and how many values. A move whose event
-  automations hold a list or an operator a destination lacks is refused on the phone (`carryRefusal`,
-  `ConditionsNotServed`). `automation_put` carries the whole record at the revision it read, 0 to
+  automations hold more values or an operator a destination does not take is refused on the phone
+  (`carryRefusal`, `ConditionsNotServed`); one that carries neither functions nor conditions reads
+  no destination (`carryChecked`). `automation_put` carries the whole record at the revision it read, 0 to
   add, and answers a refusal with the held row; `automation_delete` carries the revision it read.
   `automation_preview` runs an event trigger over the source's live first page: how many of the
   newest 50 it matches, with up to 10 of them. An event automation is refused while the assistant

@@ -3250,7 +3250,7 @@ Written before the build from Questions 98 to 104, checked against the tree on 2
 
 **Defect classes to watch:** hand readers of sides (slice 1 closes it); an issue policy scattered across boundaries instead of one `levelOf`; two judges of a save (the phone gates only what it cannot write); the case comparison and the condition's one-or-many read each in one function per runtime, pinned by vectors; labels copied instead of generated.
 
-## Phase 2.7i - The naming pass (Q105 to Q139)
+## Phase 2.7i - The naming pass (Q105 to Q139) ✅
 
 One word per concept across wire, script, code, cards and prose, on the owner's rulings. Clean break (Q107): no skew window; sakura is the only Gateway with automations, and its stored automations are rewritten once at the deploy by a one-off script run with the Gateway stopped (records rewritten to the new names; run state, the log and last runs reset), deleted after the deploy. "Keep" appears nowhere as a prominent noun or verb, in prose or code (Q125). Anything missed comes back as a later pass.
 
@@ -3297,7 +3297,7 @@ One word per concept across wire, script, code, cards and prose, on the owner's 
 
 **One slice:** the whole pass lands together, since a clean break needs the wire, the Gateway, the phone and sakura's data to move at once: the wire and the Gateway engine, script grammar and printer, Gateway prose and the codegen, with vectors and fixtures regenerated; the phone's labels and lines, the new cards and the condition preview removed; docs and `AGENTS.md`; and the one-off migration script with its dry run against a copy of sakura's data.
 
-**Where it stands (2026-12-02):** built and deployed. The rename shipped as 8.14.91 (sakura migrated, the migration script removed); Q136 to Q139, the comment clean-up, the alignment pass (rows count warnings, `runFunctions` and `runBy` on the wire, one Gateway reads as one) and the adversarial fixes followed, through `3a311d76`. The architecture step is below. Left: the adversarial read of the architecture change, docs, crust, completeness, and the owner's walkthrough.
+**Where it stands (2026-12-02):** done and deployed, every cycle step but compliance. The rename shipped as 8.14.91 (sakura migrated, the migration script removed); Q136 to Q139, the comment clean-up, the alignment pass (rows count warnings, `runFunctions` and `runBy` on the wire, one Gateway reads as one) and the adversarial fixes followed, through `3a311d76`; the architecture step is below (`d5f750cc`, with `ff66a198` from its hostile read). Left, on the owner's word: the phone walkthrough and the later pass for names that were missed.
 
 ### As built: the architecture step (2026-12-02)
 
@@ -3312,7 +3312,9 @@ The owner's brief was to look for code the rewording lets go. Sakura's stored st
 - **The phone holds one copy of a pointer's cards:** the head no longer carries steps that `runsOf` refilled on every read.
 - **`AutomationDraft.kt` is split by job:** conditions, outcomes and targets each have a file; no body changed.
 
-Left on the board (`bd_c1190ede5b9c85d22470761c09aac294`): one shared debounced read for the editor's four previews, a per-card view record, `mirrorKey` derived, and whether to drop the always-true `unnamed` and `script` serve flags (the owner's call).
+**The hostile read of `d5f750cc`** (six angles) found one regression: with the old condition check gone, a move read its destination's list under the write lock even when it carried nothing. `carryChecked` is the one test of whether a move needs that read, for the caller and for `carryRefusal`. A move now checks every carried event condition against the destination, not only list conditions.
+
+Left on the board (`bd_c1190ede5b9c85d22470761c09aac294`): one shared debounced read for the editor's four previews, a per-card view record, `mirrorKey` derived, whether to drop the always-true `unnamed` and `script` serve flags (the owner's call), and what "Never ran" should mean for a row whose only run failed.
 
 ## Painpoints
 
@@ -3404,3 +3406,10 @@ Left on the board (`bd_c1190ede5b9c85d22470761c09aac294`): one shared debounced 
 - **A phase heading is a key.** The cycle matches a phase by its `##` heading, so marking a phase done in its heading breaks the tracker; the plan cannot carry a done mark the way the earlier phases' headings do.
 - **The board tools cannot order, and a parent's done closes its children.** `taskBoardUpdate` has no position, so a tidy can group but not sort, and marking a parent done cascades to open children with no warning first; a tidy has to check children before every close. The reorder tool is on the board.
 - **Both external fan-out quotas can run out in one evening.** Luna and OpenCode Go hit their limits during one board check, and the fallback (Sonnet subagents) answered "still open" for most entries after three or four tool calls. A check meant to close entries needs a model that reads deeply, or it only confirms what was already there.
+- **A step's kind and an action's kind share one string.** `stepKindOf` in `assistant/StepTree.kt` answers an action's kind for an `Action` step and a step kind for the rest, and the Gateway's log row says "its action or statement kind" the same way. So `Protocol.Wire.StepKind` exists but `kindLabel`, `freshStatement`, `CarryRefusal.StepNotServed` and `stepRefusal` still pass strings, and each reader has to know which namespace a word came from.
+- **The pointer's head repeats its draft field for field.** `PointingHead` and `RunsDraft.Pointing` in `assistant/RunsDraft.kt` differ by `steps` alone, and `runsOf` and `headOf` copy eight fields each way. A field added to one is silently dropped by the copy until a test reads it back.
+- **An agent closing a window deletes more than the window.** Told that a field became required, the phone agent removed the branch for the absent value, then also the caller's guard that shared a helper with it (`AssistantOps.moveAssistant`), two tests of the `false` value, and the fallback for an unknown word (`issueLevelOf`). Nothing pinned "a move that carries nothing reads no destination" until the hostile read found it. A brief that closes a window has to name what stays.
+- **Hand-kept fixtures follow a table by hand.** Reordering `STEP_KINDS` broke `tests/fixtures/protocol/automation-list-result-serves.json` and a literal list in `automation-save-op.test.ts`; `bun run gen:fixtures` regenerates the minted fixtures and leaves these.
+- **"Never ran" means "no step ever ended done".** `State.ran` is set in `landAnswers` only on a done step, so a row whose every run failed reads "Never ran" beside its own failed last run. The restore shim removed in this phase hid that for crossings after a restart.
+- **A cycle step re-sends the whole phase, from a copy taken at its start.** Every `cycleNext` answered the naming table (about four thousand words), and by the end it was the table as it stood before Q136 to Q139 and before the architecture notes were reconciled. The phase text an agent is told to implement is not the plan on disk.
+- **A migration's backups outlive it.** `automation-state.json.pre-2.7i` and `automations.json.pre-2.7i` sit in sakura's data directory and `data-dir` logs both as unrecognized at every start; nothing says when a backup may go.
