@@ -7,7 +7,7 @@
 			"level": "error"
 		}
 	],
-	"names": [
+	"variables": [
 		{
 			"name": "kept",
 			"type": "Number",

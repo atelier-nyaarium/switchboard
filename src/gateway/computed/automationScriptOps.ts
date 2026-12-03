@@ -9,13 +9,13 @@ import {
 	type ConsoleScriptPrintResult,
 	SCRIPT_ISSUE_MAX,
 	SCRIPT_ISSUES_MAX,
-	SCRIPT_NAMES_MAX,
 	SCRIPT_TYPE_MEMBERS_MAX,
+	SCRIPT_VARIABLES_MAX,
 	type ScriptFunction,
 } from "../../shared/schemasScript.js";
 import { membersOf } from "../../shared/script-types.js";
 import { oneLine } from "../../shared/system-reminder.js";
-import { parseScript, placeIssue, printScript, type ScriptTables, scriptNames } from "./automationScript.js";
+import { parseScript, placeIssue, printScript, type ScriptTables, scriptVariables } from "./automationScript.js";
 
 /** Issue path indexes. */
 export interface StepIssueAt {
@@ -71,19 +71,19 @@ export function scriptOps(deps: ScriptOpsDeps) {
 		}
 	};
 
-	const namesOf = (context: Context, read: Parameters<typeof scriptNames>[0]["variables"], length: number) =>
-		scriptNames({
+	const variablesOf = (context: Context, read: Parameters<typeof scriptVariables>[0]["variables"], length: number) =>
+		scriptVariables({
 			length,
 			variables: read,
 			given: given(context.trigger),
 			params: context.params,
 			description: deps.vocabulary(),
-		}).slice(0, SCRIPT_NAMES_MAX);
+		}).slice(0, SCRIPT_VARIABLES_MAX);
 
 	/** The types a script names that no registry declares. */
 	const typesOf = (context: Context): ConsoleScriptPrintResult["types"] => {
 		const eventFields = given(context.trigger)?.eventFields;
-		const scope = { names: new Map<string, string>(), eventFields, description: deps.vocabulary() };
+		const scope = { variables: new Map<string, string>(), eventFields, description: deps.vocabulary() };
 		return ["Error", "Task", ...(eventFields ? ["Event"] : [])].map((name) => ({
 			name,
 			members: Object.entries(membersOf(name, scope))
@@ -98,7 +98,7 @@ export function scriptOps(deps: ScriptOpsDeps) {
 			return {
 				text: printed.text,
 				...(printed.readOnly ? { readOnly: printed.readOnly } : {}),
-				names: namesOf(request, printed.variables, printed.text.length),
+				variables: variablesOf(request, printed.variables, printed.text.length),
 				types: typesOf(request),
 				statements: printed.statements,
 			};
@@ -106,12 +106,12 @@ export function scriptOps(deps: ScriptOpsDeps) {
 
 		parse(request: ParseRequest): ConsoleScriptParseResult {
 			const parsed = parseScript(request.text, tables(request));
-			const names = namesOf(request, parsed.variables, request.text.length);
+			const variables = variablesOf(request, parsed.variables, request.text.length);
 			const types = typesOf(request);
 			if (!parsed.steps) {
 				const level = ISSUE_LEVELS.unparsed;
 				const issues = parsed.issues.map((issue) => ({ ...issue, message: cut(issue.message), level }));
-				return { issues, names, types, statements: [] };
+				return { issues, variables, types, statements: [] };
 			}
 			const issues = deps
 				.stepIssues({ params: request.params ?? [], steps: parsed.steps }, request.trigger)
@@ -125,7 +125,7 @@ export function scriptOps(deps: ScriptOpsDeps) {
 			return {
 				steps: parsed.steps,
 				...(issues.length > 0 ? { issues } : {}),
-				names,
+				variables,
 				types,
 				statements: parsed.statements,
 				...(placed ? { placed } : {}),

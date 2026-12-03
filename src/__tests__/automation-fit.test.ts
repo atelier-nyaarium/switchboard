@@ -61,16 +61,16 @@ describe("fit", () => {
 		});
 
 		expect(functionReads(fn)).toEqual({
-			names: ["event", "source", "threshold", "value"],
+			variables: ["event", "source", "threshold", "value"],
 			eventFields: ["by", "reason"],
 		});
 	});
 
-	it("gives a type for every name each trigger offers a placeholder", () => {
-		const names = (kind: AutomationTriggerKind) => AUTOMATION_TRIGGERS[kind].names.map((held) => held.name);
+	it("gives a type for every variable each trigger offers a placeholder", () => {
+		const variables = (kind: AutomationTriggerKind) => AUTOMATION_TRIGGERS[kind].variables.map((held) => held.name);
 
 		for (const kind of Object.keys(AUTOMATION_TRIGGERS) as AutomationTriggerKind[]) {
-			expect([kind, AUTOMATION_TRIGGER_GIVES[kind].map((held) => held.name)]).toEqual([kind, names(kind)]);
+			expect([kind, AUTOMATION_TRIGGER_GIVES[kind].map((held) => held.name)]).toEqual([kind, variables(kind)]);
 		}
 	});
 });

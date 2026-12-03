@@ -8,7 +8,7 @@ const read = (file: string) => fs.readFileSync(path.join(REPO, file), "utf8");
 /** An entity looked up by a name, outside the one resolver. */
 const LOOKUP = /\bregistry\.get\(/;
 /** A scope spread together by hand. */
-const MERGE = /\.\.\.\s*functionScopeOf\(|\.\.\.\s*\(?fire\.names\b/;
+const MERGE = /\.\.\.\s*functionScopeOf\(|\.\.\.\s*\(?fire\.variables\b/;
 
 /** Placeholder name lookup sites. */
 const READERS = [
@@ -20,13 +20,13 @@ const READERS = [
 	"src/gateway/computed/automations.ts",
 ];
 
-describe("a placeholder's name has one resolver and one scope", () => {
+describe("a placeholder's variable has one resolver and one scope", () => {
 	it("refuses a lookup and a hand merge, and takes the resolver", () => {
 		expect(LOOKUP.test("if (registry.get(node.name, AUDIENCE)) return x;")).toBe(true);
 		expect(LOOKUP.test("resolveName(registry, AUDIENCE, node.name, held)")).toBe(false);
 		expect(MERGE.test("return { ...functionScopeOf(params, args), ...names };")).toBe(true);
-		expect(MERGE.test("return { ...scope, ...(fire.names ?? {}) };")).toBe(true);
-		expect(MERGE.test("return placeholderScope(fire.names, params, args, deviceName);")).toBe(false);
+		expect(MERGE.test("return { ...scope, ...(fire.variables ?? {}) };")).toBe(true);
+		expect(MERGE.test("return placeholderScope(fire.variables, params, args, deviceName);")).toBe(false);
 	});
 
 	it("resolves a name in the registry's resolver alone", () => {

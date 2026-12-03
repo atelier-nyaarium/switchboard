@@ -11,7 +11,7 @@ import com.atelier_nyaarium.switchboard.proto.AssistantFieldOption
 import com.atelier_nyaarium.switchboard.proto.AutomationIssue
 import com.atelier_nyaarium.switchboard.proto.AutomationLastRun
 import com.atelier_nyaarium.switchboard.proto.AutomationLastStep
-import com.atelier_nyaarium.switchboard.proto.AutomationPreviewName
+import com.atelier_nyaarium.switchboard.proto.AutomationPreviewVariable
 import com.atelier_nyaarium.switchboard.proto.AutomationRow
 import com.atelier_nyaarium.switchboard.proto.AutomationStatementOffer
 import com.atelier_nyaarium.switchboard.proto.AutomationTrigger
@@ -340,7 +340,7 @@ internal fun slotOffers(draft: AutomationDraft, offer: AutomationOffer, slot: Ca
 
 /** Names a run sets, plus `e`. */
 internal fun variablesOf(steps: List<StepDraft>): List<String> {
-	val set = variablesHere(steps, "").map { it.name }.filter { it != ERROR_NAME }
+	val set = setVariablesHere(steps, "").map { it.name }.filter { it != ERROR_NAME }
 	return set.take(Protocol.Wire.RUN_VARIABLES_MAX - 1) + ERROR_NAME
 }
 
@@ -487,22 +487,22 @@ internal fun functionChoices(draft: AutomationDraft, offer: AutomationOffer, tre
 internal fun targetParams(draft: AutomationDraft, offer: AutomationOffer, id: String): List<FunctionParam>? =
 	functionSource(draft, offer, id)?.params
 
-/** Argument scope names. */
-internal fun argNames(draft: AutomationDraft, offer: AutomationOffer, tree: String?, key: String): List<String> {
+/** Argument scope variables. */
+internal fun argVariables(draft: AutomationDraft, offer: AutomationOffer, tree: String?, key: String): List<String> {
 	val params = if (tree == null) (draft.runs as? RunsHead.Points)?.pointing?.params.orEmpty() else draft.targets[tree]?.params.orEmpty()
-	val trigger = triggerNames(offer, draft.trigger).map { it.name }
-	return (trigger + params.map { it.param.name }.filter { it.isNotBlank() } + variablesHere(draft.stepsOf(tree), key).map { it.name }).distinct()
+	val trigger = triggerVariables(offer, draft.trigger).map { it.name }
+	return (trigger + params.map { it.param.name }.filter { it.isNotBlank() } + setVariablesHere(draft.stepsOf(tree), key).map { it.name }).distinct()
 }
 
 /** Preview uses tree scope. */
 internal fun scopeAt(draft: AutomationDraft, key: String): FunctionPreviewScope? =
 	draft.treeHolding(key)?.let { draft.targets[it] }?.let(::targetPreviewScope) ?: functionPreviewScopeOf(draft.runsDraft())
 
-internal fun namesAt(draft: AutomationDraft, offer: AutomationOffer, key: String, answered: List<AutomationPreviewName>?): List<NameHere> {
+internal fun variablesAt(draft: AutomationDraft, offer: AutomationOffer, key: String, answered: List<AutomationPreviewVariable>?): List<VariableHere> {
 	val target = draft.treeHolding(key)?.let { draft.targets[it] }
-	if (target != null) return namesHere(offer, draft.trigger, answered, target.params.map { it.param })
+	if (target != null) return variablesHere(offer, draft.trigger, answered, target.params.map { it.param })
 	val pointing = draft.runsDraft() as? RunsDraft.Pointing
-	return namesHere(offer, draft.trigger, answered, pointing?.wireParams().orEmpty(), pointing?.argsByName().orEmpty())
+	return variablesHere(offer, draft.trigger, answered, pointing?.wireParams().orEmpty(), pointing?.argsByName().orEmpty())
 }
 
 internal sealed interface RunFunctionLine {

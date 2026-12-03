@@ -49,7 +49,7 @@
 		"runBy": [],
 		"moves": false,
 		"reads": {
-			"names": [],
+			"variables": [],
 			"eventFields": []
 		}
 	}

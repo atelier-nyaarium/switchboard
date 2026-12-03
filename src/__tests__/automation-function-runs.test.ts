@@ -32,10 +32,10 @@ import {
 	FUNCTION_GONE,
 	FUNCTION_LOOPS,
 	FUNCTION_UNREAD,
-	NAME_TAKEN,
 	RETURN_IN_BRANCH,
 	TOO_WIDE,
 	UNPARSED_ALONE,
+	VARIABLE_TAKEN,
 } from "../gateway/computed/automationValidity.js";
 import { placeholdersOver } from "../gateway/liveConsole/placeholders.js";
 import { createConsoleRegistry } from "../gateway/liveConsole/registry.js";
@@ -126,7 +126,7 @@ function world(stored?: object) {
 				entropy: (size) => crypto.randomBytes(size),
 				placeholders: () => ({
 					...placeholdersOver(REGISTRY),
-					evaluate: (source, names) => evaluating(source, names),
+					evaluate: (source, variables) => evaluating(source, variables),
 				}),
 				actions: {
 					ready: () => true,
@@ -151,7 +151,7 @@ function world(stored?: object) {
 				},
 			},
 			offers: () => ({ numbers: [], devices: [] }),
-			previewEvent: async () => ({ preview: { matched: 0, of: 0, matches: [] }, names: null }),
+			previewEvent: async () => ({ preview: { matched: 0, of: 0, matches: [] }, variables: null }),
 		});
 	let stage = open();
 	let automations = stage.automations;
@@ -251,9 +251,9 @@ function world(stored?: object) {
 				release = resolve;
 			});
 			const read = evaluating;
-			evaluating = async (source, names) => {
+			evaluating = async (source, variables) => {
 				await gate;
-				return read(source, names);
+				return read(source, variables);
 			};
 			return release;
 		},
@@ -262,7 +262,7 @@ function world(stored?: object) {
 		queueTwo: async () => {
 			answer = unreachable;
 			for (const key of ["one", "two"]) {
-				automations.fireEvents([{ automation: "warm", key, names: {} }], clock);
+				automations.fireEvents([{ automation: "warm", key, variables: {} }], clock);
 				await automations.settled();
 			}
 		},
@@ -283,7 +283,7 @@ describe("a run through a function", () => {
 		};
 		w.save(body, [ifttt("bell", "Count {count}")], undefined, params);
 
-		w.automations.fireEvents([{ automation: "warm", key: "number", names: {} }], w.at());
+		w.automations.fireEvents([{ automation: "warm", key: "number", variables: {} }], w.at());
 		await w.automations.settled();
 		const preview = await w.console.preview({
 			trigger: event,
@@ -508,7 +508,7 @@ describe("a run through a function", () => {
 			actions: [{ kind: "tell_assistant", when: "now" }],
 		};
 		const cooling = () => w.automations.eventsOf("github").map((held) => held.cooling);
-		const match = (key: string) => w.automations.fireEvents([{ automation: "gh", key, names: {} }], w.at());
+		const match = (key: string) => w.automations.fireEvents([{ automation: "gh", key, variables: {} }], w.at());
 		w.automations.ownerPut("gh", cooled, 0, true);
 		const before = cooling();
 		match("one");
@@ -542,7 +542,7 @@ describe("a run through a function", () => {
 		);
 		const lane = [named, flat].map((w) => w.automations.eventsOf("github").map((held) => held.when));
 		for (const w of [named, flat]) {
-			w.automations.fireEvents([{ automation: "warm", key: "one", names: {} }], w.at());
+			w.automations.fireEvents([{ automation: "warm", key: "one", variables: {} }], w.at());
 			await w.automations.settled();
 		}
 
@@ -566,7 +566,7 @@ describe("a run through a function", () => {
 				Array.from({ length: 12 }, (_, n) => ({
 					automation: "note",
 					key: `k${n}`,
-					names: { event: { value: { title: `T${n}` } } },
+					variables: { event: { value: { title: `T${n}` } } },
 				})),
 				w.at(),
 			);
@@ -600,7 +600,7 @@ describe("a run through a function", () => {
 			0,
 			true,
 		);
-		w.automations.fireEvents([{ automation: "flat", key: "one", names: {} }], w.at());
+		w.automations.fireEvents([{ automation: "flat", key: "one", variables: {} }], w.at());
 		await w.automations.settled();
 		w.restartWith((rows) => rows);
 		w.answer(() => ({ word: "done" }));
@@ -617,7 +617,7 @@ describe("a run through a function", () => {
 		w.answer(unreachable);
 		const lane = w.automations.eventsOf("github").map((held) => held.when);
 		for (const key of ["one", "two"]) {
-			w.automations.fireEvents([{ automation: "warm", key, names: {} }], w.at());
+			w.automations.fireEvents([{ automation: "warm", key, variables: {} }], w.at());
 			await w.automations.settled();
 		}
 		w.save(pointing(event), [quiet, turn("on")], { automation: 1, function: 1 });
@@ -650,7 +650,7 @@ describe("a run through a function", () => {
 			["one", 0],
 			["two", 10_000],
 		] as const) {
-			w.automations.fireEvents([{ automation: "warm", key, names: {} }], w.at() + after);
+			w.automations.fireEvents([{ automation: "warm", key, variables: {} }], w.at() + after);
 			await w.automations.settled();
 		}
 
@@ -667,7 +667,7 @@ describe("a run through a function", () => {
 			ifttt("bell"),
 		]);
 		const fire = async (key: string, after: number) => {
-			w.automations.fireEvents([{ automation: "warm", key, names: {} }], w.at() + after);
+			w.automations.fireEvents([{ automation: "warm", key, variables: {} }], w.at() + after);
 			await w.automations.settled();
 		};
 		await fire("one", 0);
@@ -699,7 +699,7 @@ describe("a run through a function", () => {
 		const w = world();
 		w.save(pointing(event, { coolDownSec: 60 }), [ifttt("bell")]);
 		const ring = async (key: string, after: number) => {
-			w.automations.fireEvents([{ automation: "warm", key, names: {} }], w.at() + after);
+			w.automations.fireEvents([{ automation: "warm", key, variables: {} }], w.at() + after);
 			await w.automations.settled();
 		};
 		await ring("one", 0);
@@ -723,7 +723,7 @@ describe("a run through a function", () => {
 		const w = world();
 		w.save(pointing(event, { coolDownSec: 60 }), [ifttt("bell")]);
 		const fire = async (key: string, after: number) => {
-			w.automations.fireEvents([{ automation: "warm", key, names: {} }], w.at() + after);
+			w.automations.fireEvents([{ automation: "warm", key, variables: {} }], w.at() + after);
 			await w.automations.settled();
 		};
 		await fire("one", 0);
@@ -894,7 +894,7 @@ describe("a run by hand", () => {
 	it("ignores an event's cool-down and leaves a waiting fire in place", async () => {
 		const w = world();
 		w.save(pointing(event, { coolDownSec: 3_600 }), [turn("on")]);
-		w.automations.fireEvents([{ automation: "warm", key: "first", names: {} }], 1_000_000);
+		w.automations.fireEvents([{ automation: "warm", key: "first", variables: {} }], 1_000_000);
 		await w.automations.settled();
 
 		expect(w.console.run("warm", "now")).toEqual({ ran: true });
@@ -1222,7 +1222,7 @@ describe("a tree of steps", () => {
 		const w = world();
 		w.save(pointing(event), [turn("on"), { kind: "wait", minutes: lit(30) }, turn("off")]);
 		for (let n = 0; n < 65; n++) {
-			w.automations.fireEvents([{ automation: "warm", key: `k${n}`, names: {} }], w.at());
+			w.automations.fireEvents([{ automation: "warm", key: `k${n}`, variables: {} }], w.at());
 			await w.automations.settled();
 		}
 		const during = [...w.effects];
@@ -1240,7 +1240,7 @@ describe("a tree of steps", () => {
 			actions: [{ kind: "device_set", device: PLUG, verb: "on" }],
 		});
 		w.save(pointing(event), [turn("on"), { kind: "wait", minutes: lit(5) }, turn("off")]);
-		w.automations.fireEvents([{ automation: "warm", key: "once", names: {} }], w.at());
+		w.automations.fireEvents([{ automation: "warm", key: "once", variables: {} }], w.at());
 		await w.automations.settled();
 		w.automations.ownerPut("other", other(true), 0, true);
 		await w.later(60_000);
@@ -1252,7 +1252,9 @@ describe("a tree of steps", () => {
 
 	it("drops a read that lands after its run was replaced under the same event", async () => {
 		const w = world();
-		const titled = (title: string) => [{ automation: "warm", key: "same", names: { event: { value: { title } } } }];
+		const titled = (title: string) => [
+			{ automation: "warm", key: "same", variables: { event: { value: { title } } } },
+		];
 		w.save(pointing(event), [
 			{ kind: "if", condition: 'event.title == "old"', steps: [turn("on")], else: [turn("off")] },
 		]);
@@ -1268,7 +1270,7 @@ describe("a tree of steps", () => {
 			true,
 		);
 		w.automations.fireEvents(
-			Array.from({ length: 257 }, (_, n) => ({ automation: "other", key: `other${n}`, names: {} })),
+			Array.from({ length: 257 }, (_, n) => ({ automation: "other", key: `other${n}`, variables: {} })),
 			w.at(),
 		);
 		w.automations.fireEvents(titled("new"), w.at());
@@ -1563,7 +1565,7 @@ describe("a tree of steps", () => {
 		]);
 		for (const reason of ["Mention", "gone"]) {
 			w.automations.fireEvents(
-				[{ automation: "warm", key: reason, names: { event: { value: { reason }, shown: "A pull" } } }],
+				[{ automation: "warm", key: reason, variables: { event: { value: { reason }, shown: "A pull" } } }],
 				w.at(),
 			);
 			await w.automations.settled();
@@ -2240,7 +2242,7 @@ describe("a restart", () => {
 				said([start(undefined, { kind: "return" })]),
 				said([start("room", ifttt("x"))]),
 				said([start("t", ifttt("x")), awaiting("all(t)", "done_t")]),
-			]).toEqual([RETURN_IN_BRANCH, NAME_TAKEN, "stored"]);
+			]).toEqual([RETURN_IN_BRANCH, VARIABLE_TAKEN, "stored"]);
 			expect(
 				[
 					[start(undefined, { kind: "parallel", steps: many }), ifttt("y")],

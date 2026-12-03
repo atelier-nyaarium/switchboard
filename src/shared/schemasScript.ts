@@ -20,8 +20,8 @@ import { SCRIPT_TYPE_MAX } from "./script-types.js";
 export const SCRIPT_TEXT_SCHEMA = z.string().max(SCRIPT_SOURCE_MAX);
 export const SCRIPT_ISSUES_MAX = 8;
 export const SCRIPT_ISSUE_MAX = 200;
-/** Names per script. */
-export const SCRIPT_NAMES_MAX = 64;
+/** Variables per script. */
+export const SCRIPT_VARIABLES_MAX = 64;
 export const SCRIPT_TYPES_MAX = 4;
 export const SCRIPT_TYPE_MEMBERS_MAX = 64;
 
@@ -44,10 +44,10 @@ export const SCRIPT_CONTEXT = {
 /** UTF-16 offsets into the text. */
 const SPAN = { start: z.number().int().nonnegative(), end: z.number().int().nonnegative() };
 
-export const ScriptNameSchema = z
+export const ScriptVariableSchema = z
 	.object({ name: z.string().max(PARAM_NAME_MAX), type: z.string().max(SCRIPT_TYPE_MAX), ...SPAN })
-	.meta({ id: "ScriptName" });
-export type ScriptName = z.infer<typeof ScriptNameSchema>;
+	.meta({ id: "ScriptVariable" });
+export type ScriptVariable = z.infer<typeof ScriptVariableSchema>;
 
 export const ScriptStatementSchema = z
 	.object({ step: z.string().regex(STEP_PATH_RE).max(64), ...SPAN })
@@ -79,7 +79,8 @@ export const ConsoleScriptPrintResultSchema = z
 		/** Empty when too long to show. */
 		text: SCRIPT_TEXT_SCHEMA,
 		readOnly: z.string().max(SCRIPT_ISSUE_MAX).optional(),
-		names: z.array(ScriptNameSchema).max(SCRIPT_NAMES_MAX),
+		/** skew:trigger-variables, absent from an older Gateway. */
+		variables: z.array(ScriptVariableSchema).max(SCRIPT_VARIABLES_MAX).optional(),
 		/** `Error`, and `Event` under an event trigger. */
 		types: z.array(ScriptTypeSchema).max(SCRIPT_TYPES_MAX),
 		statements: z.array(ScriptStatementSchema).max(FUNCTION_STEPS_TOTAL_MAX),
@@ -93,8 +94,8 @@ export const ConsoleScriptParseResultSchema = z
 		steps: z.array(FunctionStepSchema).max(FUNCTION_STEPS_MAX).optional(),
 		/** Why it does not parse, or what a save would refuse of its steps. */
 		issues: z.array(ScriptIssueSchema).max(SCRIPT_ISSUES_MAX).optional(),
-		/** Read past an issue too. */
-		names: z.array(ScriptNameSchema).max(SCRIPT_NAMES_MAX),
+		/** Read past an issue too. skew:trigger-variables, absent from an older Gateway. */
+		variables: z.array(ScriptVariableSchema).max(SCRIPT_VARIABLES_MAX).optional(),
 		/** `Error`, and `Event` under an event trigger. */
 		types: z.array(ScriptTypeSchema).max(SCRIPT_TYPES_MAX),
 		statements: z.array(ScriptStatementSchema).max(FUNCTION_STEPS_TOTAL_MAX),

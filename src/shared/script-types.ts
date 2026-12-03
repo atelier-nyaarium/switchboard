@@ -49,8 +49,8 @@ export const TASK_MEMBERS: Readonly<Record<string, string>> = {
 };
 
 export interface TypeScope {
-	/** Held names; one shadows an entity. */
-	names: ReadonlyMap<string, string>;
+	/** Held variables; one shadows an entity. */
+	variables: ReadonlyMap<string, string>;
 	/** An event's declared fields, beside the given ones. */
 	eventFields?: readonly string[];
 	description: ConsoleDescription;
@@ -78,7 +78,7 @@ const known = (label: string | undefined): string =>
 export function typeOfNode(node: ConsoleNode | null, scope: TypeScope): string {
 	if (!node) return "Unknown";
 	const entityOf = (target: ConsoleNode) =>
-		target.kind === "ident" && !scope.names.has(target.name)
+		target.kind === "ident" && !scope.variables.has(target.name)
 			? scope.description.entities.find((entity) => !entity.catalogue && entity.name === target.name)
 			: undefined;
 	switch (node.kind) {
@@ -89,7 +89,7 @@ export function typeOfNode(node: ConsoleNode | null, scope: TypeScope): string {
 		case "template":
 			return "Text";
 		case "ident":
-			return known(scope.names.get(node.name));
+			return known(scope.variables.get(node.name));
 		case "member": {
 			const entity = entityOf(node.target);
 			if (entity) {

@@ -12,7 +12,7 @@ import { createRestoreRepairs } from "../shared/durable-store.js";
 import { known, refKey, unknown, type Value } from "../shared/expressions.js";
 import {
 	AUTOMATION_SERVES,
-	AUTOMATION_TRIGGER_NAMES,
+	AUTOMATION_TRIGGER_VARIABLES,
 	AUTOMATION_TRIGGERS,
 	type AutomationInput,
 	AutomationSchema,
@@ -182,12 +182,12 @@ describe("a crossing", () => {
 		expect(message.slice(7, 18)).toBe("temperature");
 	});
 
-	it("previews a text over the number as it stands, lists the names a placeholder may read, and marks a placeholder it cannot keep", async () => {
+	it("previews a text over the number as it stands, lists the variables a placeholder may read, and marks a placeholder it cannot keep", async () => {
 		const { automations } = world();
 		const { trigger } = above();
 		const deps = {
 			event: noEvent,
-			namesNow: automations.namesNow,
+			variablesNow: automations.variablesNow,
 			placeholders: () => PLACEHOLDERS,
 		};
 
@@ -201,7 +201,7 @@ describe("a crossing", () => {
 			matched: 0,
 			of: 0,
 			matches: [],
-			names: [
+			variables: [
 				{ name: "reading", shown: "-18 C", type: "Number" },
 				{ name: "device", shown: "Freezer", type: "Text" },
 				{ name: "measure", shown: "Temperature", type: "Text" },
@@ -217,7 +217,7 @@ describe("a crossing", () => {
 	it("fills declared text values", async () => {
 		const { automations } = world();
 		const { trigger } = above();
-		const deps = { event: noEvent, namesNow: automations.namesNow, placeholders: () => PLACEHOLDERS };
+		const deps = { event: noEvent, variablesNow: automations.variablesNow, placeholders: () => PLACEHOLDERS };
 		const preview = await previewAutomation(deps, {
 			trigger,
 			text: "Set {degrees} degrees",
@@ -225,14 +225,14 @@ describe("a crossing", () => {
 			args: { degrees: "21" },
 		});
 
-		expect(preview.names?.at(-1)).toMatchObject({ name: "degrees", shown: "21" });
+		expect(preview.variables?.at(-1)).toMatchObject({ name: "degrees", shown: "21" });
 		expect(preview.filled).toBe("Set 21 degrees");
 		const unset = await previewAutomation(deps, {
 			trigger,
 			text: "Set {degrees}",
 			params: [{ name: "degrees", type: "text" }],
 		});
-		expect(unset.names?.at(-1)).toEqual({ name: "degrees" });
+		expect(unset.variables?.at(-1)).toEqual({ name: "degrees" });
 		expect(unset.filled).toBe((await PLACEHOLDERS.fill("Set {degrees}", {})).text);
 	});
 
@@ -241,7 +241,7 @@ describe("a crossing", () => {
 		const { trigger } = above();
 		const deps = {
 			event: noEvent,
-			namesNow: automations.namesNow,
+			variablesNow: automations.variablesNow,
 			placeholders: () => PLACEHOLDERS,
 			deviceName: (device: string) => (device === FREEZER ? "Freezer" : null),
 		};
@@ -252,15 +252,15 @@ describe("a crossing", () => {
 			args: { room: FREEZER },
 		});
 
-		expect(preview.names?.at(-1)).toMatchObject({ name: "room", shown: "Freezer" });
+		expect(preview.variables?.at(-1)).toMatchObject({ name: "room", shown: "Freezer" });
 		expect(preview.filled).toBe("Warm Freezer");
 	});
 
-	it("marks an unknown name with its span", async () => {
+	it("marks an unknown variable with its span", async () => {
 		const { automations } = world();
 		const { trigger } = above();
 		const preview = await previewAutomation(
-			{ event: noEvent, namesNow: automations.namesNow, placeholders: () => PLACEHOLDERS },
+			{ event: noEvent, variablesNow: automations.variablesNow, placeholders: () => PLACEHOLDERS },
 			{ trigger, text: "Use {unknown}", params: [{ name: "degrees", type: "number" }], args: { degrees: 21 } },
 		);
 
@@ -268,10 +268,10 @@ describe("a crossing", () => {
 		expect(preview.filled).toBeUndefined();
 	});
 
-	it("reads a text over a run's variable, marking none and filling none, and still marks an unknown name", async () => {
+	it("reads a text over a run's variable, marking none and filling none, and still marks an unknown variable", async () => {
 		const { automations } = world();
 		const { trigger } = above();
-		const deps = { event: noEvent, namesNow: automations.namesNow, placeholders: () => PLACEHOLDERS };
+		const deps = { event: noEvent, variablesNow: automations.variablesNow, placeholders: () => PLACEHOLDERS };
 
 		const variable = await previewAutomation(deps, {
 			trigger,
@@ -289,11 +289,11 @@ describe("a crossing", () => {
 		expect(unknown.placeholder).toMatchObject({ start: 7 });
 	});
 
-	it("lets a trigger name win over a function value", async () => {
+	it("lets a trigger variable win over a function value", async () => {
 		const { automations } = world();
 		const { trigger } = above();
 		const preview = await previewAutomation(
-			{ event: noEvent, namesNow: automations.namesNow, placeholders: () => PLACEHOLDERS },
+			{ event: noEvent, variablesNow: automations.variablesNow, placeholders: () => PLACEHOLDERS },
 			{
 				trigger,
 				text: "At {reading}",
@@ -302,15 +302,15 @@ describe("a crossing", () => {
 			},
 		);
 
-		expect(preview.names?.[0]).toEqual({ name: "reading", shown: "-18 C", type: "Number" });
-		expect(preview.names?.at(-1)).toMatchObject({ name: "reading", shown: "function value" });
+		expect(preview.variables?.[0]).toEqual({ name: "reading", shown: "-18 C", type: "Number" });
+		expect(preview.variables?.at(-1)).toMatchObject({ name: "reading", shown: "function value" });
 		expect(preview.filled).toBe("At -18 C");
 	});
 
 	it("answers a condition with its issue alone, and nothing for a readable one", async () => {
 		const { automations } = world();
 		const { trigger } = above();
-		const deps = { event: noEvent, namesNow: automations.namesNow, placeholders: () => PLACEHOLDERS };
+		const deps = { event: noEvent, variablesNow: automations.variablesNow, placeholders: () => PLACEHOLDERS };
 		const read = async (condition: string, variables: string[] = []) =>
 			(
 				await previewAutomation(deps, {
@@ -333,22 +333,22 @@ describe("a crossing", () => {
 		const { automations } = world();
 		const preview = await previewAutomation(
 			{
-				event: async () => ({ names: null, preview: { matched: 0, of: 0, matches: [] } }),
-				namesNow: automations.namesNow,
+				event: async () => ({ variables: null, preview: { matched: 0, of: 0, matches: [] } }),
+				variablesNow: automations.variablesNow,
 				placeholders: () => PLACEHOLDERS,
 			},
 			{ trigger: { kind: "event", source: "github", conditions: [] }, condition: 'event.reason == "mention"' },
 		);
 
 		expect(preview.condition).toEqual({});
-		expect(preview.names).toEqual([{ name: "event" }, { name: "source" }]);
+		expect(preview.variables).toEqual([{ name: "event" }, { name: "source" }]);
 	});
 
-	it("keeps the names and the fill beside a condition", async () => {
+	it("keeps the variables and the fill beside a condition", async () => {
 		const { automations } = world();
 		const { trigger } = above();
 		const preview = await previewAutomation(
-			{ event: noEvent, namesNow: automations.namesNow, placeholders: () => PLACEHOLDERS },
+			{ event: noEvent, variablesNow: automations.variablesNow, placeholders: () => PLACEHOLDERS },
 			{ trigger, text: "At {reading}", condition: "true" },
 		);
 
@@ -508,7 +508,7 @@ describe("a crossing's gate", () => {
 });
 
 describe("the trigger catalogue", () => {
-	it("names one row per trigger kind, in the union's order, and serves them whole", () => {
+	it("serves one row per trigger kind, in the union's order, and serves them whole", () => {
 		const kinds = AutomationTriggerSchema.options.map((option) => option.shape.kind.value);
 		const listed = ConsoleAutomationListResultSchema.parse({
 			automations: [],
@@ -516,12 +516,12 @@ describe("the trigger catalogue", () => {
 		});
 
 		expect(Object.keys(AUTOMATION_TRIGGERS)).toEqual(kinds);
-		expect(listed.serves.triggers.map((row) => [row.kind, row.names.map((held) => held.name)])).toEqual(
-			kinds.map((kind) => [kind, [...AUTOMATION_TRIGGER_NAMES[kind]]]),
+		expect(listed.serves.triggers.map((row) => [row.kind, row.variables?.map((held) => held.name)])).toEqual(
+			kinds.map((kind) => [kind, [...AUTOMATION_TRIGGER_VARIABLES[kind]]]),
 		);
 	});
 
-	it("lists exactly the names a fire of each kind fills", () => {
+	it("lists exactly the variables a fire of each kind fills", () => {
 		const { automations, fields } = world();
 		fields.put(
 			"band",
@@ -544,9 +544,11 @@ describe("the trigger catalogue", () => {
 
 		const filled = triggers.map((trigger) => [
 			trigger.kind,
-			Object.keys(automations.namesNow(trigger as Parameters<typeof automations.namesNow>[0])),
+			Object.keys(automations.variablesNow(trigger as Parameters<typeof automations.variablesNow>[0])),
 		]);
 
-		expect(filled).toEqual(triggers.map((trigger) => [trigger.kind, [...AUTOMATION_TRIGGER_NAMES[trigger.kind]]]));
+		expect(filled).toEqual(
+			triggers.map((trigger) => [trigger.kind, [...AUTOMATION_TRIGGER_VARIABLES[trigger.kind]]]),
+		);
 	});
 });

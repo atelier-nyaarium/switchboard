@@ -34,7 +34,7 @@
 			"member": "automation:fan-on:inc-fan-on:slot:5600000",
 			"incarnation": "inc-fan-on",
 			"revision": 1,
-			"names": { "time": { "value": 5600000, "shown": "01:33 UTC" } },
+			"variables": { "time": { "value": 5600000, "shown": "01:33 UTC" } },
 			"steps": { "0": { "attempts": 1, "startedAt": 5600000, "word": "unreachable", "lastAt": 5600000 } },
 			"active": ["0"]
 		},
@@ -45,7 +45,7 @@
 			"member": "automation:warm:inc-warm:slot:5600000",
 			"incarnation": "inc-warm",
 			"revision": 1,
-			"names": { "time": { "value": 5600000, "shown": "01:33 UTC" } },
+			"variables": { "time": { "value": 5600000, "shown": "01:33 UTC" } },
 			"steps": {
 				"0.0": { "attempts": 1, "startedAt": 5600000, "word": "unreachable", "lastAt": 5600000 },
 				"0.1": { "attempts": 0 }

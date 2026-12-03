@@ -10,7 +10,7 @@ import com.atelier_nyaarium.switchboard.proto.FunctionStep
 import com.atelier_nyaarium.switchboard.proto.Protocol
 import com.atelier_nyaarium.switchboard.proto.ScriptFunction
 import com.atelier_nyaarium.switchboard.proto.ScriptIssue
-import com.atelier_nyaarium.switchboard.proto.ScriptName
+import com.atelier_nyaarium.switchboard.proto.ScriptVariable
 import com.atelier_nyaarium.switchboard.proto.ScriptStatement
 import com.atelier_nyaarium.switchboard.proto.ScriptType
 import com.atelier_nyaarium.switchboard.liveconsole.ConsoleTokenKind
@@ -26,8 +26,8 @@ internal data class ScriptEdit(
 	/** Last parse request. */
 	val parsed: ConsoleOp.ScriptParse? = null,
 	val answer: ConsoleScriptParseResult? = null,
-	/** Latest completion names. */
-	val names: List<ScriptName> = emptyList(),
+	/** Latest completion variables. */
+	val variables: List<ScriptVariable> = emptyList(),
 	val types: List<ScriptType> = emptyList(),
 	/** A parse that got no answer. */
 	val failed: ConsoleOp.ScriptParse? = null,
@@ -112,12 +112,12 @@ internal fun scriptParseOp(draft: AutomationDraft, tree: String?, offer: Automat
 internal fun AutomationDraft.startedScript(
 	tree: String?,
 	shown: String,
-	names: List<ScriptName> = emptyList(),
+	variables: List<ScriptVariable> = emptyList(),
 	types: List<ScriptType> = emptyList(),
 	at: Int? = null,
 ): AutomationDraft {
 	val held = scriptOf(tree)
-	val edit = held ?: ScriptEdit(shown, shown, stepsOf(tree), names = names, types = types)
+	val edit = held ?: ScriptEdit(shown, shown, stepsOf(tree), variables = variables, types = types)
 	return withScriptOf(tree, edit, scripted = true).copy(scriptPage = ScriptPage(tree, at))
 }
 
@@ -137,7 +137,7 @@ internal fun AutomationDraft.parsedInto(
 	if (asked != scriptParseOp(this, tree, offer)) return this
 	val params = paramsOf(tree)
 	val cards = answer.steps?.map { treeOf(it, offer, params) } ?: listOf(StepDraft.ScriptOnly(freshKey(), FunctionStep.Unparsed(edit.text)))
-	val read = edit.copy(parsed = asked, answer = answer, names = answer.names, types = answer.types)
+	val read = edit.copy(parsed = asked, answer = answer, variables = answer.variables.orEmpty(), types = answer.types)
 	val landed = withScriptOf(tree, read, scripted = true, cards = cards)
 	// Non-flat script needs function.
 	return if (tree == null && runs == RunsHead.Unnamed && flatActions(cards, offer) == null) {
@@ -303,20 +303,20 @@ internal fun scriptLines(text: String, statements: List<ScriptStatement>, lastRu
 	}
 }
 
-internal fun scriptNamesHere(given: List<NameHere>, names: List<ScriptName>): List<NameHere> {
+internal fun scriptVariablesHere(given: List<VariableHere>, variables: List<ScriptVariable>): List<VariableHere> {
 	val held = given.map { it.name }.toSet()
-	return given + names.distinctBy { it.name }.filter { it.name !in held }.map { NameHere(it.name, it.type, null) }
+	return given + variables.distinctBy { it.name }.filter { it.name !in held }.map { VariableHere(it.name, it.type, null) }
 }
 
-internal fun namesAt(names: List<ScriptName>, cursor: Int): List<ScriptName> =
-	names.filter { cursor.toLong() in it.start..it.end }
+internal fun variablesAt(variables: List<ScriptVariable>, cursor: Int): List<ScriptVariable> =
+	variables.filter { cursor.toLong() in it.start..it.end }
 
 internal fun scriptParamsOf(draft: AutomationDraft, tree: String?): List<FunctionParam> = draft.wireParamsOf(tree)
 
 /** Nearest name wins. */
-internal fun scriptShapes(names: List<ScriptName>, types: List<ScriptType>, cursor: Int): Map<String, VariableShape?> {
+internal fun scriptShapes(variables: List<ScriptVariable>, types: List<ScriptType>, cursor: Int): Map<String, VariableShape?> {
 	val members = types.associate { type -> type.name to type.members.map { it.name } }
-	return namesAt(names, cursor).sortedBy { it.start }.associate { name -> name.name to members[name.type]?.let { VariableShape(it, list = false) } }
+	return variablesAt(variables, cursor).sortedBy { it.start }.associate { name -> name.name to members[name.type]?.let { VariableShape(it, list = false) } }
 }
 
 internal data class ScriptSignature(val name: String?, val params: List<String>, val given: List<String>)
@@ -324,7 +324,7 @@ internal data class ScriptSignature(val name: String?, val params: List<String>,
 internal fun scriptSignature(draft: AutomationDraft, tree: String?, offer: AutomationOffer): ScriptSignature {
 	val name = if (tree == null) (draft.runs as? RunsHead.Points)?.pointing?.name else draft.targets[tree]?.name
 	val params = draft.wireParamsOf(tree).map { "${it.name}: ${it.type.replaceFirstChar { first -> first.uppercase() }}" }
-	val given = triggerNames(offer, draft.trigger).map { it.name }
+	val given = triggerVariables(offer, draft.trigger).map { it.name }
 	return ScriptSignature(name?.takeIf { it.isNotBlank() }, params, given)
 }
 
@@ -360,7 +360,7 @@ internal sealed interface ScriptShown {
 	data class Text(
 		val text: String,
 		val statements: List<ScriptStatement>,
-		val names: Set<String>,
+		val variables: Set<String>,
 		val issues: List<ScriptIssue>,
 		/** Read-only reason. */
 		val readOnly: String?,
@@ -398,7 +398,7 @@ internal fun scriptShown(
 	return ScriptShown.Text(
 		text = text,
 		statements = if (typed == null) print?.statements.orEmpty() else typed.answer?.statements?.takeIf { current }.orEmpty(),
-		names = (typed?.names ?: print?.names.orEmpty()).map { it.name }.toSet(),
+		variables = (typed?.variables ?: print?.variables.orEmpty()).map { it.name }.toSet(),
 		issues = scriptIssues(draft, tree, offer),
 		readOnly = readOnly,
 		errors = holdsErrors(cards),

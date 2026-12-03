@@ -372,8 +372,8 @@ internal fun givenOf(draft: AutomationDraft, fields: SourceFields): TriggerGiven
 	val trigger = draft.trigger
 	val type = (trigger as? TriggerDraft.Expression)?.let { if (it.type == ExpressionType.NUMBER) GivenType.NUMBER else GivenType.TEXT }
 	val given = triggerGiven(trigger.kind, fieldType = type, eventFields = fields.specs.map { it.field })
-	val lacked = namesLacked(trigger)
-	return given.copy(names = given.names.filterNot { it.name in lacked })
+	val lacked = variablesLacked(trigger)
+	return given.copy(variables = given.variables.filterNot { it.name in lacked })
 }
 
 /** A crossing's measure; null otherwise. */

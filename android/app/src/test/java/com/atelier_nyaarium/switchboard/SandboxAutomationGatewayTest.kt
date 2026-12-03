@@ -166,8 +166,8 @@ class SandboxAutomationGatewayTest {
 		val rows = gateway.list("sandbox").functions.orEmpty().associateBy { it.id }
 		val idle = gateway.list(EMPTY_GATEWAY)
 
-		assertEquals(listOf("reading"), rows.getValue("too-warm").reads.names)
-		assertEquals(listOf("lamp", "message"), rows.getValue("blink").reads.names)
+		assertEquals(listOf("reading"), rows.getValue("too-warm").reads.variables)
+		assertEquals(listOf("lamp", "message"), rows.getValue("blink").reads.variables)
 		assertEquals(false, rows.getValue("too-warm").moves)
 		// Today's road.
 		assertEquals(listOf(null, null), listOf(idle.serves?.functions, idle.functions))
@@ -187,7 +187,7 @@ class SandboxAutomationGatewayTest {
 		)
 		val warmHall = gateway.rows("sandbox").single { it.id == "warm-hall" }
 		val temperature = gateway.preview("sandbox", ConsoleOp.AutomationPreview(trigger = warmHall.automation.trigger, text = "It is {reading}."))
-		val previewValue = temperature?.names?.single { it.name == "reading" }?.shown
+		val previewValue = temperature?.variables?.single { it.name == "reading" }?.shown
 
 		assertEquals("Good evening", preview?.filled)
 		assertEquals("35.2 °F", previewValue)

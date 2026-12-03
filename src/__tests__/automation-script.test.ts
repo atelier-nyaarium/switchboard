@@ -1010,13 +1010,13 @@ describe("the script's console reads", () => {
 		{ kind: "variable", name: "said", value: quoted("{humid} now") },
 	];
 
-	it("prints a function with each name typed where it is offered, and parses that text back to the same answer", () => {
+	it("prints a function with each variable typed where it is offered, and parses that text back to the same answer", () => {
 		const { print, parse } = stage();
 		const context = { trigger: crossing, params: [{ name: "room", type: "device" }] };
 		const printed = print({ steps, ...context });
 		const parsed = parse({ text: printed.text, ...context });
 		const at = (line: string) => printed.text.indexOf(line) + line.length;
-		const typed = printed.names.map((held) => [held.name, held.type, held.start, held.end]);
+		const typed = (printed.variables ?? []).map((held) => [held.name, held.type, held.start, held.end]);
 		const end = printed.text.length;
 
 		expect(printed.text.split("\n").slice(0, 4)).toEqual([
@@ -1065,7 +1065,12 @@ describe("the script's console reads", () => {
 				],
 			},
 		]);
-		expect(parsed).toEqual({ steps, names: printed.names, types: printed.types, statements: printed.statements });
+		expect(parsed).toEqual({
+			steps,
+			variables: printed.variables,
+			types: printed.types,
+			statements: printed.statements,
+		});
 	});
 
 	it("reads a call by a function the draft holds over the stored one, and a stored one by its name", () => {
@@ -1103,7 +1108,7 @@ describe("the script's console reads", () => {
 		expect(parse({ text: 'functions.run("Old name")', functions: drafted }).issues).toHaveLength(1);
 	});
 
-	it("answers a text's issues with the names read past them, and places a save's refusal", () => {
+	it("answers a text's issues with the variables read past them, and places a save's refusal", () => {
 		const { parse } = stage();
 		const broken = parse({ text: 'kept = 1\nwait(\nlater = "x"', trigger: crossing });
 		const placed = parse({
@@ -1114,11 +1119,17 @@ describe("the script's console reads", () => {
 		expect(broken.steps).toBeUndefined();
 		expect(broken.issues).toHaveLength(1);
 		expect(broken.statements).toEqual([]);
-		expect(broken.names.map((held) => held.name)).toEqual(["reading", "device", "measure", "threshold", "kept"]);
+		expect((broken.variables ?? []).map((held) => held.name)).toEqual([
+			"reading",
+			"device",
+			"measure",
+			"threshold",
+			"kept",
+		]);
 		expect(
 			parse({ text: "x = event.reason", trigger: { kind: "event", source: "github", conditions: [] } }),
 		).toMatchObject({
-			names: [{ name: "event", type: "Event" }, { name: "source" }, { name: "x", type: "Text" }],
+			variables: [{ name: "event", type: "Event" }, { name: "source" }, { name: "x", type: "Text" }],
 			types: [
 				{ name: "Error" },
 				{ name: "Task" },

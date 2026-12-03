@@ -42,13 +42,13 @@ export const EVENT_GIVEN_FIELDS = ["id", "title", "url"] as const;
 export type EventGivenField = (typeof EVENT_GIVEN_FIELDS)[number];
 
 export interface TriggerGiven {
-	names: readonly { name: string; type: GivenType }[];
+	variables: readonly { name: string; type: GivenType }[];
 	/** Event triggers only. */
 	eventFields?: readonly string[];
 }
 
 export interface FunctionReads {
-	names: readonly string[];
+	variables: readonly string[];
 	/** Read by name. */
 	eventFields: readonly string[];
 }
@@ -57,7 +57,7 @@ export interface FitAnswer {
 	fits: boolean;
 	/** Another source's event. */
 	hidden: boolean;
-	/** Names this trigger lacks. */
+	/** Variables this trigger lacks. */
 	requires: string[];
 	/** Still to set. */
 	unset: string[];
@@ -65,8 +65,8 @@ export interface FitAnswer {
 	wrong: { name: string; wants: FunctionParamType; gets: GivenType }[];
 }
 
-const TRIGGER_NAMES: ReadonlySet<string> = new Set(
-	Object.values(AUTOMATION_TRIGGER_GIVES).flatMap((names) => names.map((held) => held.name)),
+const TRIGGER_VARIABLES: ReadonlySet<string> = new Set(
+	Object.values(AUTOMATION_TRIGGER_GIVES).flatMap((variables) => variables.map((held) => held.name)),
 );
 
 const childrenOf = (node: ConsoleNode): (ConsoleNode | null)[] => {
@@ -93,9 +93,9 @@ const childrenOf = (node: ConsoleNode): (ConsoleNode | null)[] => {
 	}
 };
 
-function collect(node: ConsoleNode | null, into: { names: Set<string>; eventFields: Set<string> }): void {
+function collect(node: ConsoleNode | null, into: { variables: Set<string>; eventFields: Set<string> }): void {
 	if (!node) return;
-	if (node.kind === "ident" && TRIGGER_NAMES.has(node.name)) into.names.add(node.name);
+	if (node.kind === "ident" && TRIGGER_VARIABLES.has(node.name)) into.variables.add(node.name);
 	if (node.kind === "member" && node.target.kind === "ident" && node.target.name === "event")
 		into.eventFields.add(node.name);
 	if (node.kind === "index" && node.target.kind === "ident" && node.target.name === "event") {
@@ -111,8 +111,8 @@ function idents(node: ConsoleNode | null, into: Set<string>): void {
 	for (const child of childrenOf(node)) idents(child, into);
 }
 
-/** Bare names read, none if unparsable. */
-export function namesRead(source: string): ReadonlySet<string> {
+/** Bare variables read, none if unparsable. */
+export function variablesRead(source: string): ReadonlySet<string> {
 	const into = new Set<string>();
 	for (const statement of parseConsole(source).statements) idents(statement.node, into);
 	return into;
@@ -213,22 +213,22 @@ export function watchesRead(sources: SourcesRead): ReadonlySet<string> {
 }
 
 export function functionReads(fn: Pick<AutomationFunction, "steps">): FunctionReads {
-	const into = { names: new Set<string>(), eventFields: new Set<string>() };
+	const into = { variables: new Set<string>(), eventFields: new Set<string>() };
 	for (const node of nodesOf(functionSources(fn))) collect(node, into);
-	return { names: [...into.names].sort(), eventFields: [...into.eventFields].sort() };
+	return { variables: [...into.variables].sort(), eventFields: [...into.eventFields].sort() };
 }
 
 export function triggerGiven(
 	kind: AutomationTriggerKind,
 	context: { fieldType?: GivenType; eventFields?: readonly string[] } = {},
 ): TriggerGiven {
-	const names = AUTOMATION_TRIGGER_GIVES[kind].map(({ name, type }) => ({
+	const variables = AUTOMATION_TRIGGER_GIVES[kind].map(({ name, type }) => ({
 		name,
 		type: type === GIVES_OF_FIELD ? (context.fieldType ?? "text") : type,
 	}));
 	return kind === "event"
-		? { names, eventFields: [...new Set([...(context.eventFields ?? []), ...EVENT_GIVEN_FIELDS])] }
-		: { names };
+		? { variables, eventFields: [...new Set([...(context.eventFields ?? []), ...EVENT_GIVEN_FIELDS])] }
+		: { variables };
 }
 
 const argType = (value: FunctionArg): GivenType => (typeof value === "number" ? "number" : "text");
@@ -242,9 +242,9 @@ export function fitOf(
 	fn: { params: readonly FunctionParam[]; reads: FunctionReads },
 	args: Readonly<Record<string, FunctionArg>>,
 ): FitAnswer {
-	const gives = new Map(given.names.map(({ name, type }) => [name, type]));
+	const gives = new Map(given.variables.map(({ name, type }) => [name, type]));
 	const declared = new Set(fn.params.map((param) => param.name));
-	const requires = fn.reads.names.filter((name) => !declared.has(name) && !gives.has(name));
+	const requires = fn.reads.variables.filter((name) => !declared.has(name) && !gives.has(name));
 	const hidden =
 		given.eventFields !== undefined && fn.reads.eventFields.some((field) => !given.eventFields?.includes(field));
 	const unset: string[] = [];

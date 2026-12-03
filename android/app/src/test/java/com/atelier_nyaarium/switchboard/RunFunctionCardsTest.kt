@@ -177,8 +177,8 @@ class RunFunctionCardsTest {
 
 		assertEquals(listOf("count", "label"), com.atelier_nyaarium.switchboard.assistant.scopeAt(draft, targetCard)!!.params.map { it.name })
 		assertEquals(emptyList<String>(), com.atelier_nyaarium.switchboard.assistant.scopeAt(draft, callKey(draft))!!.params.map { it.name })
-		val names = com.atelier_nyaarium.switchboard.assistant.namesAt(draft, offer, targetCard, null).map { it.name }
-		assertTrue(names.containsAll(listOf("count", "label")))
+		val variables = com.atelier_nyaarium.switchboard.assistant.variablesAt(draft, offer, targetCard, null).map { it.name }
+		assertTrue(variables.containsAll(listOf("count", "label")))
 	}
 
 	@Test

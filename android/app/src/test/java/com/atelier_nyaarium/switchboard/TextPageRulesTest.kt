@@ -11,9 +11,9 @@ import com.atelier_nyaarium.switchboard.assistant.BandDraft
 import com.atelier_nyaarium.switchboard.assistant.ExpressionType
 import com.atelier_nyaarium.switchboard.assistant.GateDraft
 import com.atelier_nyaarium.switchboard.assistant.sourceDescription
-import com.atelier_nyaarium.switchboard.assistant.triggerNames
-import com.atelier_nyaarium.switchboard.assistant.nameShapes
-import com.atelier_nyaarium.switchboard.assistant.namesHere
+import com.atelier_nyaarium.switchboard.assistant.triggerVariables
+import com.atelier_nyaarium.switchboard.assistant.variableShapes
+import com.atelier_nyaarium.switchboard.assistant.variablesHere
 import com.atelier_nyaarium.switchboard.assistant.offerOf
 import com.atelier_nyaarium.switchboard.assistant.pickCompletion
 import com.atelier_nyaarium.switchboard.assistant.placeholderAssist
@@ -29,7 +29,7 @@ import com.atelier_nyaarium.switchboard.liveconsole.ConsoleStringPart
 import com.atelier_nyaarium.switchboard.liveconsole.applyTo
 import com.atelier_nyaarium.switchboard.liveconsole.consoleAssist
 import com.atelier_nyaarium.switchboard.liveconsole.lexConsoleText
-import com.atelier_nyaarium.switchboard.proto.AutomationPreviewName
+import com.atelier_nyaarium.switchboard.proto.AutomationPreviewVariable
 import com.atelier_nyaarium.switchboard.proto.FunctionParam
 import com.atelier_nyaarium.switchboard.proto.ConsoleDescription
 import com.atelier_nyaarium.switchboard.proto.ConsoleEntityDescription
@@ -58,17 +58,17 @@ class TextPageRulesTest {
 
 	private val crossing = TriggerDraft.Crossing(SANDBOX_SENSOR, "temperature", BandDraft("below", "2", "0.5"), GateDraft(), "C")
 
-	private val names = namesHere(
+	private val variables = variablesHere(
 		offerOf(SANDBOX_SERVES, away = false),
 		TriggerDraft.Event("github", emptyList()),
-		listOf(AutomationPreviewName("event", "Fix the build"), AutomationPreviewName("source", "GitHub")),
+		listOf(AutomationPreviewVariable("event", "Fix the build"), AutomationPreviewVariable("source", "GitHub")),
 	)
 
 	@Test
 	fun aPickThatFinishesAnOpenPlaceholderClosesItAndOneStillBeingTypedLeavesItOpen() {
 		val entities = setOf("sensors")
 		val pick = { typed: String, insert: String, start: Int, end: Int -> pickCompletion(typed, ConsoleCompletion(insert, insert, start, end), entities) }
-		val offered = placeholderAssist("On {sou", 7, console, null, nameShapes(names, emptyList())).completions.single()
+		val offered = placeholderAssist("On {sou", 7, console, null, variableShapes(variables, emptyList())).completions.single()
 
 		assertEquals("On {source}" to 11, pickCompletion("On {sou", offered, entities))
 		assertEquals("On {source}" to 10, pick("On {sou}", "source", 4, 7))
@@ -84,24 +84,24 @@ class TextPageRulesTest {
 	}
 
 	@Test
-	fun aTextMayUseTheServedRowsNamesBeforeItsTriggerIsCompleteAndTheirValuesOnceAnswered() {
+	fun aTextMayUseTheServedRowsVariablesBeforeItsTriggerIsCompleteAndTheirValuesOnceAnswered() {
 		val offer = offerOf(SANDBOX_SERVES, away = false)
 		val listed = listOf("reading", "device", "measure", "threshold")
-		val untyped = namesHere(offer, crossing, null)
-		val answered = namesHere(offer, crossing, listOf(AutomationPreviewName("reading", "1.8 °C"), AutomationPreviewName("wind", "calm")))
+		val untyped = variablesHere(offer, crossing, null)
+		val answered = variablesHere(offer, crossing, listOf(AutomationPreviewVariable("reading", "1.8 °C"), AutomationPreviewVariable("wind", "calm")))
 
 		assertEquals(listed, untyped.map { it.name })
 		assertEquals(listOf(true, true, true, true), untyped.map { it.description.isNotEmpty() && it.shown == null })
 		// Absent shown: description alone.
 		assertEquals(listOf(ValueLine("The reading now")), untyped.take(1).map { it.says })
-		assertEquals(listOf(ValueLine("The reading now")), namesHere(offer, crossing, listOf(AutomationPreviewName("reading"))).take(1).map { it.says })
+		assertEquals(listOf(ValueLine("The reading now")), variablesHere(offer, crossing, listOf(AutomationPreviewVariable("reading"))).take(1).map { it.says })
 		assertEquals(listed, answered.map { it.name })
 		assertEquals(listOf("1.8 °C", null, null, null), answered.map { it.shown })
 		// The trigger's own types.
 		assertEquals(listOf(ValueType.NUMBER, ValueType.TEXT, ValueType.TEXT, ValueType.NUMBER), answered.map { it.type })
 		assertEquals(ValueLine("The reading now · ", "1.8 °C", ValueType.NUMBER), answered.first { it.name == "reading" }.says)
-		assertEquals(listOf("time"), namesHere(offer, TriggerDraft.Time("18:00", setOf(1), "UTC"), null).map { it.name })
-		assertEquals(emptyList<Any>(), namesHere(offer.copy(triggers = emptyList()), crossing, null))
+		assertEquals(listOf("time"), variablesHere(offer, TriggerDraft.Time("18:00", setOf(1), "UTC"), null).map { it.name })
+		assertEquals(emptyList<Any>(), variablesHere(offer.copy(triggers = emptyList()), crossing, null))
 	}
 
 	@Test
@@ -111,17 +111,17 @@ class TextPageRulesTest {
 		val boolean = number.copy(type = ExpressionType.BOOLEAN)
 		val vocabulary = console.copy(entities = console.entities + console.entities.single().copy(name = "automations"))
 
-		assertEquals(listOf("value", "threshold"), namesHere(offer, number, null).map { it.name })
-		assertEquals(listOf("value"), namesHere(offer, boolean, null).map { it.name })
-		assertEquals(listOf("value"), triggerNames(offer, boolean).map { it.name })
+		assertEquals(listOf("value", "threshold"), variablesHere(offer, number, null).map { it.name })
+		assertEquals(listOf("value"), variablesHere(offer, boolean, null).map { it.name })
+		assertEquals(listOf("value"), triggerVariables(offer, boolean).map { it.name })
 		assertEquals(listOf("sensors"), sourceDescription(vocabulary)?.entities?.map { it.name })
 		assertNull(sourceDescription(null))
 	}
 
 	@Test
-	fun functionParamsFollowTriggerNamesWithTheirTypeAndThisAutomationsArg() {
+	fun functionParamsFollowTriggerVariablesWithTheirTypeAndThisAutomationsArg() {
 		val offer = offerOf(SANDBOX_SERVES, away = false)
-		val names = namesHere(
+		val variables = variablesHere(
 			offer,
 			crossing,
 			null,
@@ -129,9 +129,9 @@ class TextPageRulesTest {
 			mapOf("lamp" to SANDBOX_DEVICE, "message" to "Good night", "target" to "26"),
 		)
 
-		assertEquals(listOf("reading", "device", "measure", "threshold", "lamp", "message", "target"), names.map { it.name })
-		assertEquals(listOf("Device", "Text", "Number"), names.takeLast(3).map { it.description })
-		assertEquals(listOf("Desk lamp", "Good night", "26"), names.takeLast(3).map { it.shown })
+		assertEquals(listOf("reading", "device", "measure", "threshold", "lamp", "message", "target"), variables.map { it.name })
+		assertEquals(listOf("Device", "Text", "Number"), variables.takeLast(3).map { it.description })
+		assertEquals(listOf("Desk lamp", "Good night", "26"), variables.takeLast(3).map { it.shown })
 	}
 
 	@Test
@@ -163,7 +163,7 @@ class TextPageRulesTest {
 	@Test
 	fun paintCoversEachPlaceholdersBracesAndExpressionAndEachEscapeAndNothingElse() {
 		val painted = { source: String ->
-			placeholderPaint(source, entities = setOf("sensors"), names = setOf("value")).map { source.substring(it.start, it.end) to it.token }
+			placeholderPaint(source, entities = setOf("sensors"), variables = setOf("value")).map { source.substring(it.start, it.end) to it.token }
 		}
 
 		assertEquals(
@@ -183,7 +183,7 @@ class TextPageRulesTest {
 		// A held name shadows an entity.
 		assertEquals(
 			listOf("sensors" to CodeToken.VARIABLE),
-			placeholderPaint("{sensors}", entities = setOf("sensors"), names = setOf("sensors"))
+			placeholderPaint("{sensors}", entities = setOf("sensors"), variables = setOf("sensors"))
 				.filter { it.token != CodeToken.PUNCTUATION }
 				.map { "sensors" to it.token },
 		)
@@ -191,7 +191,7 @@ class TextPageRulesTest {
 
 	@Test
 	fun completionsAreOfferedForThePlaceholderUnderTheCursorAndLandInTheWholeText() {
-		val shapes = nameShapes(names, eventFields = listOf("reason", "title"))
+		val shapes = variableShapes(variables, eventFields = listOf("reason", "title"))
 		val typed = "On {source}: {ev"
 
 		val offered = placeholderAssist(typed, typed.length, console, null, shapes).completions

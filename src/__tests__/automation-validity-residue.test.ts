@@ -30,8 +30,8 @@ describe("the one body check", () => {
 			[
 				"AutomationActionSchema.safeParse(raw)",
 				"AutomationActionSchema.parse(literal)",
-				"placeholders.issue(text, names)",
-				"placeholders?.issue(text, names)",
+				"placeholders.issue(text, variables)",
+				"placeholders?.issue(text, variables)",
 				"resolved(kind, raw)",
 				"this.issue(node)",
 			].map((sample) => JUDGES.test(sample)),

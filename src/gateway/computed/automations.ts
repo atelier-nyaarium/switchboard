@@ -79,7 +79,7 @@ import {
 	admit,
 	EFFECTS_MAX,
 	type Fire,
-	type FireNames,
+	type FireVariables,
 	type Frame,
 	finished,
 	frameKey,
@@ -269,14 +269,21 @@ const isFunctionRecord = (record: OwnerRecord<StoredBody>): record is OwnerRecor
 
 /** Text placeholders, checked and filled. */
 export interface AutomationPlaceholders {
-	issue: (text: string, names: readonly string[]) => { start: number; end: number; message: string } | null;
+	issue: (text: string, variables: readonly string[]) => { start: number; end: number; message: string } | null;
 	/** A bare expression, no braces. */
-	expression: (source: string, names: readonly string[]) => { start: number; end: number; message: string } | null;
+	expression: (
+		source: string,
+		variables: readonly string[],
+	) => {
+		start: number;
+		end: number;
+		message: string;
+	} | null;
 	/** Never throws. */
-	fill: (text: string, names: Readonly<FireNames>) => Promise<{ text: string; failed: number }>;
+	fill: (text: string, variables: Readonly<FireVariables>) => Promise<{ text: string; failed: number }>;
 	/** Null when it fails. */
-	evaluate: (source: string, names: Readonly<FireNames>) => Promise<{ value: unknown } | null>;
-	shown: (source: string, names: Readonly<FireNames>) => Promise<string | null>;
+	evaluate: (source: string, variables: Readonly<FireVariables>) => Promise<{ value: unknown } | null>;
+	shown: (source: string, variables: Readonly<FireVariables>) => Promise<string | null>;
 	entity: (name: string) => boolean;
 }
 
@@ -351,7 +358,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		(id) => store.unreadOf(id, FUNCTION_KIND),
 		(id) => pointingAt(id),
 	);
-	const { sentenceOf, watched, namesOf, crossingNames, expressionNames } = createAutomationWords(deps);
+	const { sentenceOf, watched, variablesOf, crossingVariables, expressionVariables } = createAutomationWords(deps);
 
 	const store = createOwnerRecords<StoredBody>({
 		store: deps.records,
@@ -637,16 +644,19 @@ export function createAutomations(deps: AutomationsDeps) {
 		return { ...rest, steps: Object.fromEntries(tells), active: [], light: true };
 	};
 
-	/** Current trigger names; throws what a put would. */
-	const namesNow = (trigger: Exclude<AutomationTrigger, EventTrigger>, id: string | null = null): FireNames => {
+	/** Current trigger variables; throws what a put would. */
+	const variablesNow = (
+		trigger: Exclude<AutomationTrigger, EventTrigger>,
+		id: string | null = null,
+	): FireVariables => {
 		const issue = triggerIssue({ trigger });
 		if (issue !== null) throw new Error(issue);
 		if (isClock(trigger)) {
 			const now = deps.now();
 			return { time: { value: now, shown: clockShown(trigger, now) } };
 		}
-		if (trigger.kind === "crossing") return crossingNames(trigger);
-		if (trigger.kind === "expression") return expressionNames(id, trigger);
+		if (trigger.kind === "crossing") return crossingVariables(trigger);
+		if (trigger.kind === "expression") return expressionVariables(id, trigger);
 		const label = deps.fields.get(trigger.field)?.body.label ?? trigger.field;
 		const held = deps.fields.value(trigger.field);
 		return { value: { value: held.known ? held.value : null }, field: { value: label } };
@@ -657,7 +667,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		work: Work,
 		record: OwnerRecord<Automation>,
 		at: { member: string; seq: number; at: number },
-		names: FireNames,
+		variables: FireVariables,
 		fields: Record<string, string>,
 		/** Manual runs bypass gates. */
 		manual = false,
@@ -693,7 +703,7 @@ export function createAutomations(deps: AutomationsDeps) {
 			member: at.member,
 			incarnation: record.incarnation,
 			revision: record.revision,
-			names,
+			variables,
 			steps,
 			active: [],
 			fields: told,
@@ -778,10 +788,10 @@ export function createAutomations(deps: AutomationsDeps) {
 			}
 			const triggered = (seq: number, when: number): void => {
 				const member = memberOf(record.id, record.incarnation, current.epoch, seq);
-				const names = namesOf(record, becomes, trigger.label);
-				const shown = (names.reading ?? names.value)?.shown;
+				const variables = variablesOf(record, becomes, trigger.label);
+				const shown = (variables.reading ?? variables.value)?.shown;
 				const fields = { field: trigger.label, value: shown ?? String(becomes) };
-				fire(work, record, { member, seq, at: when }, names, fields);
+				fire(work, record, { member, seq, at: when }, variables, fields);
 			};
 			for (const row of pending) {
 				const crossed = row.value === becomes && row.previous !== becomes;
@@ -1195,11 +1205,11 @@ export function createAutomations(deps: AutomationsDeps) {
 		state.value.fires.map((held) => (held.member === member ? { ...held, ...patch } : held));
 
 	/** Step scope; variables and `e` win. */
-	const scopeOf = (fire: Fire, at: Pick<WalkStep, "path">): FireNames => {
+	const scopeOf = (fire: Fire, at: Pick<WalkStep, "path">): FireVariables => {
 		const site = siteIn(fire, at.path);
 		const frame = site === null ? undefined : fire.frames?.[site];
 		const fn = frame ? frameFunction(frame) : null;
-		const scope = placeholderScope(fire.names, fn?.params ?? [], frame?.args, deps.actions?.deviceName);
+		const scope = placeholderScope(fire.variables, fn?.params ?? [], frame?.args, deps.actions?.deviceName);
 		if (!frame || !fn || site === null) return scope;
 		const variables = Object.fromEntries(
 			Object.entries(frame.variables ?? {}).map(([name, value]) => [name, taskName(value, fire.steps)]),
@@ -1224,9 +1234,9 @@ export function createAutomations(deps: AutomationsDeps) {
 		written: Exclude<FunctionStep, { kind: "action" }>,
 	): Promise<boolean> {
 		const rows: LogRow[] = [];
-		const names = scopeOf(fire, ref);
+		const variables = scopeOf(fire, ref);
 		const argValue = async (arg: StepArg) => {
-			if (arg.kind === "expression") return evaluated(arg.text, names);
+			if (arg.kind === "expression") return evaluated(arg.text, variables);
 			return { value: arg.value as unknown };
 		};
 		const fail = (code: FailureCode, message: string, reason = message) => ({
@@ -1237,14 +1247,14 @@ export function createAutomations(deps: AutomationsDeps) {
 		let awaits: Waited | null = null;
 		switch (written.kind) {
 			case "if": {
-				const read = await evaluated(written.condition, names);
+				const read = await evaluated(written.condition, variables);
 				if (read === null) outcome = fail("unread", CONDITION_UNREAD);
 				else if (typeof read.value !== "boolean") outcome = fail("unread", NOT_TRUE_OR_FALSE);
 				else outcome = { step: (held) => steered(held, read.value ? "then" : "else") };
 				break;
 			}
 			case "switch": {
-				const shown = await shownOf(written.subject, names);
+				const shown = await shownOf(written.subject, variables);
 				const trigger = bodyOf(fire)?.trigger;
 				const choices = trigger ? choicesOf(trigger, written.subject) : null;
 				if (shown === null) outcome = fail("unread", SUBJECT_UNREAD);
@@ -1277,12 +1287,12 @@ export function createAutomations(deps: AutomationsDeps) {
 			}
 			case "throw": {
 				const said =
-					written.text === undefined ? THROWN : await fillerOf(fire, ref.path, rows, names)(written.text);
+					written.text === undefined ? THROWN : await fillerOf(fire, ref.path, rows, variables)(written.text);
 				outcome = fail("thrown", said, THROWN);
 				break;
 			}
 			case "await": {
-				const read = await evaluated(written.task, names);
+				const read = await evaluated(written.task, variables);
 				const asked = read === null ? null : waitedOf(read.value);
 				if (read === null) outcome = fail("unread", VALUE_UNREAD);
 				else if (!asked) outcome = fail("unread", NO_TASK);
@@ -1351,14 +1361,14 @@ export function createAutomations(deps: AutomationsDeps) {
 		path: string,
 		step: Extract<FunctionStep, { kind: "run_function" }>,
 	): Promise<{ action: AutomationAction } | { refused: string }> {
-		const names = scopeOf(fire, { path });
+		const variables = scopeOf(fire, { path });
 		const args: Record<string, unknown> = {};
 		for (const [name, arg] of Object.entries(step.args ?? {})) {
 			if (arg.kind !== "expression") {
 				args[name] = arg.value;
 				continue;
 			}
-			const read = await evaluated(arg.text, names);
+			const read = await evaluated(arg.text, variables);
 			if (read === null) return { refused: VALUE_UNREAD };
 			args[name] = read.value;
 		}
@@ -1407,8 +1417,8 @@ export function createAutomations(deps: AutomationsDeps) {
 		at: WrittenAction,
 		rows: LogRow[],
 	): Promise<{ action: AutomationAction } | { refused: string }> {
-		const names = scopeOf(fire, at);
-		const filled = fillerOf(fire, at.path, rows, names);
+		const variables = scopeOf(fire, at);
+		const filled = fillerOf(fire, at.path, rows, variables);
 		const kind = at.step.action;
 		const spec = Object.hasOwn(AUTOMATION_ACTIONS, kind)
 			? AUTOMATION_ACTIONS[kind as AutomationAction["kind"]]
@@ -1417,7 +1427,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		const raw: Record<string, unknown> = { kind };
 		for (const [name, arg] of Object.entries(at.step.args)) {
 			if (arg.kind === "expression") {
-				const value = await evaluated(arg.text, names);
+				const value = await evaluated(arg.text, variables);
 				if (value === null) return { refused: VALUE_UNREAD };
 				raw[name] = value.value;
 				continue;
@@ -1437,18 +1447,18 @@ export function createAutomations(deps: AutomationsDeps) {
 		return resolved(kind, tells ? { ...rest, ...filledMessage(message) } : raw);
 	}
 
-	const evaluated = async (source: string, names: FireNames): Promise<{ value: unknown } | null> => {
+	const evaluated = async (source: string, variables: FireVariables): Promise<{ value: unknown } | null> => {
 		try {
-			return (await deps.placeholders?.()?.evaluate(source, names)) ?? null;
+			return (await deps.placeholders?.()?.evaluate(source, variables)) ?? null;
 		} catch (error) {
 			console.error(`[automations] a value read failed: ${errorName(error)}`);
 			return null;
 		}
 	};
 
-	const shownOf = async (source: string, names: FireNames): Promise<string | null> => {
+	const shownOf = async (source: string, variables: FireVariables): Promise<string | null> => {
 		try {
-			return (await deps.placeholders?.()?.shown(source, names)) ?? null;
+			return (await deps.placeholders?.()?.shown(source, variables)) ?? null;
 		} catch (error) {
 			console.error(`[automations] a subject read failed: ${errorName(error)}`);
 			return null;
@@ -1456,7 +1466,7 @@ export function createAutomations(deps: AutomationsDeps) {
 	};
 
 	/** Fills placeholders; a failure marks and logs once. */
-	const fillerOf = (fire: Fire, path: string, rows: LogRow[], names: FireNames = fire.names ?? {}) => {
+	const fillerOf = (fire: Fire, path: string, rows: LogRow[], variables: FireVariables = fire.variables ?? {}) => {
 		const placeholders = deps.placeholders?.();
 		let threw = false;
 		const row = (reason: string) => rows.push(automationPass.rowAt(fire, path, "unsure", reason));
@@ -1468,7 +1478,7 @@ export function createAutomations(deps: AutomationsDeps) {
 			}
 			let read: Awaited<ReturnType<AutomationPlaceholders["fill"]>>;
 			try {
-				read = await placeholders.fill(text, names);
+				read = await placeholders.fill(text, variables);
 			} catch (error) {
 				// A thrown fill gives up.
 				console.error(`[automations] a fill failed: ${errorName(error)}`);
@@ -1512,7 +1522,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		// Its own call's arguments, read now.
 		let read: AutomationEffect = { ...effect, ...texts };
 		if (read.kind === "mcp_call" && typeof read.args === "string") {
-			const value = await evaluated(read.args, fire.names ?? {});
+			const value = await evaluated(read.args, fire.variables ?? {});
 			const { args: _written, ...bare } = read;
 			const parsed = value === null ? null : resolved(read.kind, { ...bare, args: value.value });
 			if (!parsed || "refused" in parsed || !isEffect(parsed.action)) {
@@ -1768,9 +1778,12 @@ export function createAutomations(deps: AutomationsDeps) {
 	};
 
 	/** Trigger reads, through functions it runs. */
-	const readsThrough = (fn: AutomationFunction, lookup: FunctionOf): { names: string[]; eventFields: string[] } => {
+	const readsThrough = (
+		fn: AutomationFunction,
+		lookup: FunctionOf,
+	): { variables: string[]; eventFields: string[] } => {
 		const own = functionReads(fn);
-		const names = new Set(own.names);
+		const variables = new Set(own.variables);
 		const eventFields = new Set(own.eventFields);
 		const seen = new Set<string>();
 		const take = (id: string): void => {
@@ -1779,12 +1792,12 @@ export function createAutomations(deps: AutomationsDeps) {
 			if (!target) return;
 			const declared = new Set(target.params.map((param) => param.name));
 			const reads = functionReads(target);
-			for (const name of reads.names) if (!declared.has(name)) names.add(name);
+			for (const name of reads.variables) if (!declared.has(name)) variables.add(name);
 			for (const field of reads.eventFields) eventFields.add(field);
 			for (const below of functionsRunBy(target)) take(below);
 		};
 		for (const run of functionsRunBy(fn)) take(run);
-		return { names: [...names].sort(), eventFields: [...eventFields].sort() };
+		return { variables: [...variables].sort(), eventFields: [...eventFields].sort() };
 	};
 
 	/** One read; a function no automation reaches is unlisted. */
@@ -1966,10 +1979,13 @@ export function createAutomations(deps: AutomationsDeps) {
 			return result.written ? { deleted: true } : { deleted: false, reason: result.reason };
 		},
 		/** Fires each match once per event. */
-		fireEvents(matched: readonly { automation: string; key: string; names: FireNames }[], at: number): void {
+		fireEvents(
+			matched: readonly { automation: string; key: string; variables: FireVariables }[],
+			at: number,
+		): void {
 			const work = workOf();
 			const fired = [...state.value.fired];
-			for (const { automation, key, names } of matched) {
+			for (const { automation, key, variables } of matched) {
 				const record = records.get(automation);
 				if (!record || !armed(record)) continue;
 				const member = memberOf(record.id, record.incarnation, key);
@@ -1979,7 +1995,7 @@ export function createAutomations(deps: AutomationsDeps) {
 				const runs = Object.keys(runSteps(record.body)).length > 0;
 				if ((!runs && !cools) || fired.includes(member)) continue;
 				fired.push(member);
-				fire(work, record, { member, seq: 0, at }, names, fieldsOf(names));
+				fire(work, record, { member, seq: 0, at }, variables, fieldsOf(variables));
 			}
 			if (fired.length === state.value.fired.length) return;
 			const lost = fired.length - state.value.fired.length;
@@ -2007,9 +2023,16 @@ export function createAutomations(deps: AutomationsDeps) {
 			const member = memberOf(record.id, record.incarnation, "manual", callId);
 			if (state.value.fired.includes(member)) return { ran: true };
 			// An event by hand has no event.
-			const names = trigger.kind === "event" ? {} : namesNow(trigger, record.id);
+			const variables = trigger.kind === "event" ? {} : variablesNow(trigger, record.id);
 			const work = workOf();
-			const admitted = fire(work, record, { member, seq: 0, at: deps.now() }, names, fieldsOf(names), true);
+			const admitted = fire(
+				work,
+				record,
+				{ member, seq: 0, at: deps.now() },
+				variables,
+				fieldsOf(variables),
+				true,
+			);
 			const next = {
 				...state.value,
 				fires: work.fires,
@@ -2036,7 +2059,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		},
 		/** Read-time validity; never stored. */
 		invalidOf: (id: string): string | null => records.invalidOf(id),
-		namesNow,
+		variablesNow,
 		/** Field commit callback. */
 		drain: (): void => {
 			drain();

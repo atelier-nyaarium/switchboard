@@ -55,7 +55,7 @@ import com.atelier_nyaarium.switchboard.assistant.openedTarget
 import com.atelier_nyaarium.switchboard.assistant.reloadedTarget
 import com.atelier_nyaarium.switchboard.assistant.reloadedFunction
 import com.atelier_nyaarium.switchboard.assistant.withFunctionName
-import com.atelier_nyaarium.switchboard.proto.ScriptName
+import com.atelier_nyaarium.switchboard.proto.ScriptVariable
 import com.atelier_nyaarium.switchboard.proto.ScriptType
 import com.atelier_nyaarium.switchboard.proto.ScriptTypeMember
 import com.atelier_nyaarium.switchboard.proto.ConsoleScriptPrintResult
@@ -101,13 +101,13 @@ class ScriptDraftTest {
 
 	private val issues = ConsoleScriptParseResult(
 		issues = listOf(ScriptIssue(0, 1, "it does nothing", "error")),
-		names = emptyList(),
+		variables = emptyList(),
 		types = emptyList(),
 		statements = emptyList(),
 	)
 
 	private fun steps(vararg steps: FunctionStep) =
-		ConsoleScriptParseResult(steps = steps.toList(), names = emptyList(), types = emptyList(), statements = emptyList())
+		ConsoleScriptParseResult(steps = steps.toList(), variables = emptyList(), types = emptyList(), statements = emptyList())
 
 	/** Apply the parse answer. */
 	private fun AutomationDraft.answered(answer: ConsoleScriptParseResult): AutomationDraft {
@@ -283,7 +283,7 @@ class ScriptDraftTest {
 		val text = "humid = \"1\"\ndevices.set(\"Desk lamp\", \"on\")\nparallel {\n\tdevices.set(\"Desk lamp\", \"on\")\n}"
 		val print = ConsoleScriptPrintResult(
 			text = text,
-			names = emptyList(),
+			variables = emptyList(),
 			types = emptyList(),
 			statements = listOf(ScriptStatement("0", 0, 11), ScriptStatement("1", 12, 42), ScriptStatement("2", 43, text.length.toLong())),
 		)
@@ -383,12 +383,12 @@ class ScriptDraftTest {
 
 	@Test
 	fun completionsOfferAMembersTypeOnlyWhereItsNameReaches() {
-		val names = listOf(ScriptName("e", "Error", 20, 40), ScriptName("first", "Error", 50, 60))
+		val variables = listOf(ScriptVariable("e", "Error", 20, 40), ScriptVariable("first", "Error", 50, 60))
 		val types = listOf(ScriptType("Error", listOf(ScriptTypeMember("code", "Text"))))
 
-		assertEquals(setOf("e"), scriptShapes(names, types, 30).keys)
-		assertEquals(emptySet<String>(), scriptShapes(names, types, 45).keys)
-		assertEquals(listOf("code"), scriptShapes(names, types, 55)["first"]?.fields)
+		assertEquals(setOf("e"), scriptShapes(variables, types, 30).keys)
+		assertEquals(emptySet<String>(), scriptShapes(variables, types, 45).keys)
+		assertEquals(listOf("code"), scriptShapes(variables, types, 55)["first"]?.fields)
 	}
 
 	private fun withTypedTarget(): Pair<AutomationDraft, AutomationOffer> {

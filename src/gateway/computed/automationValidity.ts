@@ -1,4 +1,4 @@
-import { fitOf, functionReads, namesRead, type TriggerGiven, triggerGiven } from "../../shared/automation-fit.js";
+import { fitOf, functionReads, type TriggerGiven, triggerGiven, variablesRead } from "../../shared/automation-fit.js";
 import {
 	type Address,
 	below,
@@ -20,7 +20,7 @@ import { canonicalJson } from "../../shared/canonical-json.js";
 import { CONSOLE_WORD_OPS, parseConsoleExpression } from "../../shared/live-console-grammar.js";
 import {
 	AUTOMATION_ACTIONS,
-	AUTOMATION_TRIGGER_NAMES,
+	AUTOMATION_TRIGGER_VARIABLES,
 	type Automation,
 	type AutomationActionParam,
 	type AutomationActionRow,
@@ -29,7 +29,7 @@ import {
 	FUNCTION_STEP_KINDS,
 	type FunctionArg,
 	ResolvedActionSchema,
-	triggerNamesOf,
+	triggerVariablesOf,
 } from "../../shared/schemasAutomation.js";
 import {
 	type AutomationIssue,
@@ -53,7 +53,7 @@ import type { OwnerIssue, OwnerRecord } from "../ownerRecords.js";
 import { clockIssue, isClock } from "./automationClock.js";
 import { ownerOf } from "./automationFrames.js";
 import type { EffectKind } from "./automationRunner.js";
-import { placeholderNames } from "./automationScope.js";
+import { placeholderVariables } from "./automationScope.js";
 import type { AutomationsDeps } from "./automations.js";
 import { stepOwnerIssue } from "./automationText.js";
 import { crossingField } from "./crossingBand.js";
@@ -71,7 +71,7 @@ const STEP_ACTIONS: Readonly<Record<EffectKind | "tell_assistant", true>> = Obje
 const stepAction = (kind: string): kind is StepKind => Object.hasOwn(STEP_ACTIONS, kind);
 
 /** Fit checks which. */
-const TRIGGER_NAMES = [...new Set(Object.values(AUTOMATION_TRIGGER_NAMES).flat())];
+const TRIGGER_VARIABLES = [...new Set(Object.values(AUTOMATION_TRIGGER_VARIABLES).flat())];
 
 export const FUNCTION_GONE = "the function it runs was deleted";
 export const FUNCTION_LEFT = "its function did not come with the move";
@@ -90,14 +90,14 @@ const writesText = (source: string): boolean => {
 };
 export const NO_ACTION = "this Gateway runs no such action";
 const UNRUNNABLE = "this Gateway cannot run this kind of step";
-export const NAME_TAKEN = "this name is already used by a parameter or the trigger";
-export const NAME_RESERVED = "this name shadows a built-in name";
+export const VARIABLE_TAKEN = "this variable is already set by a parameter or the trigger";
+export const VARIABLE_SHADOWS = "this variable shadows a built-in name";
 export const RETURN_IN_BRANCH = "a return here would leave other branches running";
 export const TOO_WIDE = `more than ${RUN_BRANCHES_MAX} steps would run at once`;
 export const UNPARSED_ALONE = "a script with errors must be the only step in its function";
 
 /** Words the language reserves. */
-const RESERVED_NAMES = new Set<string>([...SCRIPT_RESERVED, ...CONSOLE_WORD_OPS, "true", "false", "null"]);
+const RESERVED_WORDS = new Set<string>([...SCRIPT_RESERVED, ...CONSOLE_WORD_OPS, "true", "false", "null"]);
 export const GIVES_NOTHING = "this action returns no value, so it can't be stored in a variable";
 
 export const NO_CONNECTION = "no such connection on this Gateway";
@@ -168,7 +168,7 @@ const LINES: { [A in BodyIssue["at"]]: (issue: Extract<BodyIssue, { at: A }>) =>
 	step: ({ issue }) => issue.message,
 	runFunction: (issue) => CUT_LINES[issue.why],
 	fit: ({ issue }) => (issue.kind === "unfit" ? FUNCTION_UNFIT : NO_DEVICE),
-	name: () => NAME_RESERVED,
+	name: () => VARIABLE_SHADOWS,
 };
 
 export const lineOf = (issue: BodyIssue): string => (LINES[issue.at] as (held: BodyIssue) => string)(issue);
@@ -268,7 +268,7 @@ const ANSWERS: {
 		record: "function",
 		id: issue.function,
 		param: issue.param,
-		line: NAME_RESERVED,
+		line: VARIABLE_SHADOWS,
 	}),
 };
 
@@ -310,13 +310,13 @@ interface SourceIssue {
 
 /** Why a trigger's source cannot be saved, and where. */
 export function triggerSourceIssue(
-	placeholders: { expression: (source: string, names: readonly string[]) => SourceIssue | null } | undefined,
+	placeholders: { expression: (source: string, variables: readonly string[]) => SourceIssue | null } | undefined,
 	source: string,
 ): SourceIssue | null {
 	const found = placeholders?.expression(source, []);
 	if (found) return found;
 	// Never its own state.
-	return namesRead(source).has(OWN_ENTITY) ? { start: 0, end: source.length, message: READS_ITSELF } : null;
+	return variablesRead(source).has(OWN_ENTITY) ? { start: 0, end: source.length, message: READS_ITSELF } : null;
 }
 
 /** `unread`: a function row held but not readable here. */
@@ -362,8 +362,8 @@ export function createAutomationValidity(
 			return triggerGiven("event", { eventFields: deps.eventFields?.(trigger.source) ?? [] });
 		if (trigger.kind === "expression") {
 			const given = triggerGiven("expression", { fieldType: trigger.type === "number" ? "number" : "text" });
-			const named = triggerNamesOf(trigger);
-			return { ...given, names: given.names.filter((held) => named.includes(held.name)) };
+			const named = triggerVariablesOf(trigger);
+			return { ...given, variables: given.variables.filter((held) => named.includes(held.name)) };
 		}
 		return triggerGiven(trigger.kind);
 	};
@@ -388,22 +388,22 @@ export function createAutomationValidity(
 	});
 
 	/** Placeholder issue. */
-	const placeholderIn = (text: string, names: readonly string[]): Spanned | null => {
+	const placeholderIn = (text: string, variables: readonly string[]): Spanned | null => {
 		const placeholders = deps.placeholders?.();
-		return placeholders ? placeholders.issue(text, names) : unreadYet(text);
+		return placeholders ? placeholders.issue(text, variables) : unreadYet(text);
 	};
 
 	/** A bare expression's issue. */
-	const expressionIn = (source: string, names: readonly string[]): Spanned | null => {
+	const expressionIn = (source: string, variables: readonly string[]): Spanned | null => {
 		const placeholders = deps.placeholders?.();
-		return placeholders ? placeholders.expression(source, names) : unreadYet(source);
+		return placeholders ? placeholders.expression(source, variables) : unreadYet(source);
 	};
 
-	/** Null names skip placeholders. */
+	/** Null variables skip placeholders. */
 	function argsIssue(
 		kind: string,
 		args: Readonly<Record<string, StepArg>>,
-		names: readonly string[] | null,
+		variables: readonly string[] | null,
 	): StepIssue | null {
 		if (!stepAction(kind)) return { message: UNRUNNABLE, cause: "unrunnable" };
 		if (kind !== "tell_assistant" && !deps.actions) return { message: NO_ACTION };
@@ -426,7 +426,7 @@ export function createAutomationValidity(
 				// A confirm names both.
 				if (param.kind === "connection" || param.kind === "tool")
 					return { param: param.name, message: `${param.label} is written as a constant` };
-				const issue = expressionIn(arg.text, names ?? []);
+				const issue = expressionIn(arg.text, variables ?? []);
 				if (issue) return { param: param.name, ...issue };
 				continue;
 			}
@@ -435,12 +435,12 @@ export function createAutomationValidity(
 			if (param.kind === "record") {
 				// Written, it is an expression's source.
 				if (typeof value !== "string") continue;
-				if (names === null) return { param: param.name, message: NOT_A_RECORD };
-				const issue = expressionIn(value, names);
+				if (variables === null) return { param: param.name, message: NOT_A_RECORD };
+				const issue = expressionIn(value, variables);
 				if (issue) return { param: param.name, ...issue };
 				continue;
 			}
-			if (names !== null && typeof value === "string" && hasPlaceholders(value)) {
+			if (variables !== null && typeof value === "string" && hasPlaceholders(value)) {
 				if (param.kind !== "text")
 					return {
 						param: param.name,
@@ -448,7 +448,7 @@ export function createAutomationValidity(
 						end: value.length,
 						message: "only a text parameter can hold placeholders",
 					};
-				const issue = placeholderIn(value, names);
+				const issue = placeholderIn(value, variables);
 				if (issue) return { param: param.name, ...issue };
 				continue;
 			}
@@ -461,7 +461,7 @@ export function createAutomationValidity(
 				return { param: param.name, message: `${String(value)} is not one of its values` };
 		}
 		// Read values are already parsed.
-		if (names !== null && literalOnly && !AutomationActionSchema.safeParse(literal).success)
+		if (variables !== null && literalOnly && !AutomationActionSchema.safeParse(literal).success)
 			return { message: STEP_UNFIT };
 		return null;
 	}
@@ -475,37 +475,37 @@ export function createAutomationValidity(
 				? step.as
 				: undefined;
 
-	const variableNames = (fn: Checked): string[] =>
+	const variablesSet = (fn: Checked): string[] =>
 		stepsOf(fn).flatMap(({ step }) => {
 			const name = variableName(step);
 			return name === undefined ? [] : [name];
 		});
 
 	/** The run scopes `e` to a catch. */
-	const namesIn = (fn: Checked): string[] => [
-		...placeholderNames(TRIGGER_NAMES, fn.params),
-		...variableNames(fn),
+	const variablesIn = (fn: Checked): string[] => [
+		...placeholderVariables(TRIGGER_VARIABLES, fn.params),
+		...variablesSet(fn),
 		"e",
 	];
 
 	/** Reserved variable name. */
-	const nameTaken = (fn: Checked, name: string): boolean =>
-		name === "e" || TRIGGER_NAMES.includes(name) || fn.params.some((param) => param.name === name);
+	const variableTaken = (fn: Checked, name: string): boolean =>
+		name === "e" || TRIGGER_VARIABLES.includes(name) || fn.params.some((param) => param.name === name);
 
-	const expressionIssue = (param: string, text: string, names: readonly string[]): StepIssue | null => {
-		const issue = expressionIn(text, names);
+	const expressionIssue = (param: string, text: string, variables: readonly string[]): StepIssue | null => {
+		const issue = expressionIn(text, variables);
 		return issue ? { param, ...issue } : null;
 	};
 
-	const textIssue = (param: string, text: string, names: readonly string[]): StepIssue | null => {
+	const textIssue = (param: string, text: string, variables: readonly string[]): StepIssue | null => {
 		if (!hasPlaceholders(text)) return null;
-		const issue = placeholderIn(text, names);
+		const issue = placeholderIn(text, variables);
 		return issue ? { param, ...issue } : null;
 	};
 
 	/** A literal is as written. */
-	const valueIssue = (param: string, arg: StepArg, names: readonly string[]): StepIssue | null =>
-		arg.kind === "expression" ? expressionIssue(param, arg.text, names) : null;
+	const valueIssue = (param: string, arg: StepArg, variables: readonly string[]): StepIssue | null =>
+		arg.kind === "expression" ? expressionIssue(param, arg.text, variables) : null;
 
 	const STEPS: {
 		[K in FunctionStep["kind"]]: (
@@ -522,31 +522,32 @@ export function createAutomationValidity(
 		try: () => null,
 		parallel: (_fn, step) => (widthOf([step]) > RUN_BRANCHES_MAX ? { message: TOO_WIDE } : null),
 		start: (fn, step) => {
-			if (step.as !== undefined && nameTaken(fn, step.as)) return { param: "as", message: NAME_TAKEN };
+			if (step.as !== undefined && variableTaken(fn, step.as)) return { param: "as", message: VARIABLE_TAKEN };
 			return functionWidth(fn) > RUN_BRANCHES_MAX ? { message: TOO_WIDE } : null;
 		},
 		await: (fn, step) => {
-			if (step.as !== undefined && nameTaken(fn, step.as)) return { param: "as", message: NAME_TAKEN };
-			return expressionIssue("task", step.task, namesIn(fn));
+			if (step.as !== undefined && variableTaken(fn, step.as)) return { param: "as", message: VARIABLE_TAKEN };
+			return expressionIssue("task", step.task, variablesIn(fn));
 		},
-		if: (fn, step) => expressionIssue("condition", step.condition, namesIn(fn)),
+		if: (fn, step) => expressionIssue("condition", step.condition, variablesIn(fn)),
 		switch: (fn, step) =>
-			expressionIssue("subject", step.subject, namesIn(fn)) ?? caseIssues(step, null)[0] ?? null,
+			expressionIssue("subject", step.subject, variablesIn(fn)) ?? caseIssues(step, null)[0] ?? null,
 		variable: (fn, step) => {
-			if (nameTaken(fn, step.name)) return { param: "name", message: NAME_TAKEN };
-			return valueIssue("value", step.value, namesIn(fn));
+			if (variableTaken(fn, step.name)) return { param: "name", message: VARIABLE_TAKEN };
+			return valueIssue("value", step.value, variablesIn(fn));
 		},
 		wait: (fn, step) => {
-			if (step.minutes.kind === "expression") return expressionIssue("minutes", step.minutes.text, namesIn(fn));
+			if (step.minutes.kind === "expression")
+				return expressionIssue("minutes", step.minutes.text, variablesIn(fn));
 			const minutes = step.minutes.kind === "literal" ? step.minutes.value : null;
 			return typeof minutes === "number" && minutes >= 0 && minutes <= WAIT_MINUTES_MAX
 				? null
 				: { param: "minutes", message: WAIT_RANGE };
 		},
-		throw: (fn, step) => (step.text === undefined ? null : textIssue("text", step.text, namesIn(fn))),
+		throw: (fn, step) => (step.text === undefined ? null : textIssue("text", step.text, variablesIn(fn))),
 		run_function: (fn, step) => {
 			for (const [name, arg] of Object.entries(step.args ?? {})) {
-				const issue = valueIssue(name, arg, namesIn(fn));
+				const issue = valueIssue(name, arg, variablesIn(fn));
 				if (issue) return issue;
 			}
 			return null;
@@ -555,16 +556,16 @@ export function createAutomationValidity(
 			if (!stepAction(step.action)) return { message: UNRUNNABLE, cause: "unrunnable" };
 			const row: AutomationActionRow = AUTOMATION_ACTIONS[step.action];
 			if (step.as !== undefined && row.gives === undefined) return { param: "as", message: GIVES_NOTHING };
-			if (step.as !== undefined && nameTaken(fn, step.as)) return { param: "as", message: NAME_TAKEN };
-			return argsIssue(step.action, step.args, namesIn(fn));
+			if (step.as !== undefined && variableTaken(fn, step.as)) return { param: "as", message: VARIABLE_TAKEN };
+			return argsIssue(step.action, step.args, variablesIn(fn));
 		},
 	};
 
 	/** Reserved name or entity. */
-	const reservedName = (name: string): boolean =>
-		RESERVED_NAMES.has(name) || deps.placeholders?.()?.entity(name) === true;
+	const reservedVariable = (name: string): boolean =>
+		RESERVED_WORDS.has(name) || deps.placeholders?.()?.entity(name) === true;
 
-	/** Errors before shadowing names. */
+	/** Errors before shadowing variables. */
 	const stepIssue = (fn: Checked, step: FunctionStep, address: Address): StepIssue | null => {
 		const issue = (STEPS[step.kind] as (fn: Checked, step: FunctionStep, address: Address) => StepIssue | null)(
 			fn,
@@ -573,8 +574,8 @@ export function createAutomationValidity(
 		);
 		if (issue) return issue;
 		const named = variableName(step);
-		if (named === undefined || !reservedName(named)) return null;
-		return { param: step.kind === "variable" ? "name" : "as", message: NAME_RESERVED, cause: "shadows" };
+		if (named === undefined || !reservedVariable(named)) return null;
+		return { param: step.kind === "variable" ? "name" : "as", message: VARIABLE_SHADOWS, cause: "shadows" };
 	};
 
 	/** Primary issue first. */
@@ -613,7 +614,7 @@ export function createAutomationValidity(
 		);
 		if (!fitOf(given, { params: fn.params, reads: functionReads(fn) }, { ...args, ...standing }).fits)
 			return { kind: "unfit" };
-		const fromTrigger = new Set(given.names.map((held) => held.name));
+		const fromTrigger = new Set(given.variables.map((held) => held.name));
 		for (const param of fn.params) {
 			if (param.type !== "device" || fromTrigger.has(param.name) || !Object.hasOwn(args, param.name)) continue;
 			if (!deviceHeld(args[param.name])) return { kind: "device", param: param.name };
@@ -667,7 +668,7 @@ export function createAutomationValidity(
 		if (trigger !== null) yield { at: "trigger", message: trigger };
 		const healed = body.trigger.kind === "event" ? (deps.eventWarning?.(body.trigger) ?? null) : null;
 		if (healed !== null) yield { at: "choice", message: healed };
-		const names = triggerNamesOf(body.trigger);
+		const variables = triggerVariablesOf(body.trigger);
 		const cuts: Record<Unfollowed, (id: string) => RunFunctionCut | null> = {
 			"not-expanded": () => null,
 			// Moves strip event users.
@@ -687,7 +688,7 @@ export function createAutomationValidity(
 		for (const at of functions ? reached(body, functions) : reached(body)) {
 			const found = visit<WalkEntry, BodyIssue[]>(at, {
 				action: ({ index, action }) => {
-					const issue = argsIssue(action.kind, literalArgs(action), names);
+					const issue = argsIssue(action.kind, literalArgs(action), variables);
 					return issue ? [{ at: "action", index, issue }] : [];
 				},
 				step: {
@@ -713,7 +714,7 @@ export function createAutomationValidity(
 		for (const id of entered) {
 			const fn = functions?.(id);
 			for (const param of fn?.params ?? []) {
-				if (param.name === "e" || reservedName(param.name))
+				if (param.name === "e" || reservedVariable(param.name))
 					yield { at: "name", function: id, param: param.name };
 			}
 		}
@@ -771,7 +772,7 @@ export function createAutomationValidity(
 	}
 
 	const actionStops = (body: Automation, action: LeafAction): boolean => {
-		const issue = argsIssue(action.kind, literalArgs(action), triggerNamesOf(body.trigger));
+		const issue = argsIssue(action.kind, literalArgs(action), triggerVariablesOf(body.trigger));
 		return issue !== null && stops(stepLevel(issue));
 	};
 

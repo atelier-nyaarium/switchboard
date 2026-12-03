@@ -122,7 +122,7 @@ internal fun toolsOf(read: ToolsRead?): List<McpTool> = when (read) {
 internal fun CallArgsBlock(
 	label: String,
 	view: CallArgsView,
-	names: List<String>,
+	variables: List<String>,
 	enabled: Boolean,
 	onSource: (String) -> Unit,
 ) {
@@ -132,7 +132,7 @@ internal fun CallArgsBlock(
 			if (view.fields.isNotEmpty()) Text(label, style = MaterialTheme.typography.labelLarge)
 			for (field in view.fields) {
 				val arg = view.args[field.name]
-				CallArgRow(field, arg, names, enabled) { next -> onSource(withCallArg(view, field.name, next)) }
+				CallArgRow(field, arg, variables, enabled) { next -> onSource(withCallArg(view, field.name, next)) }
 				IssueLine(callArgIssue(field, arg))
 				ServerDescription(field.description)
 			}
@@ -141,7 +141,7 @@ internal fun CallArgsBlock(
 }
 
 @Composable
-private fun CallArgRow(field: ArgField, arg: FunctionArg?, names: List<String>, enabled: Boolean, onChange: (FunctionArg?) -> Unit) {
+private fun CallArgRow(field: ArgField, arg: FunctionArg?, variables: List<String>, enabled: Boolean, onChange: (FunctionArg?) -> Unit) {
 	val read = arg as? FunctionArg.Read ?: FunctionArg.Read("").takeIf { field.kind == ArgKind.Raw }
 	Row(verticalAlignment = Alignment.CenterVertically) {
 		Box(Modifier.weight(1f)) {
@@ -153,7 +153,7 @@ private fun CallArgRow(field: ArgField, arg: FunctionArg?, names: List<String>, 
 		if (arg is FunctionArg.Read) {
 			IconButton(onClick = hapticClick { onChange(null) }, enabled = enabled) { Icon(Icons.Default.Close, contentDescription = "Clear") }
 		} else {
-			NameMenu(names, enabled) { onChange(FunctionArg.Read(it)) }
+			VariableMenu(variables, enabled) { onChange(FunctionArg.Read(it)) }
 		}
 	}
 }

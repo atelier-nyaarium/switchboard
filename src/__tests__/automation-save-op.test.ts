@@ -128,11 +128,11 @@ describe("the automation save op", () => {
 				revision: 1,
 				users: ["warm"],
 				moves: false,
-				reads: { names: [], eventFields: [] },
+				reads: { variables: [], eventFields: [] },
 			},
 		});
 		expect(second).toMatchObject({ stored: true, function: { users: ["warm", "ring"], moves: true } });
-		expect(chime).toMatchObject({ stored: true, function: { reads: { names: ["time"], eventFields: [] } } });
+		expect(chime).toMatchObject({ stored: true, function: { reads: { variables: ["time"], eventFields: [] } } });
 		expect(listed.functions).toEqual([second.function, chime.function]);
 		expect(listed.automations.map((row) => row.id)).toEqual(["warm", "ring", "clock"]);
 		expect(listed.serves.functions).toEqual({
@@ -273,12 +273,12 @@ describe("the automation save op", () => {
 			Object.fromEntries(Object.entries(checked).map(([name, answer]) => [name, answer.refusal?.code ?? null])),
 		).toEqual({ ready: null, stale: "changed", issued: null, confirm: "confirm", function_moved: "changed" });
 		expect(Object.fromEntries(refusing.map((name) => [name, checked[name]?.refusal ?? null]))).toEqual(saved);
-		expect(checked.issued).toMatchObject({ ready: true, reads: { names: ["event"] } });
+		expect(checked.issued).toMatchObject({ ready: true, reads: { variables: ["event"] } });
 		expect(checked.issued?.issues?.map((issue) => [issue.record, issue.step, issue.level])).toEqual([
 			["automation", undefined, "error"],
 		]);
 		expect(issued).toMatchObject({ stored: true, issues: checked.issued?.issues });
-		expect(checked.ready).toMatchObject({ ready: true, reads: { names: [], eventFields: [] } });
+		expect(checked.ready).toMatchObject({ ready: true, reads: { variables: [], eventFields: [] } });
 		expect(checked.ready).not.toHaveProperty("issues");
 	});
 
@@ -363,7 +363,7 @@ describe("the automation save op", () => {
 
 		expect(first).toMatchObject({
 			stored: true,
-			function: { id: "warm-up", users: ["warm"], runBy: [], reads: { names: ["time"] } },
+			function: { id: "warm-up", users: ["warm"], runBy: [], reads: { variables: ["time"] } },
 			runFunctions: [{ id: "chime", revision: 1, users: [], runBy: ["warm-up"], moves: false }],
 		});
 		expect(edited).toMatchObject({ stored: true, runFunctions: [{ id: "chime", revision: 2 }] });

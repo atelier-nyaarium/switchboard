@@ -7,7 +7,7 @@
 			"at": 1763000000000
 		}
 	],
-	"names": [
+	"variables": [
 		{
 			"name": "event",
 			"shown": "Fix the build"
@@ -16,6 +16,6 @@
 	"placeholder": {
 		"start": 6,
 		"end": 12,
-		"message": "unknown name valu"
+		"message": "unknown variable valu"
 	}
 }

@@ -1,19 +1,19 @@
 import type { FunctionArgs } from "../../shared/schemasAutomation.js";
 import type { FunctionParam } from "../../shared/schemasFunction.js";
-import type { FireNames } from "./automationFires.js";
+import type { FireVariables } from "./automationFires.js";
 
-/** Trigger names override parameters. */
+/** Trigger variables override parameters. */
 export function placeholderScope(
-	trigger: Readonly<FireNames> | null | undefined,
+	trigger: Readonly<FireVariables> | null | undefined,
 	params: readonly FunctionParam[],
 	args: FunctionArgs | undefined,
 	deviceName?: (device: string) => string | null,
-): FireNames {
+): FireVariables {
 	return { ...functionScopeOf(params, args, deviceName), ...(trigger ?? {}) };
 }
 
-/** The names that scope holds. */
-export function placeholderNames(trigger: readonly string[], params: readonly FunctionParam[]): string[] {
+/** The variables that scope holds. */
+export function placeholderVariables(trigger: readonly string[], params: readonly FunctionParam[]): string[] {
 	return [...trigger, ...params.map((param) => param.name)];
 }
 
@@ -21,8 +21,8 @@ export function functionScopeOf(
 	params: readonly FunctionParam[],
 	args: FunctionArgs | undefined,
 	deviceName?: (device: string) => string | null,
-): FireNames {
-	const scope: FireNames = {};
+): FireVariables {
+	const scope: FireVariables = {};
 	for (const param of params) {
 		if (!args || !Object.hasOwn(args, param.name)) continue;
 		const value = args[param.name];

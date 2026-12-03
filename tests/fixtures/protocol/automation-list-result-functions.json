@@ -103,7 +103,7 @@
 			"runBy": [],
 			"moves": false,
 			"reads": {
-				"names": ["time"],
+				"variables": ["time"],
 				"eventFields": []
 			}
 		}

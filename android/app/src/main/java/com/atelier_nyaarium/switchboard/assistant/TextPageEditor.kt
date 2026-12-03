@@ -63,11 +63,11 @@ private val TEXT_STYLE = CODE.copy(fontSize = 15.sp, lineHeight = 22.sp)
 private class CodeHighlight(
 	private val mode: TextMode,
 	private val entities: Set<String>,
-	private val names: Set<String>,
+	private val variables: Set<String>,
 	private val issue: IntRange?,
 ) : VisualTransformation {
 	override fun filter(text: AnnotatedString) =
-		TransformedText(paintedCode(text.text, textPaint(mode, text.text, entities, names), issue), OffsetMapping.Identity)
+		TransformedText(paintedCode(text.text, textPaint(mode, text.text, entities, variables), issue), OffsetMapping.Identity)
 }
 
 /** Writes through, so Back keeps it. */
@@ -77,7 +77,7 @@ internal fun TextPageEditor(
 	title: String,
 	value: String,
 	max: Int,
-	names: List<NameHere>,
+	variables: List<VariableHere>,
 	mode: TextMode,
 	/** Current refused span. */
 	issueOf: (String) -> IntRange?,
@@ -100,7 +100,7 @@ internal fun TextPageEditor(
 ) {
 	var field by remember { mutableStateOf(TextFieldValue(value, TextRange((start ?: value.length).coerceIn(0, value.length)))) }
 	val entities = remember(description) { description?.entities?.map { it.name }?.toSet().orEmpty() }
-	val named = remember(names) { names.map { it.name }.toSet() }
+	val named = remember(variables) { variables.map { it.name }.toSet() }
 	val assist = remember(field.text, field.selection, description, ids, shapes, shapesAt) {
 		textAssist(mode, field.text, field.selection.start, description, ids, shapesAt?.invoke(field.selection.start) ?: shapes)
 	}
@@ -161,12 +161,12 @@ internal fun TextPageEditor(
 					modifier = Modifier.fillMaxWidth(),
 				)
 				below(field.text)
-				NamesCard(
-					names = names,
+				VariablesCard(
+					variables = variables,
 					mode = mode,
 					description = description,
 					enabled = enabled,
-					onName = { name -> place(nameInserted(mode, field.text, field.selection.start, name)) },
+					onVariable = { name -> place(variableInserted(mode, field.text, field.selection.start, name)) },
 					onEntity = { name -> place(entityInserted(mode, field.text, field.selection.start, name)) },
 				)
 			}
@@ -178,24 +178,24 @@ internal fun TextPageEditor(
 	}
 }
 
-/** Trigger names, then Console entities. */
+/** Trigger variables, then Console entities. */
 @Composable
-private fun NamesCard(
-	names: List<NameHere>,
+private fun VariablesCard(
+	variables: List<VariableHere>,
 	mode: TextMode,
 	description: ConsoleDescription?,
 	enabled: Boolean,
-	onName: (String) -> Unit,
+	onVariable: (String) -> Unit,
 	onEntity: (String) -> Unit,
 ) {
 	val dim = MaterialTheme.colorScheme.onSurfaceVariant
 	val entities = description?.entities.orEmpty()
-	if (names.isEmpty() && entities.isEmpty()) return
+	if (variables.isEmpty() && entities.isEmpty()) return
 	Card(Modifier.fillMaxWidth()) {
 		Column(Modifier.padding(vertical = 12.dp)) {
-			Text("Names here", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp))
-			for (name in names) {
-				NameRow(nameShown(mode, name.name), name.says, enabled) { onName(name.name) }
+			Text("Variables", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp))
+			for (name in variables) {
+				VariableRow(variableShown(mode, name.name), name.says, enabled) { onVariable(name.name) }
 			}
 			if (entities.isNotEmpty()) {
 				Text(
@@ -205,7 +205,7 @@ private fun NamesCard(
 					modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 10.dp),
 				)
 				for (entity in entities) {
-					NameRow(entity.name, ValueLine(entity.description), enabled) { onEntity(entity.name) }
+					VariableRow(entity.name, ValueLine(entity.description), enabled) { onEntity(entity.name) }
 				}
 			}
 		}
@@ -213,7 +213,7 @@ private fun NamesCard(
 }
 
 @Composable
-private fun NameRow(name: String, says: ValueLine, enabled: Boolean, onPick: () -> Unit) {
+private fun VariableRow(name: String, says: ValueLine, enabled: Boolean, onPick: () -> Unit) {
 	Row(
 		Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = hapticClick(onPick)).padding(horizontal = 12.dp, vertical = 8.dp),
 		horizontalArrangement = Arrangement.spacedBy(12.dp),

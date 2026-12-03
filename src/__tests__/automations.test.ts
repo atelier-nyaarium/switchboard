@@ -130,10 +130,10 @@ function world(dir: string, home = true) {
 					return readable
 						? {
 								...placeholdersOver(REGISTRY),
-								fill: async (text, names) => {
+								fill: async (text, variables) => {
 									await fillGate;
 									if (broken) throw new Error("fill broke");
-									return fillPlaceholders(text, names, REGISTRY);
+									return fillPlaceholders(text, variables, REGISTRY);
 								},
 							}
 						: undefined;
@@ -982,7 +982,7 @@ describe("automations", () => {
 		const flood = Array.from({ length: 70 }, (_, at) => ({
 			automation: "flash",
 			key: memberKey("github", { id: String(at), at }),
-			names: {},
+			variables: {},
 		}));
 		automations.fireEvents(flood, 5_000);
 		w.read(fields, -5);
@@ -1166,7 +1166,7 @@ describe("automations", () => {
 		const event = (at: number) => ({
 			automation: "flash",
 			key: memberKey("github", { id: String(at), at }),
-			names: {},
+			variables: {},
 		});
 
 		automations.fireEvents([event(1), event(2)], 5_000);
@@ -1521,7 +1521,7 @@ describe("automations", () => {
 				Array.from({ length: count }, (_, at) => ({
 					automation: "bell",
 					key: memberKey("github", { id: String(at), at }),
-					names: {},
+					variables: {},
 				})),
 				5_000,
 			);
@@ -1554,11 +1554,11 @@ describe("automations", () => {
 				automations.ownerPut("light", { enabled: true, trigger: event, actions: [on] }, 0, true);
 				automations.ownerPut("dark", { enabled: true, trigger: event, actions: [off] }, 0, true);
 				w.answerDevices(() => ({ word: "unreachable" }));
-				automations.fireEvents([{ automation: "light", key: "event:github:light", names: {} }], 5_000);
+				automations.fireEvents([{ automation: "light", key: "event:github:light", variables: {} }], 5_000);
 				await automations.settled();
 				await pass(w, automations, 5 * 60_000);
 				const dark = async () => {
-					automations.fireEvents([{ automation: "dark", key: "event:github:dark", names: {} }], 305_000);
+					automations.fireEvents([{ automation: "dark", key: "event:github:dark", variables: {} }], 305_000);
 					await automations.settled();
 				};
 				return { w, automations, dark, sent: w.effects.length };
@@ -1585,7 +1585,7 @@ describe("automations", () => {
 				const { w, automations } = await unanswered();
 				const release = w.holdEffects("plug:off");
 				w.answerDevices((effect) => (effect === "plug:off" ? { word: "done" } : { word: "unreachable" }));
-				automations.fireEvents([{ automation: "dark", key: "event:github:dark", names: {} }], 305_000);
+				automations.fireEvents([{ automation: "dark", key: "event:github:dark", variables: {} }], 305_000);
 				await vi.waitFor(() => expect(w.effects.at(-1)).toBe("plug:off"));
 				const edited = automations.ownerPut(
 					"dark",
@@ -1624,8 +1624,8 @@ describe("automations", () => {
 				automations.ownerPut("dark", { enabled: true, trigger: event, actions: [off] }, 0, true);
 				automations.fireEvents(
 					[
-						{ automation: "light", key: "event:github:1", names: {} },
-						{ automation: "dark", key: "event:github:1", names: {} },
+						{ automation: "light", key: "event:github:1", variables: {} },
+						{ automation: "dark", key: "event:github:1", variables: {} },
 					],
 					5_000,
 				);
@@ -1645,9 +1645,9 @@ describe("automations", () => {
 				automations.ownerPut("night", { enabled: true, trigger: event, actions: [cold, flip] }, 0, true);
 				automations.ownerPut("blink", { enabled: true, trigger: event, actions: [flip] }, 0, true);
 				w.answerDevices((effect) => (effect === "heater:off" ? { word: "unreachable" } : { word: "done" }));
-				automations.fireEvents([{ automation: "night", key: "event:github:night", names: {} }], 5_000);
+				automations.fireEvents([{ automation: "night", key: "event:github:night", variables: {} }], 5_000);
 				await automations.settled();
-				automations.fireEvents([{ automation: "blink", key: "event:github:blink", names: {} }], 6_000);
+				automations.fireEvents([{ automation: "blink", key: "event:github:blink", variables: {} }], 6_000);
 				await automations.settled();
 				w.answerDevices(() => ({ word: "done" }));
 				await pass(w, automations, 60_000);
@@ -1734,7 +1734,7 @@ describe("automations", () => {
 			const firing = (automation: string, at: number) => ({
 				automation,
 				key: memberKey("github", { id: `${automation}:${at}`, at }),
-				names: {},
+				variables: {},
 			});
 			w.answerDevices((effect) => (effect === "plug:on" ? { word: "unreachable" } : { word: "done" }));
 			automations.fireEvents([firing("held", 0)], 5_000);
@@ -1978,7 +1978,9 @@ describe("automations", () => {
 		};
 		const elsewhere = { ...onMention, actions: [{ kind: "device_set", device: "lamp", verb: "on" }] };
 		automations.ownerPut("flash", onMention, 0, true);
-		const matched = (at: number) => [{ automation: "flash", key: memberKey("github", { id: "1", at }), names: {} }];
+		const matched = (at: number) => [
+			{ automation: "flash", key: memberKey("github", { id: "1", at }), variables: {} },
+		];
 
 		automations.fireEvents(matched(1), 5_000);
 		automations.fireEvents(matched(1), 6_000);
@@ -2010,7 +2012,7 @@ describe("automations", () => {
 		const held = automations.rows().map((row) => typeof row.invalid);
 		w.unreadable();
 
-		automations.fireEvents([{ automation: "messaged", key: "event:github:7", names: {} }], 5_000);
+		automations.fireEvents([{ automation: "messaged", key: "event:github:7", variables: {} }], 5_000);
 		await automations.settled();
 		const answer = await polled(automations);
 
@@ -2041,8 +2043,8 @@ describe("automations", () => {
 		const key = memberKey("github", { id: "7", at: 7 });
 		automations.fireEvents(
 			[
-				{ automation: "messaged", key, names: {} },
-				{ automation: "flash", key, names: {} },
+				{ automation: "messaged", key, variables: {} },
+				{ automation: "flash", key, variables: {} },
 			],
 			5_000,
 		);
@@ -2087,8 +2089,8 @@ describe("automations", () => {
 		const release = w.holdEffects();
 
 		const key = memberKey("github", { id: "7", at: 7 });
-		automations.fireEvents([{ automation: "flash", key, names: {} }], 5_000);
-		automations.fireEvents([{ automation: "messaged", key, names: { source: { value: "GitHub" } } }], 5_001);
+		automations.fireEvents([{ automation: "flash", key, variables: {} }], 5_000);
+		automations.fireEvents([{ automation: "messaged", key, variables: { source: { value: "GitHub" } } }], 5_001);
 		await vi.waitFor(async () => expect(await messages()).toEqual(["GitHub spoke"]));
 		const during = automations.log().map((run) => run.automation);
 		release();
@@ -2154,13 +2156,13 @@ describe("automations", () => {
 		automations.ownerPut("messaged", messaged, 0);
 		automations.ownerPut("plain", plain, 0);
 		automations.ownerPut("noted", noted, 0);
-		const names = {
+		const variables = {
 			event: { value: { reason: "mention", title: "Fix the build" }, shown: "Fix the build" },
 			source: { value: "GitHub" },
 		};
 
 		automations.fireEvents(
-			["messaged", "plain", "noted"].map((automation) => ({ automation, key: "event:github:7", names })),
+			["messaged", "plain", "noted"].map((automation) => ({ automation, key: "event:github:7", variables })),
 			5_000,
 		);
 		await automations.settled();

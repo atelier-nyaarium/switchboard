@@ -153,7 +153,7 @@ export function composeAutomations(deps: AutomationStageDeps): AutomationStage {
 				previewAutomation(
 					{
 						event: deps.previewEvent,
-						namesNow: (clocked) => automations.namesNow(clocked),
+						variablesNow: (clocked) => automations.variablesNow(clocked),
 						placeholders: () => deps.automations.placeholders?.(),
 						deviceName: deps.automations.actions?.deviceName,
 					},

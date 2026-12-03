@@ -13,7 +13,7 @@
 			"member": "automation:warm:inc-4:slot:4600000",
 			"incarnation": "inc-4",
 			"revision": 1,
-			"names": {
+			"variables": {
 				"time": {
 					"value": 4600000,
 					"shown": "01:16 UTC"

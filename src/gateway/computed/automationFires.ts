@@ -21,7 +21,7 @@ export const WAITING_EVENTS_MAX = 8;
 /** An automation's own list, then its function's first one. */
 const LANE_TELLS_MAX = AUTOMATION_ACTIONS_MAX + FUNCTION_STEPS_MAX;
 
-const NamesSchema = z.record(z.string(), z.object({ value: z.unknown(), shown: z.string().optional() }));
+const VariablesSchema = z.record(z.string(), z.object({ value: z.unknown(), shown: z.string().optional() }));
 
 const FireBase = {
 	member: z.string(),
@@ -33,7 +33,7 @@ const FireBase = {
 	seq: z.number().int().nonnegative(),
 	at: z.number().int(),
 	/** Trigger values for placeholders. */
-	names: NamesSchema.optional(),
+	variables: VariablesSchema.optional(),
 };
 
 const OneFailureSchema = z.strictObject({
@@ -129,7 +129,7 @@ export const FireSchema = z
 	})
 	.refine((fire) => fire.active.every((path) => Object.hasOwn(fire.steps, path)));
 export type Fire = z.infer<typeof FireSchema>;
-export type FireNames = NonNullable<Fire["names"]>;
+export type FireVariables = NonNullable<Fire["variables"]>;
 
 /** A stored fire; null when unreadable. */
 export function readFire(row: unknown): Fire | null {

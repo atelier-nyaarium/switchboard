@@ -363,7 +363,7 @@ class AutomationOpsTest {
 		val ops = AutomationOps(state, Host(fake))
 		ops.refresh("sakura")
 		fake.answers += ConsoleAutomationPutResult(false, 0L, reason = "confirm", confirm = listOf("Send to IFTTT"))
-		fake.answers += ConsoleAutomationPutResult(false, 0L, reason = "unknown name x", placeholder =AutomationPlaceholderSpan(0L, "message", 3L, 6L))
+		fake.answers += ConsoleAutomationPutResult(false, 0L, reason = "unknown variable x", placeholder =AutomationPlaceholderSpan(0L, "message", 3L, 6L))
 
 		val asks = ops.save("sakura", "new", automation(), 0L, stored = null) as AutomationSaved.Refused
 		val placeholder = ops.save("sakura", "new", automation(), 0L, stored = null) as AutomationSaved.Refused

@@ -191,10 +191,10 @@ export interface AssistantStage {
 	eventSentence: (trigger: EventTrigger) => string;
 	/** Over the live first page. */
 	previewTrigger: (trigger: AutomationTrigger) => Promise<ConsoleAutomationPreviewResult>;
-	/** Matches; latest supplies names. */
+	/** Matches; latest supplies variables. */
 	previewEvent: (trigger: EventTrigger) => Promise<{
 		preview: ConsoleAutomationPreviewResult;
-		names: Record<string, { value: unknown; shown?: string }> | null;
+		variables: Record<string, { value: unknown; shown?: string }> | null;
 	}>;
 	/** Bound on federation activation. */
 	bindWake: (wake: AssistantWake) => void;
@@ -290,8 +290,8 @@ export function composeAssistant(deps: AssistantStageDeps): AssistantStage {
 			return own === null ? woke.includes(true) : own === "wake";
 		});
 	};
-	/** Event names for placeholders. */
-	const eventNames = (sourceId: string, { id, title, url, fields }: SourceEvent) => {
+	/** Event variables for placeholders. */
+	const eventVariables = (sourceId: string, { id, title, url, fields }: SourceEvent) => {
 		const given: Record<EventGivenField, string | undefined> = { id, title, url };
 		const named = EVENT_GIVEN_FIELDS.flatMap((name) => (given[name] ? [[name, given[name]]] : []));
 		return {
@@ -304,10 +304,10 @@ export function composeAssistant(deps: AssistantStageDeps): AssistantStage {
 		const specs = specsOf(sourceId) ?? [];
 		const armed = automations?.eventsOf(sourceId) ?? [];
 		const matched = events.flatMap((event) => {
-			const names = eventNames(sourceId, event);
+			const variables = eventVariables(sourceId, event);
 			return armed
 				.filter(({ trigger }) => conditionsMatch(trigger.conditions, specs, event.fields))
-				.map((held) => ({ automation: held.id, key: memberKey(sourceId, event), names }));
+				.map((held) => ({ automation: held.id, key: memberKey(sourceId, event), variables }));
 		});
 		automations?.fireEvents(matched, at);
 	};
@@ -863,7 +863,7 @@ export function composeAssistant(deps: AssistantStageDeps): AssistantStage {
 				of: recent.length,
 				matches: matches.slice(0, AUTOMATION_PREVIEW_SHOWN).map(({ title, at }) => ({ title, at })),
 			},
-			names: newest ? eventNames(trigger.source, newest) : null,
+			variables: newest ? eventVariables(trigger.source, newest) : null,
 		};
 	};
 

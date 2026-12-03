@@ -68,11 +68,11 @@ import com.atelier_nyaarium.switchboard.proto.AutomationExpressionIssue
 import com.atelier_nyaarium.switchboard.proto.AutomationExpressionPreview
 import com.atelier_nyaarium.switchboard.proto.ExpressionBand
 import com.atelier_nyaarium.switchboard.proto.AutomationPreviewMatch
-import com.atelier_nyaarium.switchboard.proto.AutomationPreviewName
+import com.atelier_nyaarium.switchboard.proto.AutomationPreviewVariable
 import com.atelier_nyaarium.switchboard.proto.AutomationRow
 import com.atelier_nyaarium.switchboard.proto.AutomationServes
 import com.atelier_nyaarium.switchboard.proto.AutomationTrigger
-import com.atelier_nyaarium.switchboard.proto.AutomationTriggerName
+import com.atelier_nyaarium.switchboard.proto.AutomationTriggerVariable
 import com.atelier_nyaarium.switchboard.proto.AutomationTriggerOffer
 import com.atelier_nyaarium.switchboard.proto.ConsoleAutomationDeleteResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleAutomationPreviewResult
@@ -99,8 +99,8 @@ internal const val SANDBOX_CHANGING_FUNCTION = "night-lamp"
 private fun choice(name: String, label: String, vararg options: Pair<String, String>) =
 	AutomationActionParam(name, label, "choice", options = options.map { (value, shown) -> AutomationActionOption(value, shown) })
 
-private fun trigger(kind: String, vararg names: Pair<String, String>) =
-	AutomationTriggerOffer(kind, names.map { (name, description) -> AutomationTriggerName(name, description) })
+private fun trigger(kind: String, vararg variables: Pair<String, String>) =
+	AutomationTriggerOffer(kind, variables.map { (name, description) -> AutomationTriggerVariable(name, description) })
 
 /** What the full sandbox Gateway says it holds. */
 internal val SANDBOX_SERVES = AutomationServes(
@@ -226,12 +226,12 @@ private fun literalOf(arg: JsonElement): JsonElement? =
 
 private fun isDot(token: ConsoleToken?): Boolean = token?.kind == ConsoleTokenKind.PUNCT && token.text == "."
 
-private fun namesRead(tokens: List<ConsoleToken>, names: MutableSet<String>, fields: MutableSet<String>) {
+private fun variablesRead(tokens: List<ConsoleToken>, variables: MutableSet<String>, fields: MutableSet<String>) {
 	for ((at, token) in tokens.withIndex()) {
-		placeholdersRead(token.parts.orEmpty(), names, fields)
+		placeholdersRead(token.parts.orEmpty(), variables, fields)
 		val key = tokens.getOrNull(at + 1)?.let { it.kind == ConsoleTokenKind.PUNCT && it.text == ":" } == true
 		if (token.kind != ConsoleTokenKind.IDENT || isDot(tokens.getOrNull(at - 1)) || key) continue
-		names += token.text
+		variables += token.text
 		val member = tokens.getOrNull(at + 2)?.takeIf { isDot(tokens.getOrNull(at + 1)) && it.kind == ConsoleTokenKind.IDENT }
 		if (token.text == "event" && member != null) fields += member.text
 	}
@@ -249,33 +249,33 @@ private fun ConsoleStringPart.Placeholder.root(): String? =
 private fun ConsoleStringPart.Placeholder.written(text: String): String =
 	text.substring(start + 1, if (closed) end - 1 else end).trim()
 
-private fun placeholdersRead(parts: List<ConsoleStringPart>, names: MutableSet<String>, fields: MutableSet<String>) {
-	for (part in parts) if (part is ConsoleStringPart.Placeholder) namesRead(part.tokens, names, fields)
+private fun placeholdersRead(parts: List<ConsoleStringPart>, variables: MutableSet<String>, fields: MutableSet<String>) {
+	for (part in parts) if (part is ConsoleStringPart.Placeholder) variablesRead(part.tokens, variables, fields)
 }
 
-/** Names its steps read. */
+/** Variables its steps read. */
 internal fun sandboxReads(function: AutomationFunction): FunctionReads {
-	val names = sortedSetOf<String>()
+	val variables = sortedSetOf<String>()
 	val fields = sortedSetOf<String>()
 	for (step in written(function)) {
 		val args = (step as? FunctionStep.Action)?.args ?: continue
 		for (arg in args.values) {
 			when (val held = runIsolated { wireJson.decodeFromJsonElement(StepArg.serializer(), arg) }.getOrNull()) {
-				is StepArg.Expression -> namesRead(lexConsole(held.text), names, fields)
+				is StepArg.Expression -> variablesRead(lexConsole(held.text), variables, fields)
 				is StepArg.Literal -> (held.value as? JsonPrimitive)?.takeIf { it.isString }?.content?.let { text ->
-					placeholdersRead(lexConsoleText(text), names, fields)
+					placeholdersRead(lexConsoleText(text), variables, fields)
 				}
 				null -> Unit
 			}
 		}
 	}
-	// Names its own steps set.
-	names.removeAll(setNames(function))
-	return FunctionReads(names.toList(), fields.toList())
+	// Variables its own steps set.
+	variables.removeAll(setVariables(function))
+	return FunctionReads(variables.toList(), fields.toList())
 }
 
 /** Variables and results its steps name. */
-private fun setNames(function: AutomationFunction): Set<String> = written(function).mapNotNull { step ->
+private fun setVariables(function: AutomationFunction): Set<String> = written(function).mapNotNull { step ->
 	when (step) {
 		is FunctionStep.Variable -> step.name
 		is FunctionStep.Action -> step.`as`
@@ -833,13 +833,13 @@ internal class SandboxAutomationGateway(
 
 	/** A placeholder nothing names. */
 	private fun unreadStepPlaceholder(function: AutomationFunction): Pair<AutomationPlaceholderSpan, String>? {
-		val names = SANDBOX_SERVES.triggers.flatMap { it.names }.map { it.name }.toSet() + function.params.map { it.name } + setNames(function)
+		val variables = SANDBOX_SERVES.triggers.flatMap { it.variables.orEmpty() }.map { it.name }.toSet() + function.params.map { it.name } + setVariables(function)
 		written(function).forEachIndexed { at, step ->
 			val args = (step as? FunctionStep.Action)?.args ?: return@forEachIndexed
 			for ((param, arg) in args) {
 				val text = (literalOf(arg) as? JsonPrimitive)?.takeIf { it.isString }?.content ?: continue
-				val placeholder = placeholdersOf(text).firstOrNull { !it.closed || it.root() !in names } ?: continue
-				return AutomationPlaceholderSpan(at.toLong(), param, placeholder.start.toLong(), placeholder.end.toLong()) to "unknown name ${placeholder.written(text)}"
+				val placeholder = placeholdersOf(text).firstOrNull { !it.closed || it.root() !in variables } ?: continue
+				return AutomationPlaceholderSpan(at.toLong(), param, placeholder.start.toLong(), placeholder.end.toLong()) to "unknown variable ${placeholder.written(text)}"
 			}
 		}
 		return null
@@ -853,7 +853,7 @@ internal class SandboxAutomationGateway(
 		val args = pointer.args.orEmpty().mapNotNull { (name, value) -> (value as? JsonPrimitive)?.let { name to it } }.toMap()
 		val given = triggerGiven(kind, eventFields = events)
 		if (!fitOf(given, function.params, sandboxReads(function), args).fits) return false
-		val fromTrigger = given.names.map { it.name }.toSet()
+		val fromTrigger = given.variables.map { it.name }.toSet()
 		return function.params.filter { it.type == "device" && it.name !in fromTrigger }.all { param ->
 			val device = args[param.name]?.contentOrNull ?: return@all false
 			SANDBOX_SERVES.devices.any { it.device == device }
@@ -915,9 +915,9 @@ internal class SandboxAutomationGateway(
 		if (gatewayId == SANDBOX_NEVER_REGISTERED) return null
 		val canned = cannedScripts(gatewayId).find { it.first == op.steps }
 		if (canned == null) {
-			return ConsoleScriptPrintResult("", readOnly = SANDBOX_SCRIPT_ONLY, names = emptyList(), types = emptyList(), statements = emptyList())
+			return ConsoleScriptPrintResult("", readOnly = SANDBOX_SCRIPT_ONLY, variables = emptyList(), types = emptyList(), statements = emptyList())
 		}
-		return ConsoleScriptPrintResult(canned.second, names = emptyList(), types = emptyList(), statements = statementsOf(canned.second))
+		return ConsoleScriptPrintResult(canned.second, variables = emptyList(), types = emptyList(), statements = statementsOf(canned.second))
 	}
 
 	override suspend fun scriptParse(gatewayId: String, op: ConsoleOp.ScriptParse): ConsoleScriptParseResult? {
@@ -926,9 +926,9 @@ internal class SandboxAutomationGateway(
 		val canned = cannedScripts(gatewayId).find { it.second == op.text }
 		if (canned == null) {
 			val issue = ScriptIssue(0L, minOf(1, op.text.length).toLong(), SANDBOX_SCRIPT_ONLY, Protocol.Wire.AutomationIssueLevel.ERROR.wire)
-			return ConsoleScriptParseResult(issues = listOf(issue), names = emptyList(), types = emptyList(), statements = emptyList())
+			return ConsoleScriptParseResult(issues = listOf(issue), variables = emptyList(), types = emptyList(), statements = emptyList())
 		}
-		return ConsoleScriptParseResult(steps = canned.first, names = emptyList(), types = emptyList(), statements = statementsOf(canned.second))
+		return ConsoleScriptParseResult(steps = canned.first, variables = emptyList(), types = emptyList(), statements = statementsOf(canned.second))
 	}
 
 	override suspend fun scriptVocabulary(gatewayId: String): ConsoleDescribeResult? {
@@ -949,25 +949,25 @@ internal class SandboxAutomationGateway(
 		return AutomationRan.Started
 	}
 
-	/** The names each kind of trigger offers a text. */
-	private fun namesOf(trigger: AutomationTrigger): List<AutomationPreviewName> = when (trigger) {
+	/** The variables each kind of trigger offers a text. */
+	private fun variablesOf(trigger: AutomationTrigger): List<AutomationPreviewVariable> = when (trigger) {
 		is AutomationTrigger.Event -> listOf(
-			AutomationPreviewName("event", "Review requested: split the pane reader", "Record"),
-			AutomationPreviewName("source", "GitHub notifications", "Text"),
+			AutomationPreviewVariable("event", "Review requested: split the pane reader", "Record"),
+			AutomationPreviewVariable("source", "GitHub notifications", "Text"),
 		)
 		is AutomationTrigger.Crossing -> listOf(
-			AutomationPreviewName("reading", "${fahrenheit(1.8)} °F", "Number"),
-			AutomationPreviewName("device", "Outside thermometer", "Text"),
-			AutomationPreviewName("measure", "Temperature", "Text"),
-			AutomationPreviewName("threshold", "${trigger.threshold} °C", "Number"),
+			AutomationPreviewVariable("reading", "${fahrenheit(1.8)} °F", "Number"),
+			AutomationPreviewVariable("device", "Outside thermometer", "Text"),
+			AutomationPreviewVariable("measure", "Temperature", "Text"),
+			AutomationPreviewVariable("threshold", "${trigger.threshold} °C", "Number"),
 		)
 		is AutomationTrigger.Expression -> sandboxExpression(trigger).let { read ->
 			listOfNotNull(
-				AutomationPreviewName("value", read.shown, read.type),
-				trigger.band?.let { AutomationPreviewName("threshold", "${it.threshold}", "Number") },
+				AutomationPreviewVariable("value", read.shown, read.type),
+				trigger.band?.let { AutomationPreviewVariable("threshold", "${it.threshold}", "Number") },
 			)
 		}
-		is AutomationTrigger.Time, is AutomationTrigger.Interval -> listOf(AutomationPreviewName("time", "18:00", "Text"))
+		is AutomationTrigger.Time, is AutomationTrigger.Interval -> listOf(AutomationPreviewVariable("time", "18:00", "Text"))
 		is AutomationTrigger.Value, is AutomationTrigger.Unknown -> emptyList()
 	}
 
@@ -995,12 +995,12 @@ internal class SandboxAutomationGateway(
 
 	/** First unknown placeholder. */
 	private fun unreadPlaceholder(automation: Automation): Pair<AutomationPlaceholderSpan, String>? {
-		val names = namesOf(automation.trigger).map { it.name }
+		val variables = variablesOf(automation.trigger).map { it.name }
 		written(automation).forEachIndexed { at, action ->
 			for ((param, held) in wireJson.encodeToJsonElement(AutomationAction.serializer(), action).jsonObject) {
 				val text = (held as? JsonPrimitive)?.takeIf { it.isString && param != "kind" }?.content ?: continue
-				val placeholder = placeholdersOf(text).firstOrNull { !it.closed || it.name() !in names } ?: continue
-				return AutomationPlaceholderSpan(at.toLong(), param, placeholder.start.toLong(), placeholder.end.toLong()) to "unknown name ${placeholder.written(text)}"
+				val placeholder = placeholdersOf(text).firstOrNull { !it.closed || it.name() !in variables } ?: continue
+				return AutomationPlaceholderSpan(at.toLong(), param, placeholder.start.toLong(), placeholder.end.toLong()) to "unknown variable ${placeholder.written(text)}"
 			}
 		}
 		return null
@@ -1014,25 +1014,25 @@ internal class SandboxAutomationGateway(
 		val args = ask.args
 		pause()
 		if (gatewayId == SANDBOX_NEVER_REGISTERED || gatewayId == SECOND_SANDBOX_GATEWAY) return null
-		val names = namesOf(trigger) + params.orEmpty().map { param ->
+		val variables = variablesOf(trigger) + params.orEmpty().map { param ->
 			val value = (args?.get(param.name) as? JsonPrimitive)?.contentOrNull.orEmpty()
 			val shown = if (param.type == "device") SANDBOX_SERVES.devices.find { it.device == value }?.name ?: value else value
-			AutomationPreviewName(param.name, shown)
+			AutomationPreviewVariable(param.name, shown)
 		}
 		val parts = text?.let(::lexConsoleText).orEmpty()
 		val unread = parts.filterIsInstance<ConsoleStringPart.Placeholder>().firstOrNull { placeholder ->
-			!placeholder.closed || (names.none { it.name == placeholder.root() } && placeholder.root() !in ask.variables.orEmpty())
+			!placeholder.closed || (variables.none { it.name == placeholder.root() } && placeholder.root() !in ask.variables.orEmpty())
 		}
 		val placeholder = unread?.let {
-			AutomationPreviewPlaceholder(it.start.toLong(), it.end.toLong(), "unknown name ${it.written(text.orEmpty())}")
+			AutomationPreviewPlaceholder(it.start.toLong(), it.end.toLong(), "unknown variable ${it.written(text.orEmpty())}")
 		}
 		val filled = text?.takeIf { placeholder == null }?.let {
 			parts.joinToString("") { part ->
 				when (part) {
 					is ConsoleStringPart.Text -> part.value
 					is ConsoleStringPart.Escape -> part.value
-					// A run's own names fill at run time.
-					is ConsoleStringPart.Placeholder -> names.firstOrNull { it.name == part.name() }?.shown ?: "{${part.written(text.orEmpty())}}"
+					// A run's own variables fill at run time.
+					is ConsoleStringPart.Placeholder -> variables.firstOrNull { it.name == part.name() }?.shown ?: "{${part.written(text.orEmpty())}}"
 				}
 			}
 		}
@@ -1048,11 +1048,11 @@ internal class SandboxAutomationGateway(
 			matched = if (event) matches.size.toLong() else 0L,
 			of = if (event) 50L else 0L,
 			matches = if (event) matches else emptyList(),
-			names = names,
+			variables = variables,
 			filled = filled,
 			placeholder = placeholder,
 			expression = (trigger as? AutomationTrigger.Expression)?.let(::sandboxExpression),
-			condition = ask.condition?.let { sandboxCondition(it, names) },
+			condition = ask.condition?.let { sandboxCondition(it, variables) },
 		)
 	}
 }
@@ -1072,21 +1072,21 @@ private fun sandboxCompare(source: String): SandboxCompare? {
 
 private const val NEITHER = "the newest event makes it neither true nor false"
 
-/** Constants and comparisons pass; bare names warn. */
-private fun sandboxCondition(condition: String, names: List<AutomationPreviewName>): AutomationPreviewCondition {
+/** Constants and comparisons pass; bare variables warn. */
+private fun sandboxCondition(condition: String, variables: List<AutomationPreviewVariable>): AutomationPreviewCondition {
 	val tokens = lexConsole(condition)
 	val constant = tokens.singleOrNull()?.takeIf { it.kind == ConsoleTokenKind.KEYWORD && it.text != "null" }
 	if (constant != null) return AutomationPreviewCondition()
 	val compare = sandboxCompare(condition)
-	if (compare != null && names.any { it.name == compare.name }) return AutomationPreviewCondition()
+	if (compare != null && variables.any { it.name == compare.name }) return AutomationPreviewCondition()
 	val read = everyToken(tokens).filter { it.kind == ConsoleTokenKind.IDENT }
-	if (read.any { token -> names.any { it.name == token.text } }) {
+	if (read.any { token -> variables.any { it.name == token.text } }) {
 		return AutomationPreviewCondition(warning = NEITHER)
 	}
 	val unknown = read.firstOrNull()
 	val start = unknown?.start ?: 0
 	val end = unknown?.end ?: condition.length
 	return AutomationPreviewCondition(
-		issue = AutomationConditionIssue(start.toLong(), end.toLong(), "unknown name ${unknown?.text ?: condition.trim()}"),
+		issue = AutomationConditionIssue(start.toLong(), end.toLong(), "unknown variable ${unknown?.text ?: condition.trim()}"),
 	)
 }

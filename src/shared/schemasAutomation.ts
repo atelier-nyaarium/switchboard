@@ -329,30 +329,30 @@ export const actionTexts = (action: AutomationAction): { param: string; text: st
 
 export type AutomationTriggerKind = AutomationTrigger["kind"];
 
-/** Trigger placeholder name. */
-export interface AutomationTriggerName {
+/** Trigger placeholder variable. */
+export interface AutomationTriggerVariable {
 	name: string;
 	/** As an editor lists it. */
 	description: string;
 }
 
-const TIME_NAMES = [{ name: "time", description: "The time it fired" }];
+const TIME_VARIABLES = [{ name: "time", description: "The time it fired" }];
 
 export const AUTOMATION_TRIGGERS = {
 	event: {
-		names: [
+		variables: [
 			{ name: "event", description: "The event; its fields by name" },
 			{ name: "source", description: "The source's name" },
 		],
 	},
 	value: {
-		names: [
+		variables: [
 			{ name: "value", description: "The value it became" },
 			{ name: "field", description: "The field's name" },
 		],
 	},
 	crossing: {
-		names: [
+		variables: [
 			{ name: "reading", description: "The reading now" },
 			{ name: "device", description: "The device's name" },
 			{ name: "measure", description: "What it measures" },
@@ -360,33 +360,33 @@ export const AUTOMATION_TRIGGERS = {
 		],
 	},
 	expression: {
-		names: [
+		variables: [
 			{ name: "value", description: "The expression's value" },
 			{ name: "threshold", description: "A number's threshold" },
 		],
 	},
-	time: { names: TIME_NAMES },
-	interval: { names: TIME_NAMES },
-} as const satisfies Record<AutomationTriggerKind, { names: readonly AutomationTriggerName[] }>;
+	time: { variables: TIME_VARIABLES },
+	interval: { variables: TIME_VARIABLES },
+} as const satisfies Record<AutomationTriggerKind, { variables: readonly AutomationTriggerVariable[] }>;
 
-const triggerNames = (kind: AutomationTriggerKind): readonly string[] =>
-	AUTOMATION_TRIGGERS[kind].names.map((held) => held.name);
+const triggerVariables = (kind: AutomationTriggerKind): readonly string[] =>
+	AUTOMATION_TRIGGERS[kind].variables.map((held) => held.name);
 
-/** Trigger placeholder names. */
-export const AUTOMATION_TRIGGER_NAMES: Readonly<Record<AutomationTriggerKind, readonly string[]>> = {
-	event: triggerNames("event"),
-	value: triggerNames("value"),
-	crossing: triggerNames("crossing"),
-	expression: triggerNames("expression"),
-	time: triggerNames("time"),
-	interval: triggerNames("interval"),
+/** Trigger placeholder variables. */
+export const AUTOMATION_TRIGGER_VARIABLES: Readonly<Record<AutomationTriggerKind, readonly string[]>> = {
+	event: triggerVariables("event"),
+	value: triggerVariables("value"),
+	crossing: triggerVariables("crossing"),
+	expression: triggerVariables("expression"),
+	time: triggerVariables("time"),
+	interval: triggerVariables("interval"),
 };
 
-/** A trigger's names, no boolean threshold. */
-export const triggerNamesOf = (trigger: AutomationTrigger): readonly string[] =>
+/** A trigger's variables, no boolean threshold. */
+export const triggerVariablesOf = (trigger: AutomationTrigger): readonly string[] =>
 	trigger.kind === "expression" && !trigger.band
-		? AUTOMATION_TRIGGER_NAMES.expression.filter((name) => name !== "threshold")
-		: AUTOMATION_TRIGGER_NAMES[trigger.kind];
+		? AUTOMATION_TRIGGER_VARIABLES.expression.filter((name) => name !== "threshold")
+		: AUTOMATION_TRIGGER_VARIABLES[trigger.kind];
 
 /** A filled message's bound. */
 export const TELL_FILLED_MAX = 8_192;
@@ -548,7 +548,11 @@ export const AutomationRowSchema = z
 export type AutomationRow = z.infer<typeof AutomationRowSchema>;
 
 export const FunctionReadsSchema = z
-	.object({ names: z.array(z.string().max(32)).max(16), eventFields: z.array(z.string().max(64)).max(32) })
+	.object({
+		/** skew:trigger-variables, absent from an older Gateway. */
+		variables: z.array(z.string().max(32)).max(16).optional(),
+		eventFields: z.array(z.string().max(64)).max(32),
+	})
 	.meta({ id: "FunctionReads" });
 
 export const AutomationFunctionRowSchema = z
@@ -590,7 +594,7 @@ export const AUTOMATION_SERVES = {
 	gate: { hold: true, quiet: true },
 	triggers: Object.entries(AUTOMATION_TRIGGERS).map(([kind, row]) => ({
 		kind,
-		names: row.names.map((held) => ({ ...held })),
+		variables: row.variables.map((held) => ({ ...held })),
 	})),
 	actions: Object.entries(AUTOMATION_ACTIONS).map(([kind, row]) => ({
 		kind,
@@ -628,17 +632,19 @@ export const AutomationActionParamSchema = z
 
 const OFFERED_MAX = 256;
 
-/** Startable trigger, with placeholder names. */
+/** Startable trigger, with placeholder variables. */
 export const AutomationTriggerOfferSchema = z
 	.object({
 		kind: z.string().max(32),
-		names: z
+		/** skew:trigger-variables, absent from an older Gateway. */
+		variables: z
 			.array(
 				z
 					.object({ name: z.string().max(32), description: z.string().max(80) })
-					.meta({ id: "AutomationTriggerName" }),
+					.meta({ id: "AutomationTriggerVariable" }),
 			)
-			.max(16),
+			.max(16)
+			.optional(),
 	})
 	.meta({ id: "AutomationTriggerOffer" });
 export type AutomationTriggerOffer = z.infer<typeof AutomationTriggerOfferSchema>;
@@ -779,8 +785,8 @@ export const ConsoleAutomationPreviewResultSchema = z
 		matches: z
 			.array(z.object({ title: z.string(), at: z.number().int() }).meta({ id: "AutomationPreviewMatch" }))
 			.max(AUTOMATION_PREVIEW_SHOWN),
-		/** An event's names are its newest match's. */
-		names: z
+		/** An event's variables are its newest match's. */
+		variables: z
 			.array(
 				z
 					.object({
@@ -788,11 +794,11 @@ export const ConsoleAutomationPreviewResultSchema = z
 						shown: z.string().max(200).optional(),
 						type: z.enum(VALUE_TYPES).optional(),
 					})
-					.meta({ id: "AutomationPreviewName" }),
+					.meta({ id: "AutomationPreviewVariable" }),
 			)
 			.max(16)
 			.optional(),
-		/** Text filled from `names`. */
+		/** Text filled from `variables`. */
 		filled: z.string().max(TELL_FILLED_MAX).optional(),
 		/** Why the text cannot be saved, and where. */
 		placeholder: z

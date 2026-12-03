@@ -89,13 +89,13 @@ internal fun valueRows(
 	reads: FunctionReads? = null,
 ): List<ValueRow> {
 	val declared = params.map { it.name }.toSet()
-	val readRows = reads?.names.orEmpty().filter { it !in declared }.map { name ->
-		val gets = given.names.firstOrNull { it.name == name }?.type
+	val readRows = reads?.variables.orEmpty().filter { it !in declared }.map { name ->
+		val gets = given.variables.firstOrNull { it.name == name }?.type
 		ValueRow(name, gets?.let { givenWord(name, it, measure) } ?: TypeWord.Declared("text"), if (gets == null) ValueSource.Unset else ValueSource.FromTrigger)
 	}
 	val issues = paramIssues(params, given)
 	val paramRows = params.mapIndexed { index, param ->
-		val gets = given.names.firstOrNull { it.name == param.name }?.type
+		val gets = given.variables.firstOrNull { it.name == param.name }?.type
 		when {
 			gets != null && gets == paramType(param.type) -> ValueRow(param.name, givenWord(param.name, gets, measure), ValueSource.FromTrigger, param, index, issues.getOrNull(index))
 			gets != null -> ValueRow(param.name, TypeWord.Declared(param.type), ValueSource.Mismatch(gets, param.type), param, index, issues.getOrNull(index))
@@ -490,9 +490,9 @@ internal fun pickerChoices(given: TriggerGiven, functions: List<AutomationFuncti
 		)
 		.map { row ->
 			val params = row.function.params.associateBy { it.name }
-			val names = row.reads.names + row.function.params.map { it.name }.filter { it !in row.reads.names }
-			val signature = names.map { name ->
-				val source = given.names.firstOrNull { it.name == name }
+			val variables = row.reads.variables.orEmpty() + row.function.params.map { it.name }.filter { it !in row.reads.variables.orEmpty() }
+			val signature = variables.map { name ->
+				val source = given.variables.firstOrNull { it.name == name }
 				val type = source?.let { givenWord(name, it.type, measure) }
 					?: params[name]?.let { TypeWord.Declared(it.type) }
 					?: TypeWord.Declared("text")

@@ -17,7 +17,7 @@ import com.atelier_nyaarium.switchboard.proto.AutomationFunctionRow
 import com.atelier_nyaarium.switchboard.proto.AutomationServes
 import com.atelier_nyaarium.switchboard.proto.AutomationExpressionPreview
 import com.atelier_nyaarium.switchboard.proto.AutomationTrigger
-import com.atelier_nyaarium.switchboard.proto.AutomationTriggerName
+import com.atelier_nyaarium.switchboard.proto.AutomationTriggerVariable
 import com.atelier_nyaarium.switchboard.proto.ConsoleOp
 import com.atelier_nyaarium.switchboard.proto.ConsoleAutomationPreviewResult
 import com.atelier_nyaarium.switchboard.proto.ExpressionBand
@@ -53,8 +53,8 @@ internal data class NumberOffer(val device: String, val measure: String, val lab
 
 internal data class DeviceOffer(val device: String, val name: String)
 
-/** A trigger kind and the names its texts may use. */
-internal data class TriggerOffer(val kind: String, val names: List<AutomationTriggerName>)
+/** A trigger kind and the variables its texts may use. */
+internal data class TriggerOffer(val kind: String, val variables: List<AutomationTriggerVariable>)
 
 internal data class AutomationOffer(
 	val triggers: List<TriggerOffer>,
@@ -78,7 +78,7 @@ internal data class AutomationOffer(
 
 	fun holds(kind: String): Boolean = triggers.any { it.kind == kind }
 
-	fun names(kind: String): List<AutomationTriggerName> = triggers.find { it.kind == kind }?.names.orEmpty()
+	fun variables(kind: String): List<AutomationTriggerVariable> = triggers.find { it.kind == kind }?.variables.orEmpty()
 
 	fun number(device: String, measure: String): NumberOffer? = numbers.find { it.device == device && it.measure == measure }
 
@@ -96,7 +96,7 @@ internal data class CallConnection(val id: String, val name: String)
 /** `functions` from the same listing as `serves`. */
 internal fun offerOf(serves: AutomationServes, away: Boolean, functions: List<AutomationFunctionRow>? = null): AutomationOffer =
 	AutomationOffer(
-		triggers = serves.triggers.map { TriggerOffer(it.kind, it.names) },
+		triggers = serves.triggers.map { TriggerOffer(it.kind, it.variables.orEmpty()) },
 		actions = serves.actions.map(::actionOfferOf),
 		numbers = serves.numbers.map { NumberOffer(it.device, it.measure, it.label, it.unit, it.decimals.toInt()) },
 		devices = serves.devices.map { DeviceOffer(it.device, it.name) },
@@ -197,14 +197,14 @@ private const val THRESHOLD_NAME = "threshold"
 
 private fun sourceTooLong(trigger: TriggerDraft.Expression): Boolean = trigger.source.length > Protocol.Wire.TRIGGER_SOURCE_MAX
 
-/** Names its kind lists but it lacks. */
-internal fun namesLacked(trigger: TriggerDraft): Set<String> =
+/** Variables its kind lists but it lacks. */
+internal fun variablesLacked(trigger: TriggerDraft): Set<String> =
 	if (trigger is TriggerDraft.Expression && trigger.type == ExpressionType.BOOLEAN) setOf(THRESHOLD_NAME) else emptySet()
 
-/** The served names this trigger gives. */
-internal fun triggerNames(offer: AutomationOffer, trigger: TriggerDraft): List<AutomationTriggerName> {
-	val lacked = namesLacked(trigger)
-	return offer.names(trigger.kind).filterNot { it.name in lacked }
+/** The served variables this trigger gives. */
+internal fun triggerVariables(offer: AutomationOffer, trigger: TriggerDraft): List<AutomationTriggerVariable> {
+	val lacked = variablesLacked(trigger)
+	return offer.variables(trigger.kind).filterNot { it.name in lacked }
 }
 
 /** Lossless number text. */
@@ -602,7 +602,7 @@ internal fun previewAsk(
 		params = scope?.params,
 		args = scope?.args,
 		condition = condition,
-		variables = variables?.takeIf { names -> names.isNotEmpty() },
+		variables = variables?.takeIf { it.isNotEmpty() },
 	)
 }
 

@@ -144,7 +144,7 @@ class FunctionRulesTest {
 			shown.map { it.type to it.source },
 		)
 		// Sensor reads text.
-		assertEquals(GivenType.TEXT, given.names.single { it.name == "device" }.type)
+		assertEquals(GivenType.TEXT, given.variables.single { it.name == "device" }.type)
 		assertEquals(listOf("reason", "id", "title", "url"), triggerGiven("event", eventFields = listOf("reason", "id")).eventFields)
 		// No measure known: the type's own word.
 		assertEquals(TypeWord.Given(GivenType.NUMBER), valueRows(params.take(1), given, emptyMap(), measure = null).single().type)

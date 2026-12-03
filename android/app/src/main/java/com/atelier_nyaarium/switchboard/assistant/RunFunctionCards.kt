@@ -90,7 +90,7 @@ internal fun RunFunctionFields(
 	if (step.function.isNotBlank() && params == null) {
 		Text("That function is not listed.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 	}
-	val names = argNames(draft, offer, tree, key)
+	val variables = argVariables(draft, offer, tree, key)
 	val dim = MaterialTheme.colorScheme.onSurfaceVariant
 	for (row in step.function.takeIf { it.isNotBlank() }?.let { argRows(draft, offer, fields, it) }.orEmpty()) {
 		val param = row.param ?: continue
@@ -101,7 +101,7 @@ internal fun RunFunctionFields(
 				style = MaterialTheme.typography.bodySmall,
 				color = MaterialTheme.colorScheme.error,
 			)
-			is ValueSource.Set, ValueSource.Unset -> ArgRow(param, step.args[param.name], names, offer, enabled) { next ->
+			is ValueSource.Set, ValueSource.Unset -> ArgRow(param, step.args[param.name], variables, offer, enabled) { next ->
 				edit { it.withStep(key) { held -> (held as? StepDraft.RunFunction)?.let { run -> run.copy(args = withArg(run.args, param.name, next)) } ?: held } }
 			}
 		}
@@ -153,7 +153,7 @@ internal fun withArg(args: Map<String, FunctionArg>, name: String, arg: Function
 private fun ArgRow(
 	param: FunctionParam,
 	arg: FunctionArg?,
-	names: List<String>,
+	variables: List<String>,
 	offer: AutomationOffer,
 	enabled: Boolean,
 	onChange: (FunctionArg?) -> Unit,
@@ -188,19 +188,19 @@ private fun ArgRow(
 		if (arg is FunctionArg.Read) {
 			IconButton(onClick = hapticClick { onChange(null) }, enabled = enabled) { Icon(Icons.Default.Close, contentDescription = "Clear") }
 		} else {
-			NameMenu(names, enabled) { onChange(FunctionArg.Read(it)) }
+			VariableMenu(variables, enabled) { onChange(FunctionArg.Read(it)) }
 		}
 	}
 }
 
 @Composable
-internal fun NameMenu(names: List<String>, enabled: Boolean, onPick: (String) -> Unit) {
-	if (names.isEmpty()) return
+internal fun VariableMenu(variables: List<String>, enabled: Boolean, onPick: (String) -> Unit) {
+	if (variables.isEmpty()) return
 	var open by remember { mutableStateOf(false) }
 	Box {
-		TextButton(onClick = hapticClick { open = true }, enabled = enabled) { Text("Name") }
+		TextButton(onClick = hapticClick { open = true }, enabled = enabled) { Text("Variable") }
 		DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-			for (name in names) {
+			for (name in variables) {
 				DropdownMenuItem(
 					text = { Text(name, fontFamily = FontFamily.Monospace) },
 					onClick = hapticClick {

@@ -1,6 +1,6 @@
 {
 	"text": "// Warm the room, then say so.\nhumid = sensors.value(\"Hall\", \"humidity\")\nif (reading < threshold and humid > 60) {\n\tdevices.set(\"Desk lamp\", \"on\")\n\twait(5)\n} else {\n\treturn\n}\ntry {\n\tfunctions.run(\"Blink\", {lamp: \"Desk lamp\"})\n} catch (e) {\n\tassistant.tell(\"now\", \"It failed: {e}\")\n}",
-	"names": [
+	"variables": [
 		{
 			"name": "reading",
 			"type": "Number",

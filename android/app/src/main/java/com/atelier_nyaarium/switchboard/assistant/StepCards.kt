@@ -192,7 +192,7 @@ private fun StepCard(row: CardRow.Card, inputs: CardInputs, inside: @Composable 
 					is StepDraft.Action -> ActionFields(
 						key, step.action, offer, inputs.devices, inputs.paramKeys, enabled, said, inputs.textRead, asked, edit,
 						calls = inputs.calls,
-						names = argNames(inputs.draft, offer, inputs.tree, key),
+						variables = argVariables(inputs.draft, offer, inputs.tree, key),
 						result = resultShown(step, offer),
 					)
 					is StepDraft.If -> if (!drawnAsChain(step)) ConditionBlock(step, enabled, said, conditionRead, asked, edit)
@@ -225,17 +225,17 @@ private fun StepCard(row: CardRow.Card, inputs: CardInputs, inside: @Composable 
 					is StepDraft.RunFunction ->
 						RunFunctionFields(step, draft, offer, inputs.fields, inputs.tree, enabled, said, edit, inputs.reload, inputs.counts)
 					is StepDraft.Variable -> {
-						NameField(step.name, "Name", enabled) { typed -> edit { it.withStep(key) { held -> (held as? StepDraft.Variable)?.copy(name = typed) ?: held } } }
+						VariableField(step.name, "Name", enabled) { typed -> edit { it.withStep(key) { held -> (held as? StepDraft.Variable)?.copy(name = typed) ?: held } } }
 						IssueLine(refusedField(said, SaidAt.Card(key, NAME), step.name))
 						ExpressionBlock(key, VALUE, step.value, "Value", enabled, said, edit)
 					}
 					is StepDraft.Start -> {
-						NameField(step.name, "Name", enabled) { typed -> edit { it.withStep(key) { held -> (held as? StepDraft.Start)?.copy(name = typed) ?: held } } }
+						VariableField(step.name, "Variable", enabled) { typed -> edit { it.withStep(key) { held -> (held as? StepDraft.Start)?.copy(name = typed) ?: held } } }
 						IssueLine(refusedField(said, SaidAt.Card(key, AS), step.name))
 					}
 					is StepDraft.Await -> {
 						ExpressionBlock(key, TASK, step.task, "Task", enabled, said, edit)
-						NameField(step.name, "Result name", enabled) { typed -> edit { it.withStep(key) { held -> (held as? StepDraft.Await)?.copy(name = typed) ?: held } } }
+						VariableField(step.name, "Result variable", enabled) { typed -> edit { it.withStep(key) { held -> (held as? StepDraft.Await)?.copy(name = typed) ?: held } } }
 						IssueLine(refusedField(said, SaidAt.Card(key, AS), step.name))
 					}
 					is StepDraft.Throw -> {
@@ -265,7 +265,7 @@ private fun StepCard(row: CardRow.Card, inputs: CardInputs, inside: @Composable 
 }
 
 @Composable
-internal fun NameField(value: String, label: String, enabled: Boolean, onChange: (String) -> Unit) {
+internal fun VariableField(value: String, label: String, enabled: Boolean, onChange: (String) -> Unit) {
 	OutlinedTextField(
 		value = value,
 		onValueChange = { typed -> onChange(typed.take(Protocol.Wire.FUNCTION_PARAM_NAME_MAX)) },

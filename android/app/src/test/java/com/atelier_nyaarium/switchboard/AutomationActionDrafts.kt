@@ -9,7 +9,7 @@ import com.atelier_nyaarium.switchboard.assistant.ParamOffer
 import com.atelier_nyaarium.switchboard.assistant.ParamOption
 import com.atelier_nyaarium.switchboard.assistant.TRIGGER_EVENT
 import com.atelier_nyaarium.switchboard.assistant.TriggerOffer
-import com.atelier_nyaarium.switchboard.proto.AutomationTriggerName
+import com.atelier_nyaarium.switchboard.proto.AutomationTriggerVariable
 
 internal fun toldDraft(told: String, message: String? = null): ActionDraft.Filled =
 	ActionDraft.Filled("tell_assistant", listOfNotNull("when" to told, message?.let { "message" to it }).toMap())
@@ -25,7 +25,7 @@ internal fun tellOnlyOffer(away: Boolean = false): AutomationOffer = AutomationO
 	triggers = listOf(
 		TriggerOffer(
 			TRIGGER_EVENT,
-			listOf(AutomationTriggerName("event", "The event; its fields by name"), AutomationTriggerName("source", "The source's name")),
+			listOf(AutomationTriggerVariable("event", "The event; its fields by name"), AutomationTriggerVariable("source", "The source's name")),
 		),
 	),
 	actions = listOf(

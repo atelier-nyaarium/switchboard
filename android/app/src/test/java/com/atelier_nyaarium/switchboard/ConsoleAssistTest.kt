@@ -82,7 +82,7 @@ class ConsoleAssistTest {
 		)
 
 	@Test
-	fun namesAtTheStartAreVariablesThenEntities() {
+	fun variablesAtTheStartAreOfferedThenEntities() {
 		assertEquals(listOf("n", "outside", "runs", "sensors", "definitions"), labels("", saved))
 		assertEquals(listOf(ConsoleCompletion("sensors", "sensors", 0, 3)), at("sen").completions)
 		assertEquals(listOf("outside"), labels("1 + ou", saved))

@@ -7,7 +7,7 @@
 		"line": "revision 4 is stored"
 	},
 	"reads": {
-		"names": ["event", "room"],
+		"variables": ["event", "room"],
 		"eventFields": ["title"]
 	}
 }

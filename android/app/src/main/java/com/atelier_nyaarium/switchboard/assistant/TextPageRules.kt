@@ -18,7 +18,7 @@ import com.atelier_nyaarium.switchboard.liveconsole.consoleTextAssist
 import com.atelier_nyaarium.switchboard.liveconsole.consoleTextPaint
 import com.atelier_nyaarium.switchboard.liveconsole.lexConsoleText
 import com.atelier_nyaarium.switchboard.liveconsole.placeholderIn
-import com.atelier_nyaarium.switchboard.proto.AutomationPreviewName
+import com.atelier_nyaarium.switchboard.proto.AutomationPreviewVariable
 import com.atelier_nyaarium.switchboard.proto.ConsoleDescription
 import com.atelier_nyaarium.switchboard.proto.ConsoleIds
 import com.atelier_nyaarium.switchboard.proto.FunctionStep
@@ -85,8 +85,8 @@ internal fun AutomationDraft.withExpression(ref: TextRef, text: String): Automat
 /** Catch error name. */
 private const val ERROR_NAME = "e"
 
-/** Names set above a step; `e` in a catch. */
-internal fun variablesHere(steps: List<StepDraft>, key: String): List<NameHere> {
+/** Variables set above a step; `e` in a catch. */
+internal fun setVariablesHere(steps: List<StepDraft>, key: String): List<VariableHere> {
 	val set = everyStep(steps).flatMap { step ->
 		when (step) {
 			is StepDraft.Variable -> listOf(step.name to "Variable")
@@ -103,17 +103,17 @@ internal fun variablesHere(steps: List<StepDraft>, key: String): List<NameHere> 
 			else -> emptyList()
 		}
 	}.filter { (name, _) -> name.isNotBlank() }.distinctBy { it.first }
-	val error = if (insideCatch(steps, key)) listOf(NameHere(ERROR_NAME, "Error", null)) else emptyList()
-	return set.map { (name, kind) -> NameHere(name, kind, null) } + error
+	val error = if (insideCatch(steps, key)) listOf(VariableHere(ERROR_NAME, "Error", null)) else emptyList()
+	return set.map { (name, kind) -> VariableHere(name, kind, null) } + error
 }
 
 private fun insideCatch(steps: List<StepDraft>, key: String): Boolean =
 	everyStep(steps).any { held -> sidesOf(held).any { (side, list) -> side == Side.Catch && findStep(list, key) != null } }
 
-internal fun textPaint(mode: TextMode, text: String, entities: Set<String>, names: Set<String>): List<PaintSpan> = when (mode) {
-	TextMode.TEMPLATE -> placeholderPaint(text, entities, names)
-	TextMode.EXPRESSION -> consolePaint(text, entities, names)
-	TextMode.SCRIPT -> consoleScriptPaint(text, entities, names)
+internal fun textPaint(mode: TextMode, text: String, entities: Set<String>, variables: Set<String>): List<PaintSpan> = when (mode) {
+	TextMode.TEMPLATE -> placeholderPaint(text, entities, variables)
+	TextMode.EXPRESSION -> consolePaint(text, entities, variables)
+	TextMode.SCRIPT -> consoleScriptPaint(text, entities, variables)
 }
 
 internal fun textAssist(
@@ -122,14 +122,14 @@ internal fun textAssist(
 	cursor: Int,
 	description: ConsoleDescription?,
 	ids: ConsoleIds?,
-	names: Map<String, VariableShape?>,
+	variables: Map<String, VariableShape?>,
 ): ConsoleAssist = when (mode) {
-	TextMode.TEMPLATE -> placeholderAssist(text, cursor, description, ids, names)
-	TextMode.EXPRESSION -> consoleAssist(text, cursor, description, ids, names, noSlow = true)
-	TextMode.SCRIPT -> consoleScriptAssist(text, cursor, description, ids, names)
+	TextMode.TEMPLATE -> placeholderAssist(text, cursor, description, ids, variables)
+	TextMode.EXPRESSION -> consoleAssist(text, cursor, description, ids, variables, noSlow = true)
+	TextMode.SCRIPT -> consoleScriptAssist(text, cursor, description, ids, variables)
 }
 
-internal fun nameInserted(mode: TextMode, text: String, cursor: Int, name: String): Pair<String, Int> = when (mode) {
+internal fun variableInserted(mode: TextMode, text: String, cursor: Int, name: String): Pair<String, Int> = when (mode) {
 	TextMode.TEMPLATE -> withName(text, cursor, name)
 	TextMode.EXPRESSION, TextMode.SCRIPT -> inserted(text, cursor, name)
 }
@@ -145,7 +145,7 @@ internal fun completionPicked(mode: TextMode, text: String, completion: ConsoleC
 		TextMode.EXPRESSION, TextMode.SCRIPT -> completion.applyTo(text)
 	}
 
-internal fun nameShown(mode: TextMode, name: String): String = when (mode) {
+internal fun variableShown(mode: TextMode, name: String): String = when (mode) {
 	TextMode.TEMPLATE -> "{$name}"
 	TextMode.EXPRESSION, TextMode.SCRIPT -> name
 }
@@ -173,11 +173,11 @@ internal fun textAt(draft: AutomationDraft, ref: TextRef, offer: AutomationOffer
 internal fun placeholderAt(text: String, cursor: Int): ConsoleStringPart.Placeholder? = placeholderIn(lexConsoleText(text), cursor)
 
 /** Offsets in the whole text. */
-internal fun placeholderPaint(text: String, entities: Set<String>, names: Set<String>): List<PaintSpan> =
-	consoleTextPaint(text, entities, names)
+internal fun placeholderPaint(text: String, entities: Set<String>, variables: Set<String>): List<PaintSpan> =
+	consoleTextPaint(text, entities, variables)
 
-/** A name a text may use; `shown` once the preview answers. */
-internal data class NameHere(val name: String, val description: String, val shown: String?, val type: ValueType = ValueType.UNTYPED) {
+/** A variable a text may use; `shown` once the preview answers. */
+internal data class VariableHere(val name: String, val description: String, val shown: String?, val type: ValueType = ValueType.UNTYPED) {
 	/** As served. */
 	val says: ValueLine get() = if (shown == null) ValueLine(description) else ValueLine("$description · ", shown, type)
 }
@@ -186,7 +186,7 @@ internal data class NameHere(val name: String, val description: String, val show
 private fun givenTypeOf(given: TriggerDraft, name: String): ValueType = when {
 	given is TriggerDraft.Expression && name == "value" ->
 		if (given.type == ExpressionType.BOOLEAN) ValueType.BOOLEAN else ValueType.NUMBER
-	else -> valueTypeOf(triggerGiven(given.kind).names.find { it.name == name }?.type)
+	else -> valueTypeOf(triggerGiven(given.kind).variables.find { it.name == name }?.type)
 }
 
 private fun paramTypeOf(type: String): ValueType = when (type) {
@@ -195,30 +195,30 @@ private fun paramTypeOf(type: String): ValueType = when (type) {
 	else -> ValueType.UNTYPED
 }
 
-/** The served row's names for the trigger, with what each holds once answered. */
-internal fun namesHere(
+/** The served row's variables for the trigger, with what each holds once answered. */
+internal fun variablesHere(
 	offer: AutomationOffer,
 	given: TriggerDraft,
-	answered: List<AutomationPreviewName>?,
+	answered: List<AutomationPreviewVariable>?,
 	params: List<com.atelier_nyaarium.switchboard.proto.FunctionParam> = emptyList(),
 	args: Map<String, String> = emptyMap(),
-): List<NameHere> {
-	val trigger = triggerNames(offer, given).map { served ->
+): List<VariableHere> {
+	val trigger = triggerVariables(offer, given).map { served ->
 		val read = answered?.find { it.name == served.name }
 		val type = read?.type?.let(::valueTypeNamed) ?: givenTypeOf(given, served.name)
-		NameHere(served.name, served.description, read?.shown, type)
+		VariableHere(served.name, served.description, read?.shown, type)
 	}
 	val function = params.map { param ->
 		val arg = args[param.name]
 		val shown = if (param.type == "device") offer.devices.find { it.device == arg }?.name else arg
-		NameHere(param.name, param.type.replaceFirstChar { it.uppercase() }, shown, paramTypeOf(param.type))
+		VariableHere(param.name, param.type.replaceFirstChar { it.uppercase() }, shown, paramTypeOf(param.type))
 	}
 	return trigger + function
 }
 
-/** Placeholder names. */
-internal fun nameShapes(names: List<NameHere>, eventFields: List<String>): Map<String, VariableShape?> =
-	names.associate { name ->
+/** Placeholder variables. */
+internal fun variableShapes(variables: List<VariableHere>, eventFields: List<String>): Map<String, VariableShape?> =
+	variables.associate { name ->
 		name.name to VariableShape((eventFields + EVENT_OWN).distinct(), list = false).takeIf { name.name == EVENT_NAME }
 	}
 
@@ -228,8 +228,8 @@ internal fun placeholderAssist(
 	cursor: Int,
 	description: ConsoleDescription?,
 	ids: ConsoleIds?,
-	names: Map<String, VariableShape?>,
-): ConsoleAssist = consoleTextAssist(text, cursor, description, ids, names, noSlow = true)
+	variables: Map<String, VariableShape?>,
+): ConsoleAssist = consoleTextAssist(text, cursor, description, ids, variables, noSlow = true)
 
 /** Closes a finished placeholder. */
 internal fun pickCompletion(text: String, completion: ConsoleCompletion, entities: Set<String>): Pair<String, Int> {

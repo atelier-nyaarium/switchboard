@@ -38,7 +38,7 @@ class FunctionFitVectorsTest {
 			val params = o["params"]!!.jsonArray.map {
 				FunctionParam(it.jsonObject["name"]!!.jsonPrimitive.content, it.jsonObject["type"]!!.jsonPrimitive.content)
 			}
-			val reads = o["reads"]!!.jsonObject.let { FunctionReads(strings(it["names"]), strings(it["eventFields"])) }
+			val reads = o["reads"]!!.jsonObject.let { FunctionReads(strings(it["variables"]), strings(it["eventFields"])) }
 			val values = o["args"]!!.jsonObject.mapValues { it.value.jsonPrimitive }
 			val expect = o["expect"]!!.jsonObject
 			val expected = FitAnswer(

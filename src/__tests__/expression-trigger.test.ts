@@ -186,12 +186,12 @@ describe("an expression trigger", () => {
 		await w.tick();
 		w.automations.ownerPut("room", room({ coolDownSec: 60 }), 1);
 		await w.tick();
-		const kept = [await w.told(), w.automations.namesNow(room().trigger as never, "room").value?.value];
+		const kept = [await w.told(), w.automations.variablesNow(room().trigger as never, "room").value?.value];
 		w.automations.ownerPut("room", room({ band: { ...warm, threshold: 70 } }), 2);
 		await w.tick();
 
 		expect(kept).toEqual([[], 20]);
-		expect(w.automations.namesNow(room().trigger as never, "room").value?.value).toBe(68);
+		expect(w.automations.variablesNow(room().trigger as never, "room").value?.value).toBe(68);
 		expect(await w.told()).toEqual([]);
 	});
 
@@ -346,7 +346,7 @@ describe("an expression trigger", () => {
 					event: async () => {
 						throw new Error("no source here");
 					},
-					namesNow: w.automations.namesNow,
+					variablesNow: w.automations.variablesNow,
 					placeholders: () => w.placeholders,
 				},
 				{ trigger, text: "now {value}" },

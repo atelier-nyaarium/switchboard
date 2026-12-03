@@ -168,7 +168,7 @@ internal fun AutomationEditorPage(
 			title = "Expression",
 			value = expression.source,
 			max = Protocol.Wire.TRIGGER_SOURCE_MAX,
-			names = emptyList(),
+			variables = emptyList(),
 			mode = TextMode.EXPRESSION,
 			issueOf = { text -> sourceSpan(text, shown) },
 			description = sourceDescription(console?.description),
@@ -189,10 +189,10 @@ internal fun AutomationEditorPage(
 		val console = consoles[gatewayId]
 		LaunchedEffect(gatewayId) { repo.command { liveConsoleOps.open(gatewayId) } }
 		val pageScope = scopeAt(draft, ref.key)
-		val names = namesAt(draft, offer, ref.key, triggerRead.answer?.names)
+		val variables = variablesAt(draft, offer, ref.key, triggerRead.answer?.variables)
 		val cards = draft.stepsOf(draft.treeHolding(ref.key))
 		if (shownCondition != null) {
-			val here = names + variablesHere(cards, ref.key)
+			val here = variables + setVariablesHere(cards, ref.key)
 			val read = previewRead(ops, gatewayId, conditionAsk(trigger, shownCondition, pageScope, cards))
 			val shown = conditionSaidOf(shownCondition, trigger != null, read)
 			val refused = refusedPlaceholder(said, ref.key, CONDITION, shownCondition)
@@ -200,12 +200,12 @@ internal fun AutomationEditorPage(
 				title = "Condition",
 				value = shownCondition,
 				max = Protocol.Wire.STEP_TEXT_MAX,
-				names = here,
+				variables = here,
 				mode = TextMode.EXPRESSION,
 				issueOf = { text -> conditionSpan(text, shown, refused) },
 				description = console?.description,
 				ids = console?.ids,
-				shapes = nameShapes(here, fields.fields),
+				shapes = variableShapes(here, fields.fields),
 				enabled = can.edit,
 				onChange = { text -> edit { it.withStep(ref.key) { held -> (held as? StepDraft.If)?.copy(condition = text) ?: held } } },
 				onBack = { edit { it.copy(text = null) } },
@@ -213,18 +213,18 @@ internal fun AutomationEditorPage(
 			return
 		}
 		if (shownExpression != null) {
-			val here = names + variablesHere(cards, ref.key)
+			val here = variables + setVariablesHere(cards, ref.key)
 			val refused = refusedPlaceholder(said, ref.key, ref.param, shownExpression.text)
 			TextPageEditor(
 				title = shownExpression.title,
 				value = shownExpression.text,
 				max = Protocol.Wire.STEP_TEXT_MAX,
-				names = here,
+				variables = here,
 				mode = TextMode.EXPRESSION,
 				issueOf = { text -> expressionSpan(text, refused) },
 				description = console?.description,
 				ids = console?.ids,
-				shapes = nameShapes(here, fields.fields),
+				shapes = variableShapes(here, fields.fields),
 				enabled = can.edit,
 				onChange = { text -> edit { it.withExpression(ref, text) } },
 				onBack = { edit { it.copy(text = null) } },
@@ -232,7 +232,7 @@ internal fun AutomationEditorPage(
 			return
 		}
 		if (textOf != null && shownText != null) {
-			val here = names + variablesHere(cards, ref.key)
+			val here = variables + setVariablesHere(cards, ref.key)
 			val read = previewRead(ops, gatewayId, textAsk(trigger.takeIf { hasPlaceholder(shownText) }, previewText(shownText), pageScope, cards))
 			val preview = textPreviewOf(shownText, trigger != null, read)
 			val refused = refusedPlaceholder(said, ref.key, ref.param, shownText)
@@ -240,12 +240,12 @@ internal fun AutomationEditorPage(
 				title = textOf.label,
 				value = shownText,
 				max = textOf.max ?: Int.MAX_VALUE,
-				names = here,
+				variables = here,
 				mode = TextMode.TEMPLATE,
 				issueOf = { text -> refusedSpan(text, preview, refused) },
 				description = console?.description,
 				ids = console?.ids,
-				shapes = nameShapes(here, fields.fields),
+				shapes = variableShapes(here, fields.fields),
 				enabled = can.edit,
 				onChange = { text -> edit { it.withAction(ref.key) { held -> withValue(held, ref.param, text) } } },
 				onBack = { edit { it.copy(text = null) } },

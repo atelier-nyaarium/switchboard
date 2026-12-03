@@ -21,18 +21,18 @@ export interface PlaceholderIssue {
 	message: string;
 }
 
-/** `shown` prints for a bare name. */
-export interface PlaceholderName {
+/** `shown` prints for a bare variable. */
+export interface PlaceholderVariable {
 	value: unknown;
 	shown?: string;
 }
 
 type Found = { start: number; end: number; message: string } | null;
 
-function unreadable(node: ConsoleNode, names: ReadonlySet<string>, registry: ConsoleRegistry): Found {
-	const walk = (child: ConsoleNode | null): Found => (child ? unreadable(child, names, registry) : null);
+function unreadable(node: ConsoleNode, variables: ReadonlySet<string>, registry: ConsoleRegistry): Found {
+	const walk = (child: ConsoleNode | null): Found => (child ? unreadable(child, variables, registry) : null);
 	const meaningOf = (name: string) =>
-		resolveName(registry, AUDIENCE, name, (held) => (names.has(held) ? true : undefined));
+		resolveName(registry, AUDIENCE, name, (held) => (variables.has(held) ? true : undefined));
 	const entityOf = (target: ConsoleNode) => {
 		const meaning = target.kind === "ident" ? meaningOf(target.name) : null;
 		return meaning?.kind === "entity" ? meaning.entity : null;
@@ -53,7 +53,7 @@ function unreadable(node: ConsoleNode, names: ReadonlySet<string>, registry: Con
 			const message =
 				meaning.kind === "entity"
 					? `${node.name} is an entity; pick one of its members`
-					: `unknown name ${node.name}`;
+					: `unknown variable ${node.name}`;
 			return { start: node.start, end: node.end, message };
 		}
 		case "member": {
@@ -120,12 +120,12 @@ function sourceIssue(source: string, scope: ReadonlySet<string>, registry: Conso
 
 export function placeholderIssue(
 	text: string,
-	names: readonly string[],
+	variables: readonly string[],
 	registry: ConsoleRegistry,
 ): PlaceholderIssue | null {
 	const { node, issues } = parseConsoleText(text);
 	const [syntax] = issues;
-	const meaning = unreadable(node, new Set(names), registry);
+	const meaning = unreadable(node, new Set(variables), registry);
 	const first = syntax && (!meaning || syntax.start <= meaning.start) ? syntax : meaning;
 	return first ? { start: first.start, end: first.end, message: first.message } : null;
 }
@@ -133,10 +133,10 @@ export function placeholderIssue(
 /** A bare expression, no braces. */
 export function expressionIssue(
 	source: string,
-	names: readonly string[],
+	variables: readonly string[],
 	registry: ConsoleRegistry,
 ): PlaceholderIssue | null {
-	const found = sourceIssue(source, new Set(names), registry);
+	const found = sourceIssue(source, new Set(variables), registry);
 	if (!found) return null;
 	if (found.at === "span") return { start: found.start, end: found.end, message: found.message };
 	return {
@@ -147,13 +147,14 @@ export function expressionIssue(
 }
 
 export const placeholdersOver = (registry: ConsoleRegistry) => ({
-	issue: (text: string, names: readonly string[]) => placeholderIssue(text, names, registry),
-	expression: (source: string, names: readonly string[]) => expressionIssue(source, names, registry),
-	fill: (text: string, names: Readonly<Record<string, PlaceholderName>>) => fillPlaceholders(text, names, registry),
-	evaluate: (source: string, names: Readonly<Record<string, PlaceholderName>>) =>
-		evaluatePlaceholder(source, names, registry),
-	shown: (source: string, names: Readonly<Record<string, PlaceholderName>>) =>
-		shownPlaceholder(source, names, registry),
+	issue: (text: string, variables: readonly string[]) => placeholderIssue(text, variables, registry),
+	expression: (source: string, variables: readonly string[]) => expressionIssue(source, variables, registry),
+	fill: (text: string, variables: Readonly<Record<string, PlaceholderVariable>>) =>
+		fillPlaceholders(text, variables, registry),
+	evaluate: (source: string, variables: Readonly<Record<string, PlaceholderVariable>>) =>
+		evaluatePlaceholder(source, variables, registry),
+	shown: (source: string, variables: Readonly<Record<string, PlaceholderVariable>>) =>
+		shownPlaceholder(source, variables, registry),
 	entity: (name: string) => registry.has(name),
 });
 
@@ -164,9 +165,9 @@ export interface FilledText {
 	failed: number;
 }
 
-const variablesOf = (names: Readonly<Record<string, PlaceholderName>>): Record<string, ConsoleVariable> =>
+const variablesOf = (variables: Readonly<Record<string, PlaceholderVariable>>): Record<string, ConsoleVariable> =>
 	Object.fromEntries(
-		Object.entries(names).map(([name, held]) => [
+		Object.entries(variables).map(([name, held]) => [
 			name,
 			{ value: held.value, ...(held.shown === undefined ? {} : { shown: held.shown }) },
 		]),
@@ -175,11 +176,11 @@ const variablesOf = (names: Readonly<Record<string, PlaceholderName>>): Record<s
 /** Null when it fails. */
 export async function evaluatePlaceholder(
 	source: string,
-	names: Readonly<Record<string, PlaceholderName>>,
+	variables: Readonly<Record<string, PlaceholderVariable>>,
 	registry: ConsoleRegistry,
 ): Promise<{ value: unknown } | null> {
 	const answer = await evaluateConsole(source, registry, AUDIENCE, {
-		variables: variablesOf(names),
+		variables: variablesOf(variables),
 		stepsMax: PLACEHOLDER_STEPS_MAX,
 		noSlow: true,
 	});
@@ -189,7 +190,7 @@ export async function evaluatePlaceholder(
 
 export async function shownPlaceholder(
 	source: string,
-	names: Readonly<Record<string, PlaceholderName>>,
+	variables: Readonly<Record<string, PlaceholderVariable>>,
 	registry: ConsoleRegistry,
 ): Promise<string | null> {
 	const { node, issues } = parseConsoleExpression(source);
@@ -202,7 +203,7 @@ export async function shownPlaceholder(
 		start,
 		end,
 	};
-	const options = { variables: variablesOf(names), stepsMax: PLACEHOLDER_STEPS_MAX, noSlow: true };
+	const options = { variables: variablesOf(variables), stepsMax: PLACEHOLDER_STEPS_MAX, noSlow: true };
 	const answer = await evaluateNode(alone, source.length, registry, AUDIENCE, options);
 	return answer.ok && typeof answer.value === "string" ? answer.value : null;
 }
@@ -210,10 +211,10 @@ export async function shownPlaceholder(
 /** Never throws. */
 export async function fillPlaceholders(
 	text: string,
-	names: Readonly<Record<string, PlaceholderName>>,
+	variables: Readonly<Record<string, PlaceholderVariable>>,
 	registry: ConsoleRegistry,
 ): Promise<FilledText> {
-	const options = { variables: variablesOf(names), stepsMax: PLACEHOLDER_STEPS_MAX, noSlow: true };
+	const options = { variables: variablesOf(variables), stepsMax: PLACEHOLDER_STEPS_MAX, noSlow: true };
 	let filled = "";
 	let failed = 0;
 	for (const piece of piecesOf(parseConsoleText(text).node) ?? []) {

@@ -11,7 +11,7 @@ import kotlinx.serialization.json.doubleOrNull
 internal data class Given(val name: String, val type: GivenType)
 
 internal data class TriggerGiven(
-	val names: List<Given>,
+	val variables: List<Given>,
 	/** Event triggers only. */
 	val eventFields: List<String>? = null,
 )
@@ -22,20 +22,20 @@ internal data class FitAnswer(
 	val fits: Boolean,
 	/** Another source's event. */
 	val hidden: Boolean,
-	/** Names this trigger lacks. */
+	/** Variables this trigger lacks. */
 	val requires: List<String>,
 	/** Still to set. */
 	val unset: List<String>,
 	val wrong: List<WrongValue>,
 )
 
-/** What a trigger of this kind gives by name. */
+/** What a trigger of this kind gives. */
 internal fun triggerGiven(kind: String, fieldType: GivenType? = null, eventFields: List<String>? = null): TriggerGiven {
-	val names = TriggerGives.BY_TRIGGER[kind].orEmpty().mapNotNull { give ->
+	val variables = TriggerGives.BY_TRIGGER[kind].orEmpty().mapNotNull { give ->
 		val type = if (give.type == TriggerGives.OF_FIELD) fieldType ?: GivenType.TEXT else GivenType.entries.find { it.wire == give.type }
 		type?.let { Given(give.name, it) }
 	}
-	return if (kind == TRIGGER_EVENT) TriggerGiven(names, (eventFields.orEmpty() + TriggerGives.EVENT_FIELDS).distinct()) else TriggerGiven(names)
+	return if (kind == TRIGGER_EVENT) TriggerGiven(variables, (eventFields.orEmpty() + TriggerGives.EVENT_FIELDS).distinct()) else TriggerGiven(variables)
 }
 
 private fun valueType(value: JsonPrimitive): GivenType =
@@ -52,9 +52,9 @@ internal fun fitOf(
 	reads: FunctionReads,
 	values: Map<String, JsonPrimitive>,
 ): FitAnswer {
-	val gives = given.names.associate { it.name to it.type }
+	val gives = given.variables.associate { it.name to it.type }
 	val declared = params.map { it.name }.toSet()
-	val requires = reads.names.filter { it !in declared && it !in gives }
+	val requires = reads.variables.orEmpty().filter { it !in declared && it !in gives }
 	val hidden = given.eventFields != null && reads.eventFields.any { it !in given.eventFields }
 	val unset = mutableListOf<String>()
 	val wrong = mutableListOf<WrongValue>()

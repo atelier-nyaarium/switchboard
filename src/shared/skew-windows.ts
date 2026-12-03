@@ -203,6 +203,12 @@ export const SKEW_WINDOWS = {
 		in: ["phone"],
 		ends: "A Gateway's `ConsoleIds.watches` becomes required.",
 	},
+	"trigger-variables": {
+		closes: "2026-12-17",
+		from: ["gateway"],
+		in: ["phone"],
+		ends: "A Gateway's `variables` on a trigger, a function's reads and a script become required.",
+	},
 	"stored-thresholds": {
 		closes: "2027-01-15",
 		from: ["gateway"],

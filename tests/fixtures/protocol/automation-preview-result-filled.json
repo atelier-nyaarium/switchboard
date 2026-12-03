@@ -2,7 +2,7 @@
 	"matched": 0,
 	"of": 0,
 	"matches": [],
-	"names": [
+	"variables": [
 		{
 			"name": "reading",
 			"shown": "1.8 C"

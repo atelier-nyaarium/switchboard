@@ -38,8 +38,8 @@ internal fun ActionFields(
 	asked: Boolean,
 	edit: ((AutomationDraft) -> AutomationDraft) -> Unit,
 	calls: CallTools,
-	/** Names in scope here. */
-	names: List<String>,
+	/** Variables in scope here. */
+	variables: List<String>,
 	/** Null: its row gives nothing. */
 	result: String?,
 ) {
@@ -95,7 +95,7 @@ internal fun ActionFields(
 				ActionParamKind.CONNECTION -> ConnectionPick(param.label, value, offer, enabled) { pick(param, it) }
 				ActionParamKind.TOOL -> ToolPick(param.label, connectionOf(action, offer), value, calls, enabled) { pick(param, it) }
 				ActionParamKind.RECORD -> if (argsShown(action, offer, value)) {
-					CallArgsBlock(param.label, callArgsView(toolSchemaOf(action, offer, calls), value), names, enabled) { set(param.name, it) }
+					CallArgsBlock(param.label, callArgsView(toolSchemaOf(action, offer, calls), value), variables, enabled) { set(param.name, it) }
 				}
 				ActionParamKind.FUNCTION, ActionParamKind.ARGS, null -> Unit
 			}
@@ -108,7 +108,7 @@ internal fun ActionFields(
 		)
 	}
 	if (result != null) {
-		NameField(result, "Result", enabled) { typed -> edit { it.withResult(key, typed) } }
+		VariableField(result, "Result", enabled) { typed -> edit { it.withResult(key, typed) } }
 	}
 	if (offer.confirms(action.kind)) {
 		Text("Asks for confirmation when saved.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

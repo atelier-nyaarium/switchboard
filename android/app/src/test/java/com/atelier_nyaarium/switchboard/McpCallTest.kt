@@ -14,7 +14,7 @@ import com.atelier_nyaarium.switchboard.assistant.offerOf
 import com.atelier_nyaarium.switchboard.assistant.resultShown
 import com.atelier_nyaarium.switchboard.assistant.stepOfDraft
 import com.atelier_nyaarium.switchboard.assistant.treeOf
-import com.atelier_nyaarium.switchboard.assistant.variablesHere
+import com.atelier_nyaarium.switchboard.assistant.setVariablesHere
 import com.atelier_nyaarium.switchboard.assistant.withCallArg
 import com.atelier_nyaarium.switchboard.assistant.withPicked
 import com.atelier_nyaarium.switchboard.liveconsole.RecordEntry
@@ -107,7 +107,7 @@ class McpCallTest {
 		assertEquals("found", resultShown(card, offer))
 		assertEquals(call, stepOfDraft(card, offer, targetParams = listed(offer)))
 		assertNull(stepOfDraft(card.copy(result = "Bad name"), offer, targetParams = listed(offer)))
-		assertEquals(listOf("found"), variablesHere(listOf(card), "").map { it.name })
+		assertEquals(listOf("found"), setVariablesHere(listOf(card), "").map { it.name })
 		assertNull(flatActions(listOf(card.copy(result = "")), offer))
 		// A row that gives nothing names nothing.
 		val told = StepDraft.Action("t", ActionDraft.Filled("tell_assistant", mapOf("when" to "now", "message" to "")))

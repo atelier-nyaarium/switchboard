@@ -3237,7 +3237,8 @@ data class AutomationRow(
 
 @Serializable
 data class FunctionReads(
-	val names: List<String>,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val variables: List<String>? = null,
 	val eventFields: List<String>,
 )
 
@@ -3289,7 +3290,7 @@ data class ConsoleAutomationPreviewResult(
 	val of: Long,
 	val matches: List<AutomationPreviewMatch>,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
-	val names: List<AutomationPreviewName>? = null,
+	val variables: List<AutomationPreviewVariable>? = null,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val filled: String? = null,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
@@ -3384,7 +3385,8 @@ data class ConsoleScriptPrintResult(
 	val text: String,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val readOnly: String? = null,
-	val names: List<ScriptName>,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val variables: List<ScriptVariable>? = null,
 	val types: List<ScriptType>,
 	val statements: List<ScriptStatement>,
 )
@@ -3395,7 +3397,8 @@ data class ConsoleScriptParseResult(
 	val steps: List<FunctionStep>? = null,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val issues: List<ScriptIssue>? = null,
-	val names: List<ScriptName>,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val variables: List<ScriptVariable>? = null,
 	val types: List<ScriptType>,
 	val statements: List<ScriptStatement>,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
@@ -5969,11 +5972,12 @@ data class AutomationServes(
 @Serializable
 data class AutomationTriggerOffer(
 	val kind: String,
-	val names: List<AutomationTriggerName>,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val variables: List<AutomationTriggerVariable>? = null,
 )
 
 @Serializable
-data class AutomationTriggerName(
+data class AutomationTriggerVariable(
 	val name: String,
 	val description: String,
 )
@@ -6069,7 +6073,7 @@ data class AutomationPreviewMatch(
 )
 
 @Serializable
-data class AutomationPreviewName(
+data class AutomationPreviewVariable(
 	val name: String,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val shown: String? = null,
@@ -6140,7 +6144,7 @@ data class AutomationIssue(
 )
 
 @Serializable
-data class ScriptName(
+data class ScriptVariable(
 	val name: String,
 	val type: String,
 	val start: Long,

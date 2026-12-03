@@ -134,7 +134,7 @@ internal fun ScriptSection(
 	LaunchedEffect(gatewayId) { ops.describeScript(gatewayId) }
 	val entities = words[gatewayId]?.description?.entities.orEmpty().map { it.name }.toSet()
 	val printed = print.answer
-	fun open(at: Int?) = edit { it.startedScript(tree, (draft.scriptOf(tree)?.text ?: printed?.text).orEmpty(), printed?.names.orEmpty(), printed?.types.orEmpty(), at) }
+	fun open(at: Int?) = edit { it.startedScript(tree, (draft.scriptOf(tree)?.text ?: printed?.text).orEmpty(), printed?.variables.orEmpty(), printed?.types.orEmpty(), at) }
 	when (val shown = scriptShown(draft, tree, offer, printed, print.failed)) {
 		ScriptShown.Reading -> Text("Loading", style = MaterialTheme.typography.bodySmall, color = dim)
 		ScriptShown.Unread -> Text("The script could not be read now.", style = MaterialTheme.typography.bodySmall, color = dim)
@@ -144,7 +144,7 @@ internal fun ScriptSection(
 				Text(if (run.running) "Running now" else "Last run ${agoText(run.at)}", style = MaterialTheme.typography.labelMedium, color = dim)
 			}
 			val first = markedIssue(shown.issues)?.let { it.start.toInt() until maxOf(it.end.toInt(), it.start.toInt() + 1) }
-			ScriptLines(shown.text, scriptLines(shown.text, shown.statements, lastRun, pointing = draft.runs is RunsHead.Points), entities, shown.names, first)
+			ScriptLines(shown.text, scriptLines(shown.text, shown.statements, lastRun, pointing = draft.runs is RunsHead.Points), entities, shown.variables, first)
 			for (issue in shown.issues) {
 				IssueRow(shown.text, issue, enabled && shown.editable) { open(issue.start.toInt()) }
 			}
@@ -191,8 +191,8 @@ private fun IssueRow(text: String, issue: com.atelier_nyaarium.switchboard.proto
 private fun lineOf(text: String, offset: Int): Int = text.take(offset.coerceIn(0, text.length)).count { it == '\n' } + 1
 
 @Composable
-private fun ScriptLines(text: String, lines: List<ScriptLine>, entities: Set<String>, names: Set<String>, issue: IntRange?) {
-	val painted = remember(text, entities, names, issue) { paintedCode(text, consoleScriptPaint(text, entities, names), issue) }
+private fun ScriptLines(text: String, lines: List<ScriptLine>, entities: Set<String>, variables: Set<String>, issue: IntRange?) {
+	val painted = remember(text, entities, variables, issue) { paintedCode(text, consoleScriptPaint(text, entities, variables), issue) }
 	val shape = RoundedCornerShape(12.dp)
 	SelectionContainer {
 		Column(
@@ -246,13 +246,13 @@ internal fun ScriptEditorPage(
 		title = "Script",
 		value = typed.text,
 		max = Protocol.Wire.SCRIPT_SOURCE_MAX,
-		names = scriptNamesHere(namesHere(offer, draft.trigger, null, scriptParamsOf(draft, tree)), typed.names),
+		variables = scriptVariablesHere(variablesHere(offer, draft.trigger, null, scriptParamsOf(draft, tree)), typed.variables),
 		mode = TextMode.SCRIPT,
 		issueOf = { text -> markedIssue(issues)?.takeIf { text == typed.text }?.let { it.start.toInt().coerceAtMost(text.length) until maxOf(it.end.toInt(), it.start.toInt() + 1).coerceAtMost(text.length) } },
 		description = vocabulary?.description,
 		ids = ids,
 		shapes = emptyMap(),
-		shapesAt = { cursor -> scriptShapes(typed.names, typed.types, cursor) },
+		shapesAt = { cursor -> scriptShapes(typed.variables, typed.types, cursor) },
 		enabled = enabled,
 		onChange = { text -> edit { it.typedScript(tree, text) } },
 		onBack = { edit { it.copy(scriptPage = null) } },
@@ -299,7 +299,7 @@ internal fun scriptOnlyCards(
 	val asks = scriptServed(offer) && everyStep(draft.stepsOf(tree)).any { it is StepDraft.ScriptOnly }
 	val print = scriptPrintRead(ops, gatewayId, scriptPrintOp(draft, tree, offer).takeIf { asks }, settle = PARSE_DEBOUNCE_MS).answer
 	val open: ((Int) -> Unit)? = print?.takeIf { it.readOnly == null }?.let { printed ->
-		{ at -> edit { it.startedScript(tree, printed.text, printed.names, printed.types, at) } }
+		{ at -> edit { it.startedScript(tree, printed.text, printed.variables.orEmpty(), printed.types, at) } }
 	}
 	return ScriptOnlyCards(scriptOnlyLines(draft.stepsOf(tree), print), open)
 }

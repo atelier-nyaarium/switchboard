@@ -69,8 +69,8 @@ export interface ScriptPlace {
 	chars?: readonly (readonly [number, number])[];
 }
 
-/** A name a statement sets, and where it is offered. */
-export interface ScriptVariable {
+/** A variable a statement sets, and where it is offered. */
+export interface SetVariable {
 	name: string;
 	start: number;
 	end: number;
@@ -86,7 +86,7 @@ export interface ScriptStatement {
 }
 
 interface ScriptRead {
-	variables: ScriptVariable[];
+	variables: SetVariable[];
 	statements: ScriptStatement[];
 }
 
@@ -444,7 +444,7 @@ export function printScript(steps: readonly FunctionStep[], tables: ScriptTables
 		.sort((left, right) => left.start - right.start);
 	const offered = variables
 		.map(
-			({ name, from, to, value: held, type }): ScriptVariable =>
+			({ name, from, to, value: held, type }): SetVariable =>
 				to === null
 					? {
 							name,
@@ -490,7 +490,7 @@ function overBounds(steps: readonly FunctionStep[]): { step: string; message: st
 }
 
 export function parseScript(source: string, tables: ScriptTables): ScriptParse {
-	const variables: ScriptVariable[] = [];
+	const variables: SetVariable[] = [];
 	const statements: ScriptStatement[] = [];
 	const tree = parseScriptSource(source);
 	// A span of none still marks a character.
@@ -796,48 +796,48 @@ export function placeIssue(
 ////////////////////////////////
 //  Scope
 
-export interface ScriptNameRead {
+export interface ScriptVariableRead {
 	name: string;
 	type: string;
 	start: number;
 	end: number;
 }
 
-/** Each name's type and reach; rebinding ends the earlier. */
-export function scriptNames(input: {
+/** Each variable's type and reach; rebinding ends the earlier. */
+export function scriptVariables(input: {
 	length: number;
-	variables: readonly ScriptVariable[];
+	variables: readonly SetVariable[];
 	given?: TriggerGiven;
 	params?: readonly FunctionParam[];
 	description: ConsoleDescription;
-}): ScriptNameRead[] {
+}): ScriptVariableRead[] {
 	const whole = { start: 0, end: input.length };
 	const declared = (input.params ?? []).map((param) => ({
 		name: param.name,
 		type: PARAM_SCRIPT_TYPES[param.type],
 		...whole,
 	}));
-	const given = (input.given?.names ?? [])
+	const given = (input.given?.variables ?? [])
 		.filter((held) => !declared.some((param) => param.name === held.name))
 		.map((held) => ({ name: held.name, type: GIVEN_SCRIPT_TYPES[held.type], ...whole }));
-	const names: ScriptNameRead[] = [...given, ...declared];
-	const set = new Map<string, ScriptNameRead>();
+	const reads: ScriptVariableRead[] = [...given, ...declared];
+	const set = new Map<string, ScriptVariableRead>();
 	for (const variable of [...input.variables].sort((left, right) => left.start - right.start)) {
 		if (variable.type) {
 			const earlier = set.get(variable.name);
 			if (earlier) earlier.end = variable.start;
 			const read = { name: variable.name, type: variable.type, start: variable.start, end: variable.end };
 			set.set(variable.name, read);
-			names.push(read);
+			reads.push(read);
 			continue;
 		}
 		if (!variable.value) {
-			names.push({ name: variable.name, type: "Error", start: variable.start, end: variable.end });
+			reads.push({ name: variable.name, type: "Error", start: variable.start, end: variable.end });
 			continue;
 		}
 		const { value } = variable;
 		const seen = new Map(
-			names
+			reads
 				.filter((held) => held.start <= variable.start && variable.start <= held.end)
 				.map((held) => [held.name, held.type]),
 		);
@@ -845,7 +845,7 @@ export function scriptNames(input: {
 		const type =
 			value.kind === "expression"
 				? typeOfNode(parseConsoleExpression(value.text).node, {
-						names: seen,
+						variables: seen,
 						eventFields: input.given?.eventFields,
 						description: input.description,
 					})
@@ -858,7 +858,7 @@ export function scriptNames(input: {
 		if (earlier) earlier.end = variable.start;
 		const read = { name: variable.name, type, start: variable.start, end: variable.end };
 		set.set(variable.name, read);
-		names.push(read);
+		reads.push(read);
 	}
-	return names;
+	return reads;
 }

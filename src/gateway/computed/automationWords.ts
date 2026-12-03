@@ -1,10 +1,10 @@
-// An automation's sentence, and the names its trigger reads.
+// An automation's sentence, and the variables its trigger reads.
 
 import type { Automation, CrossingTrigger, ExpressionTrigger, ValueTrigger } from "../../shared/schemasAutomation.js";
 import { oneLine } from "../../shared/system-reminder.js";
 import type { OwnerRecord } from "../ownerRecords.js";
 import { clockSentence, isClock } from "./automationClock.js";
-import type { FireNames } from "./automationFires.js";
+import type { FireVariables } from "./automationFires.js";
 import type { AutomationsDeps } from "./automations.js";
 import { watchedOf } from "./crossingBand.js";
 
@@ -23,9 +23,9 @@ export interface WatchedReading {
 
 export type WordsDeps = Pick<AutomationsDeps, "fields" | "reading" | "eventSentence" | "expression">;
 
-export const fieldsOf = (names: FireNames): Record<string, string> =>
+export const fieldsOf = (variables: FireVariables): Record<string, string> =>
 	Object.fromEntries(
-		Object.entries(names).flatMap(([name, held]) => {
+		Object.entries(variables).flatMap(([name, held]) => {
 			const shown = held.shown ?? (typeof held.value === "string" ? held.value : undefined);
 			return shown === undefined ? [] : [[name, shown]];
 		}),
@@ -87,7 +87,7 @@ export function createAutomationWords(deps: WordsDeps) {
 	};
 
 	/** Value, never a side. */
-	const expressionNames = (id: string | null, trigger: ExpressionTrigger): FireNames => {
+	const expressionVariables = (id: string | null, trigger: ExpressionTrigger): FireVariables => {
 		const read = id === null ? undefined : deps.expression?.(id);
 		return {
 			value: read?.known ? { value: read.value, shown: String(read.value) } : { value: null, shown: "unread" },
@@ -95,16 +95,20 @@ export function createAutomationWords(deps: WordsDeps) {
 		};
 	};
 
-	/** Names a fired trigger read. */
-	const namesOf = (record: OwnerRecord<Automation>, value: string | number | boolean, label: string): FireNames => {
+	/** Variables a fired trigger read. */
+	const variablesOf = (
+		record: OwnerRecord<Automation>,
+		value: string | number | boolean,
+		label: string,
+	): FireVariables => {
 		const { trigger } = record.body;
-		const plain: FireNames = { value: { value }, field: { value: label } };
+		const plain: FireVariables = { value: { value }, field: { value: label } };
 		switch (trigger.kind) {
 			case "expression":
-				return expressionNames(record.id, trigger);
+				return expressionVariables(record.id, trigger);
 			case "crossing": {
-				const names = crossingNames(trigger);
-				return Object.keys(names).length > 0 ? names : plain;
+				const variables = crossingVariables(trigger);
+				return Object.keys(variables).length > 0 ? variables : plain;
 			}
 			case "value":
 			case "event":
@@ -117,7 +121,7 @@ export function createAutomationWords(deps: WordsDeps) {
 	};
 
 	/** Empty when no sensor reads it. */
-	const crossingNames = (trigger: CrossingTrigger): FireNames => {
+	const crossingVariables = (trigger: CrossingTrigger): FireVariables => {
 		const reading = deps.reading?.(trigger.device, trigger.measure);
 		if (!reading) return {};
 		const now = reading.now();
@@ -132,5 +136,5 @@ export function createAutomationWords(deps: WordsDeps) {
 		};
 	};
 
-	return { sentenceOf, watched, namesOf, crossingNames, expressionNames };
+	return { sentenceOf, watched, variablesOf, crossingVariables, expressionVariables };
 }

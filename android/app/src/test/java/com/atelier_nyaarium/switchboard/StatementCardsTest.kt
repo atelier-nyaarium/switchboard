@@ -20,7 +20,7 @@ import com.atelier_nyaarium.switchboard.assistant.replacedStep
 import com.atelier_nyaarium.switchboard.assistant.statementsOffered
 import com.atelier_nyaarium.switchboard.assistant.stepOfDraft
 import com.atelier_nyaarium.switchboard.assistant.treeOf
-import com.atelier_nyaarium.switchboard.assistant.variablesHere
+import com.atelier_nyaarium.switchboard.assistant.setVariablesHere
 import com.atelier_nyaarium.switchboard.assistant.variablesOf
 import com.atelier_nyaarium.switchboard.proto.FunctionStep
 import org.junit.Assert.assertEquals
@@ -150,9 +150,9 @@ class StatementCardsTest {
 		assertEquals(listOf("total", "job", "done", "e"), variablesOf(tree))
 		assertEquals(
 			listOf("total" to "Variable", "job" to "Task", "done" to "Variable", "e" to "Error"),
-			variablesHere(tree, "r").map { it.name to it.description },
+			setVariablesHere(tree, "r").map { it.name to it.description },
 		)
 		val renamed = replacedStep(tree, "v") { (it as StepDraft.Variable).copy(name = "") }
-		assertEquals(listOf("job", "done"), variablesHere(renamed, "v").map { it.name })
+		assertEquals(listOf("job", "done"), setVariablesHere(renamed, "v").map { it.name })
 	}
 }

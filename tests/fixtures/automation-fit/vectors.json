@@ -5,7 +5,7 @@
 			"name": "a function taking nothing fits any trigger",
 			"given": { "kind": "time" },
 			"params": [],
-			"reads": { "names": [], "eventFields": [] },
+			"reads": { "variables": [], "eventFields": [] },
 			"args": {},
 			"expect": { "fits": true, "hidden": false, "requires": [], "unset": [], "wrong": [] }
 		},
@@ -13,7 +13,7 @@
 			"name": "a crossing fills the number it gives by name and the automation sets the room",
 			"given": { "kind": "crossing" },
 			"params": [{ "name": "reading", "type": "number" }, { "name": "room", "type": "device" }],
-			"reads": { "names": [], "eventFields": [] },
+			"reads": { "variables": [], "eventFields": [] },
 			"args": { "room": "aa:bb:cc:dd:ee:01" },
 			"expect": { "fits": true, "hidden": false, "requires": [], "unset": [], "wrong": [] }
 		},
@@ -21,7 +21,7 @@
 			"name": "a value the automation has not set waits",
 			"given": { "kind": "crossing" },
 			"params": [{ "name": "room", "type": "device" }],
-			"reads": { "names": [], "eventFields": [] },
+			"reads": { "variables": [], "eventFields": [] },
 			"args": {},
 			"expect": { "fits": false, "hidden": false, "requires": [], "unset": ["room"], "wrong": [] }
 		},
@@ -29,7 +29,7 @@
 			"name": "a value set as the wrong type",
 			"given": { "kind": "interval" },
 			"params": [{ "name": "degrees", "type": "number" }],
-			"reads": { "names": [], "eventFields": [] },
+			"reads": { "variables": [], "eventFields": [] },
 			"args": { "degrees": "warm" },
 			"expect": {
 				"fits": false,
@@ -40,10 +40,10 @@
 			}
 		},
 		{
-			"name": "a trigger gives the name as another type",
+			"name": "a trigger gives the variable as another type",
 			"given": { "kind": "value", "fieldType": "text" },
 			"params": [{ "name": "value", "type": "number" }],
-			"reads": { "names": [], "eventFields": [] },
+			"reads": { "variables": [], "eventFields": [] },
 			"args": { "value": 3 },
 			"expect": {
 				"fits": false,
@@ -54,18 +54,18 @@
 			}
 		},
 		{
-			"name": "a name it reads that the trigger does not give",
+			"name": "a variable it reads that the trigger does not give",
 			"given": { "kind": "time" },
 			"params": [],
-			"reads": { "names": ["value", "time"], "eventFields": [] },
+			"reads": { "variables": ["value", "time"], "eventFields": [] },
 			"args": {},
 			"expect": { "fits": false, "hidden": false, "requires": ["value"], "unset": [], "wrong": [] }
 		},
 		{
-			"name": "a declared value covers a name the trigger does not give",
+			"name": "a declared value covers a variable the trigger does not give",
 			"given": { "kind": "time" },
 			"params": [{ "name": "value", "type": "number" }],
-			"reads": { "names": ["value"], "eventFields": [] },
+			"reads": { "variables": ["value"], "eventFields": [] },
 			"args": { "value": 3 },
 			"expect": { "fits": true, "hidden": false, "requires": [], "unset": [], "wrong": [] }
 		},
@@ -73,7 +73,7 @@
 			"name": "another source's event is hidden",
 			"given": { "kind": "event", "eventFields": ["subject", "from"] },
 			"params": [],
-			"reads": { "names": ["event"], "eventFields": ["reason"] },
+			"reads": { "variables": ["event"], "eventFields": ["reason"] },
 			"args": {},
 			"expect": { "fits": false, "hidden": true, "requires": [], "unset": [], "wrong": [] }
 		},
@@ -81,7 +81,7 @@
 			"name": "an event field its source declares fits",
 			"given": { "kind": "event", "eventFields": ["reason", "repo"] },
 			"params": [],
-			"reads": { "names": ["event", "source"], "eventFields": ["reason"] },
+			"reads": { "variables": ["event", "source"], "eventFields": ["reason"] },
 			"args": {},
 			"expect": { "fits": true, "hidden": false, "requires": [], "unset": [], "wrong": [] }
 		},
@@ -89,7 +89,7 @@
 			"name": "every event gives its id, title and link beside its source's fields",
 			"given": { "kind": "event", "eventFields": ["reason"] },
 			"params": [],
-			"reads": { "names": ["event"], "eventFields": ["id", "title", "url"] },
+			"reads": { "variables": ["event"], "eventFields": ["id", "title", "url"] },
 			"args": {},
 			"expect": { "fits": true, "hidden": false, "requires": [], "unset": [], "wrong": [] }
 		},
@@ -97,7 +97,7 @@
 			"name": "a field read by index that its source does not declare is hidden",
 			"given": { "kind": "event", "eventFields": ["reason"] },
 			"params": [],
-			"reads": { "names": ["event"], "eventFields": ["nope"] },
+			"reads": { "variables": ["event"], "eventFields": ["nope"] },
 			"args": {},
 			"expect": { "fits": false, "hidden": true, "requires": [], "unset": [], "wrong": [] }
 		},
@@ -105,7 +105,7 @@
 			"name": "a crossing's device is the sensor's name, not a plug",
 			"given": { "kind": "crossing" },
 			"params": [{ "name": "device", "type": "device" }],
-			"reads": { "names": [], "eventFields": [] },
+			"reads": { "variables": [], "eventFields": [] },
 			"args": {},
 			"expect": {
 				"fits": false,
@@ -119,7 +119,7 @@
 			"name": "an event's fields mean nothing to a clock",
 			"given": { "kind": "time" },
 			"params": [],
-			"reads": { "names": ["event"], "eventFields": ["reason"] },
+			"reads": { "variables": ["event"], "eventFields": ["reason"] },
 			"args": {},
 			"expect": { "fits": false, "hidden": false, "requires": ["event"], "unset": [], "wrong": [] }
 		}
