@@ -159,6 +159,7 @@ function world(
 			devices: () => devices,
 			fields: () => (loaded ? FIELDS : undefined),
 			automations: () => (loaded ? AUTOMATIONS : undefined),
+			watches: () => WATCHES,
 			assistant: () => ({ sources: loaded ? [SOURCE] : [] }) as unknown as ConsoleAssistantStateResult,
 			temperatureUnit: () => unit,
 			bluetoothListen: async (windowMs) => {
@@ -189,6 +190,19 @@ function world(
 		close: () => devices.close(),
 	};
 }
+
+const WATCHES = {
+	list: () => [
+		{
+			id: "w1",
+			revision: 1,
+			watch: { name: "Health", connection: "ops", tool: "health", args: {}, everyMin: 5 },
+			stale: false,
+			users: [],
+		},
+	],
+	result: () => ({ value: { backlog: 7 } }),
+};
 
 describe("live console stage", () => {
 	it("serves host sessions only, and describes itself when asked nothing", async () => {
@@ -373,6 +387,7 @@ describe("live console stage", () => {
 					devices: () => undefined,
 					fields: () => undefined,
 					automations: () => undefined,
+					watches: () => WATCHES,
 					assistant: () =>
 						({
 							sources: Array.from({ length: 100 }, (_, at) => ({
@@ -444,6 +459,10 @@ const EVERY_MEMBER: Record<string, string> = {
 	"sensors.list": "sensors.list",
 	"sensors.read": 'sensors.read("Freezer")',
 	"sensors.payloads": 'sensors.payloads("Freezer")',
+	"watches.list": "watches.list",
+	"watches.get": 'watches.get("Health")',
+	"watches.read": 'watches.read("Health")',
+	"watches.result": 'watches.result("Health")',
 	"sensors.value": 'sensors.value("Freezer", "temperature")',
 	"sensors.extremes": 'sensors.extremes("Freezer", "temperature")',
 	"fields.list": "fields.list",
@@ -571,6 +590,7 @@ describe("live console read-only fence", () => {
 			devices: () => devices,
 			fields: () => fields,
 			automations: () => automations,
+			watches: () => WATCHES,
 			assistant: () => ({ sources: [SOURCE] }) as unknown as ConsoleAssistantStateResult,
 			temperatureUnit: () => "F",
 			bluetoothListen: async () => {

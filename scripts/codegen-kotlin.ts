@@ -310,6 +310,17 @@ import {
 	ConsoleIdsSchema,
 } from "../src/shared/schemasLiveConsole.js";
 import {
+	MCP_ARGS_MAX_BYTES,
+	MCP_CONSOLE_RESULTS,
+	MCP_FAILURE_CODES,
+	MCP_HEADER_RE,
+	MCP_INTERVAL_MAX_MIN,
+	MCP_NAME_MAX,
+	MCP_REFUSALS,
+	MCP_SCHEME_RE,
+	MCP_URL_MAX,
+} from "../src/shared/schemasMcp.js";
+import {
 	AssistantActRequestSchema,
 	CapabilityGuardSchema,
 	PHONE_CAPABILITIES,
@@ -613,6 +624,7 @@ const ROOTS: z.ZodType[] = [
 	DeviceLandedSchema,
 	DeviceRefusalSchema,
 	...Object.values(DEVICE_CONSOLE_RESULTS),
+	...Object.values(MCP_CONSOLE_RESULTS),
 	ConsoleDescribeResultSchema,
 	ConsoleIdsSchema,
 	ConsoleEvalResultSchema,
@@ -1380,6 +1392,12 @@ const wireConstants: ReadonlyArray<readonly [string, string | number]> = [
 	["AUTOMATION_COOL_DOWN_MAX_SEC", AUTOMATION_COOL_DOWN_MAX_SEC],
 	["AUTOMATION_HOLD_MAX_SEC", AUTOMATION_HOLD_MAX_SEC],
 	["TRIGGER_SOURCE_MAX", TRIGGER_SOURCE_MAX],
+	["MCP_NAME_MAX", MCP_NAME_MAX],
+	["MCP_URL_MAX", MCP_URL_MAX],
+	["MCP_INTERVAL_MAX_MIN", MCP_INTERVAL_MAX_MIN],
+	["MCP_ARGS_MAX_BYTES", MCP_ARGS_MAX_BYTES],
+	["MCP_HEADER_PATTERN", MCP_HEADER_RE.source],
+	["MCP_SCHEME_PATTERN", MCP_SCHEME_RE.source],
 	["AUTOMATION_LABEL_MAX", AUTOMATION_LABEL_MAX],
 	["RETRY_FOR_MIN_DEFAULT", RETRY_FOR_MIN_DEFAULT],
 	["RETRY_FOR_MIN_MIN", RETRY_FOR_MIN_MIN],
@@ -1872,6 +1890,10 @@ ${wireEnumBlock("AutomationIssueLevel", AUTOMATION_ISSUE_LEVELS)}
 ${levelTableBlock("IssueCause", ISSUE_LEVELS, "AutomationIssueLevel")}
 
 ${wireEnumBlock("AutomationRunRefusal", AUTOMATION_RUN_REFUSALS)}
+
+${wireEnumBlock("McpFailureCode", MCP_FAILURE_CODES)}
+
+${wireEnumBlock("McpRefusal", MCP_REFUSALS)}
 
 ${wireEnumBlock("RunOutcome", RUN_OUTCOMES)}
 

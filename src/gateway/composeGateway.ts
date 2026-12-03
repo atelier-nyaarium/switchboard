@@ -25,6 +25,7 @@ import { composeFederation, type FederationStage } from "./compose/composeFedera
 import { composeHost } from "./compose/composeHost.js";
 import { composeListener } from "./compose/composeListener.js";
 import { composeLiveConsole } from "./compose/composeLiveConsole.js";
+import { composeMcp } from "./compose/composeMcp.js";
 import { composePersistence } from "./compose/composePersistence.js";
 import { composePolicies } from "./compose/composePolicies.js";
 import { composeRouterFrames, type RouterFramesBuild, type RouterFramesStage } from "./compose/composeRouterFrames.js";
@@ -49,6 +50,7 @@ import type { ComputedFields } from "./computed/computedFields.js";
 import type { ExpressionInputs } from "./computed/expressionInputs.js";
 import { createThresholdConversion, type ThresholdConversion } from "./devices/thresholdConversion.js";
 import { fireAndForget } from "./fireAndForget.js";
+import type { McpService } from "./mcp/mcpService.js";
 import { purgeHolds } from "./purgeHolds.js";
 import { createPurgeSweep, orphanedNames } from "./purgeSweep.js";
 import { INBOX_CLAIM_TTL_MS } from "./router/inboxClaims.js";
@@ -82,6 +84,7 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 	let presenceHandlers: RouterPresenceBuild | undefined;
 	let vault: VaultStage | undefined;
 	let devices: DeviceStage | undefined;
+	let mcp: McpService | undefined;
 	let fields: ComputedFields | undefined;
 	let automations: Automations | undefined;
 	let expressions: ExpressionInputs | undefined;
@@ -251,6 +254,7 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 			// Resent: a failed write retries.
 			fields?.inputsChanged([...(devices?.sensorInputKeys() ?? []), ...(expressions?.keys() ?? [])]);
 			expressions?.refresh();
+			mcp?.tick();
 			thresholdConversion?.run();
 			automations?.tick();
 			automations?.watchSensors();
@@ -587,6 +591,7 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 				};
 			},
 			devices: () => devices,
+			watches: () => mcp,
 			fields: () => fields,
 			automations: () => automations,
 			assistant: () => assistant.console.state(),
@@ -627,6 +632,7 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 			placeholders: (unit) => (unit ? liveConsole.placeholdersIn(unit) : liveConsole.placeholders),
 			timers: bootstrap.ambient,
 			sensorsHeard: () => devices?.sensorsHeard() ?? [],
+			watchHealth: () => mcp?.health(),
 			gatewayName: bootstrap.localGatewayId,
 		},
 		offers: () => devices?.automationOffers() ?? { numbers: [], devices: [] },
@@ -636,6 +642,21 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 	fields = automationStage.fields;
 	automations = automationStage.automations;
 	expressions = automationStage.expressions;
+	const mcpService = composeMcp({
+		dataDir: bootstrap.dataDir,
+		ambient: bootstrap.ambient,
+		fetch: deps.fetch ?? ((url, init) => fetch(url, init)),
+		vault: {
+			grant: (serviceId, entryIds) => vault?.setServiceGrants(serviceId, entryIds),
+			read: async (serviceId, entryId) =>
+				vault
+					? vault.readForService(serviceId, entryId)
+					: { kind: "unready", reason: "the vault is not composed yet" },
+		},
+		users: automationStage.automations.watchUsers,
+		onLanded: () => expressions?.refresh(),
+	});
+	mcp = mcpService;
 	assistant.registerSource(createOutboxSource(automations.outbox));
 	assistant.bindAutomations(automations);
 	thresholdConversion = openDurable(bootstrap.dataDir, "sensor-thresholds", (stored) =>
@@ -689,6 +710,7 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 		cuts: sessionCut.cuts,
 		sessionClosed,
 		devices: requireDevices(),
+		mcp: mcpService,
 		liveConsole,
 		workspacePlane: websockets.workspacePlane,
 		sessionControl: websockets.sessionControl,
@@ -739,6 +761,7 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 				await capture(() => enrollment.stop());
 				await capture(() => sessions.purgeQueue.stop());
 				// A run in flight ends on an open device road.
+				await capture(() => mcp?.stop());
 				await capture(() => expressions?.stop());
 				await capture(() => automations?.stop());
 				await capture(() => devices?.close());

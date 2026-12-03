@@ -266,9 +266,15 @@ class EditorSessionsTest {
 		val routines = sessions()
 		val policies = sessions()
 		val automations = EditorSessions<AutomationDraftKey, String, String>()
-		val editors = Editors(runbooks, routines, policies, automations)
+		val watches = EditorSessions<WatchKey, String, String>()
+		val editors = Editors(runbooks, routines, policies, automations, watches)
 		val automation = AutomationDraftKey("sakura", AutomationSlot.New())
-		fun shown() = shownEditorOf(runbooks.now.shown, routines.now.shown, policies.now.shown, automations.state.value.shown)
+		fun shown() =
+			shownEditorOf(runbooks.now.shown, routines.now.shown, policies.now.shown, automations.state.value.shown, watches.state.value.shown)
+
+		val watch = ShownEditor.Watch(WatchKey("sakura", "ops", null))
+		editors.show(watch)
+		assertEquals(watch, shown())
 
 		editors.show(ShownEditor.Runbook(key))
 		runbooks.edit(key, runbooks.open(key, "opened")!!) { "changed" }
@@ -289,7 +295,13 @@ class EditorSessionsTest {
 	@Test
 	fun aRowTappedTwiceKeepsItsFreshEdit() {
 		val runbooks = sessions()
-		val editors = Editors(runbooks, sessions(), sessions(), EditorSessions<AutomationDraftKey, String, String>())
+		val editors = Editors(
+			runbooks,
+			sessions(),
+			sessions(),
+			EditorSessions<AutomationDraftKey, String, String>(),
+			EditorSessions<WatchKey, String, String>(),
+		)
 		editors.show(ShownEditor.Runbook(key))
 		val opening = runbooks.open(key, "opened")
 

@@ -34,6 +34,7 @@ import com.atelier_nyaarium.switchboard.payloadView
 import com.atelier_nyaarium.switchboard.readingText
 import com.atelier_nyaarium.switchboard.saidOf
 import com.atelier_nyaarium.switchboard.sensorOf
+import com.atelier_nyaarium.switchboard.proto.AutomationRow
 import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceReadResult
 import com.atelier_nyaarium.switchboard.proto.DeviceRecord
 import java.time.Instant
@@ -69,7 +70,7 @@ internal fun SensorBody(repo: ChatRepository, state: ChatState, gatewayId: Strin
 		}
 	}
 	HorizontalDivider()
-	UsesSection(repo, state, gatewayId, record.id, record.name)
+	UsesSection(repo, state, gatewayId, "sensor", AutomationSlot.New(sensor = record.id)) { usedBy(record.id, record.name, it) }
 	if (read != null && record.definition == null) {
 		HorizontalDivider()
 		RawSection(read, gatewayId)
@@ -78,23 +79,32 @@ internal fun SensorBody(repo: ChatRepository, state: ChatState, gatewayId: Strin
 	RenameSection(repo, gatewayId, record, busy)
 }
 
+/** Automations using one thing. */
 @Composable
-private fun UsesSection(repo: ChatRepository, state: ChatState, gatewayId: String, deviceId: String, name: String) {
+internal fun UsesSection(
+	repo: ChatRepository,
+	state: ChatState,
+	gatewayId: String,
+	thing: String,
+	/** Null draws no New. */
+	new: AutomationSlot.New?,
+	pick: (List<AutomationRow>) -> List<AutomationRow>,
+) {
 	LaunchedEffect(gatewayId, state.gateways.entry(gatewayId)?.incarnation) { repo.automationOps.refresh(gatewayId) }
 	val context = automationContext(state.gateways, state.assistantHome, gatewayId)
-	val uses = usesOf(gatewayId, state.gateways.listOn(gatewayId) { it.automations }) { usedBy(deviceId, name, it) }
+	val uses = usesOf(gatewayId, state.gateways.listOn(gatewayId) { it.automations }, pick)
 	val dim = MaterialTheme.colorScheme.onSurfaceVariant
 	val open = { slot: AutomationSlot -> repo.editors.show(ShownEditor.Automation(AutomationDraftKey(gatewayId, slot))) }
 
 	Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
 		Text("Automations", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-		if (offersSensor(deviceId, context)) {
-			TextButton(onClick = hapticClick { open(AutomationSlot.New(sensor = deviceId)) }) { Text("New automation") }
+		if (new != null && offersNew(new, context)) {
+			TextButton(onClick = hapticClick { open(new) }) { Text("New automation") }
 		}
 	}
 	when (uses) {
 		is UsedBy.Empty -> {
-			val line = sensorUsesLine(uses.why)
+			val line = sensorUsesLine(uses.why, thing)
 			if (line == null) CircularProgressIndicator() else Text(line, style = MaterialTheme.typography.bodySmall, color = dim)
 		}
 		is UsedBy.Rows -> for (row in uses.rows) {

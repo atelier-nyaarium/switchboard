@@ -27,9 +27,15 @@ import com.atelier_nyaarium.switchboard.proto.Protocol.Wire.GivenType
 internal sealed interface AutomationSlot {
 	data class Held(val id: String) : AutomationSlot
 
-	/** Sensor to cross. */
-	data class New(val sensor: String? = null) : AutomationSlot
+	data class New(
+		/** Sensor to cross. */
+		val sensor: String? = null,
+		val expression: ExpressionStart? = null,
+	) : AutomationSlot
 }
+
+/** Opens an Expression trigger. */
+internal data class ExpressionStart(val source: String, val type: ExpressionType)
 
 internal data class AutomationDraft(
 	val id: String,
@@ -288,22 +294,25 @@ private fun sensorTrigger(device: String, offer: AutomationOffer, zone: String):
 	return freshTrigger(TriggerChoice.CROSSING, read, null, zone)
 }
 
-/** First offered trigger and action, or a crossing; null if none. */
+/** Null when nothing starts. */
 internal fun newAutomationDraft(
 	context: EditContext,
 	zone: String = "",
 	sensor: String? = null,
 	display: String? = null,
+	expression: ExpressionStart? = null,
 ): AutomationDraft? {
 	val offer = context.offer
 	val sources = context.sources
 	val firstSource = sources.firstOrNull { it.triggers }?.id
-	val trigger = if (sensor != null) {
-		sensorTrigger(sensor, offer, zone)
-	} else {
-		TriggerChoice.entries
-			.filter { offersChoice(offer, it, firstSource != null) }
-			.firstNotNullOfOrNull { freshTrigger(it, offer, firstSource, zone) }
+	val trigger = when {
+		expression != null ->
+			TriggerDraft.Expression(expression.source, expression.type).takeIf { offersChoice(offer, TriggerChoice.EXPRESSION, sources = false) }
+		sensor != null -> sensorTrigger(sensor, offer, zone)
+		else ->
+			TriggerChoice.entries
+				.filter { offersChoice(offer, it, firstSource != null) }
+				.firstNotNullOfOrNull { freshTrigger(it, offer, firstSource, zone) }
 	} ?: return null
 	val action = addableActions(offer, emptyList()).firstNotNullOfOrNull { freshAction(it.kind, offer) } ?: return null
 	return AutomationDraft(
@@ -427,7 +436,7 @@ internal fun openedDraft(
 ): AutomationDraft? = when (slot) {
 	is AutomationSlot.Held ->
 		openingDraft(held, { null }) { row -> row.takeIf { editable(it, context.offer) }?.let { automationDraftOf(it, context, display) } }
-	is AutomationSlot.New -> newAutomationDraft(context, zone, slot.sensor, display)
+	is AutomationSlot.New -> newAutomationDraft(context, zone, slot.sensor, display, slot.expression)
 }
 
 /** Held source stays first. */

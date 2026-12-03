@@ -163,6 +163,12 @@ object Protocol {
 		const val AUTOMATION_COOL_DOWN_MAX_SEC: Int = 86400
 		const val AUTOMATION_HOLD_MAX_SEC: Int = 86400
 		const val TRIGGER_SOURCE_MAX: Int = 1000
+		const val MCP_NAME_MAX: Int = 64
+		const val MCP_URL_MAX: Int = 500
+		const val MCP_INTERVAL_MAX_MIN: Int = 1440
+		const val MCP_ARGS_MAX_BYTES: Int = 8192
+		const val MCP_HEADER_PATTERN: String = "^[A-Za-z0-9-]{1,64}\$"
+		const val MCP_SCHEME_PATTERN: String = "^[A-Za-z0-9-]{0,32}\$"
 		const val AUTOMATION_LABEL_MAX: Int = 80
 		const val RETRY_FOR_MIN_DEFAULT: Int = 10
 		const val RETRY_FOR_MIN_MIN: Int = 1
@@ -197,6 +203,7 @@ object Protocol {
 			AUTOMATIONS("automations"),
 			SOURCES("sources"),
 			DEFINITIONS("definitions"),
+			WATCHES("watches"),
 		}
 
 		enum class ActionParamKind(val wire: String) {
@@ -297,6 +304,31 @@ object Protocol {
 			INVALID("invalid"),
 			AWAY("away"),
 			NOT_ADMITTED("not_admitted"),
+		}
+
+		enum class McpFailureCode(val wire: String) {
+			NO_KEY("no_key"),
+			NOT_READY("not_ready"),
+			UNAUTHORIZED("unauthorized"),
+			NOT_FOUND("not_found"),
+			STATUS("status"),
+			UNREACHABLE("unreachable"),
+			TIMEOUT("timeout"),
+			TOO_LARGE("too_large"),
+			BAD_ANSWER("bad_answer"),
+			TOOL_ERROR("tool_error"),
+			NOT_READ_ONLY("not_read_only"),
+		}
+
+		enum class McpRefusal(val wire: String) {
+			BAD_URL("bad_url"),
+			NAME_TAKEN("name_taken"),
+			FULL("full"),
+			CHANGED("changed"),
+			GONE("gone"),
+			INVALID("invalid"),
+			NEWER_BUILD("newer_build"),
+			UNSAVED("unsaved"),
 		}
 
 		enum class RunOutcome(val wire: String) {
@@ -414,6 +446,13 @@ object Protocol {
 			const val DEVICE_SET: String = "device_set"
 			const val DEVICE_SCHEDULE_PUT: String = "device_schedule_put"
 			const val DEVICE_SETTING_PUT: String = "device_setting_put"
+			const val MCP_LIST: String = "mcp_list"
+			const val MCP_CONNECTION_PUT: String = "mcp_connection_put"
+			const val MCP_CONNECTION_REMOVE: String = "mcp_connection_remove"
+			const val MCP_TOOLS: String = "mcp_tools"
+			const val MCP_WATCH_PUT: String = "mcp_watch_put"
+			const val MCP_WATCH_REMOVE: String = "mcp_watch_remove"
+			const val MCP_WATCH_READ: String = "mcp_watch_read"
 			const val CONSOLE_DESCRIBE: String = "console_describe"
 			const val CONSOLE_IDS: String = "console_ids"
 			const val CONSOLE_EVAL: String = "console_eval"
@@ -1516,6 +1555,55 @@ sealed class ConsoleOp {
 	) : ConsoleOp()
 
 	@Serializable
+	@SerialName("mcp_list")
+	data object McpList : ConsoleOp()
+
+	@Serializable
+	@SerialName("mcp_connection_put")
+	data class McpConnectionPut(
+		val id: String,
+		val connection: McpConnection,
+		val baseRevision: Long,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val entryId: String? = null,
+	) : ConsoleOp()
+
+	@Serializable
+	@SerialName("mcp_connection_remove")
+	data class McpConnectionRemove(
+		val id: String,
+		val baseRevision: Long,
+	) : ConsoleOp()
+
+	@Serializable
+	@SerialName("mcp_tools")
+	data class McpTools(
+		val id: String,
+	) : ConsoleOp()
+
+	@Serializable
+	@SerialName("mcp_watch_put")
+	data class McpWatchPut(
+		val id: String,
+		val watch: McpWatch,
+		val baseRevision: Long,
+	) : ConsoleOp()
+
+	@Serializable
+	@SerialName("mcp_watch_remove")
+	data class McpWatchRemove(
+		val id: String,
+		val baseRevision: Long,
+	) : ConsoleOp()
+
+	@Serializable
+	@SerialName("mcp_watch_read")
+	data class McpWatchRead(
+		val id: String,
+		val poll: Boolean,
+	) : ConsoleOp()
+
+	@Serializable
 	@SerialName("console_describe")
 	data class ConsoleDescribe(
 		@EncodeDefault(EncodeDefault.Mode.NEVER)
@@ -2561,6 +2649,59 @@ sealed class ConsoleDeviceSettingPutResult {
 }
 
 @Serializable
+data class ConsoleMcpListResult(
+	val connections: List<McpConnectionRow>,
+	val watches: List<McpWatchRow>,
+)
+
+@Serializable
+data class ConsoleMcpConnectionResult(
+	val stored: Boolean,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val refusal: String? = null,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val row: McpConnectionRow? = null,
+)
+
+@Serializable
+data class ConsoleMcpConnectionRemoveResult(
+	val removed: Boolean,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val refusal: String? = null,
+)
+
+@Serializable
+data class ConsoleMcpToolsResult(
+	val tools: List<McpTool>,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val failure: McpFailure? = null,
+)
+
+@Serializable
+data class ConsoleMcpWatchResult(
+	val stored: Boolean,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val refusal: String? = null,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val row: McpWatchRow? = null,
+)
+
+@Serializable
+data class ConsoleMcpWatchRemoveResult(
+	val removed: Boolean,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val refusal: String? = null,
+)
+
+@Serializable
+data class ConsoleMcpWatchReadResult(
+	@EncodeDefault(EncodeDefault.Mode.ALWAYS)
+	val row: McpWatchRow? = null,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val result: JsonElement? = null,
+)
+
+@Serializable
 data class ConsoleDescribeResult(
 	val description: ConsoleDescription,
 	val registryHash: String,
@@ -2573,6 +2714,8 @@ data class ConsoleIds(
 	val automations: List<ConsoleLabelledId>,
 	val sources: List<ConsoleLabelledId>,
 	val definitions: List<String>,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val watches: List<String>? = null,
 )
 
 @Serializable
@@ -5346,6 +5489,23 @@ data class DeviceAdvert(
 )
 
 @Serializable
+data class McpConnection(
+	val name: String,
+	val url: String,
+	val header: String,
+	val scheme: String,
+)
+
+@Serializable
+data class McpWatch(
+	val name: String,
+	val connection: String,
+	val tool: String,
+	val args: JsonObject,
+	val everyMin: Long,
+)
+
+@Serializable
 data class ConsoleVariable(
 	val value: JsonElement,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
@@ -5555,6 +5715,54 @@ data class DeviceNearby(
 	val data: JsonObject,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val services: List<String>? = null,
+)
+
+@Serializable
+data class McpConnectionRow(
+	val id: String,
+	val revision: Long,
+	val connection: McpConnection,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val entryId: String? = null,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val toolCount: Long? = null,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val failure: McpFailure? = null,
+)
+
+@Serializable
+data class McpFailure(
+	val code: String,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val status: Long? = null,
+)
+
+@Serializable
+data class McpWatchRow(
+	val id: String,
+	val revision: Long,
+	val watch: McpWatch,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val at: Long? = null,
+	val stale: Boolean,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val failure: McpFailure? = null,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val failingSince: Long? = null,
+	val users: List<String>,
+)
+
+@Serializable
+data class McpTool(
+	val name: String,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val title: String? = null,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val description: String? = null,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val inputSchema: JsonElement? = null,
+	val readOnly: Boolean,
+	val destructive: Boolean,
 )
 
 @Serializable

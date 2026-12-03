@@ -57,6 +57,7 @@ class ClearsOnReprovisionTest {
 				"runbookOps",
 				"routineOps",
 				"policyOps",
+				"mcpOps",
 				"composedRequests",
 				"windowOps",
 				"symbolViews",

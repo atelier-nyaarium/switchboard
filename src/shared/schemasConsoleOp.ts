@@ -25,6 +25,7 @@ import {
 	STEP_TEXT_MAX,
 } from "./schemasFunction.js";
 import { CONSOLE_LIMIT_MAX, ConsoleVariablesSchema } from "./schemasLiveConsole.js";
+import { MCP_CONSOLE_OP_KINDS, MCP_CONSOLE_REQUESTS } from "./schemasMcp.js";
 import { PhoneCapabilityAnswerSchema } from "./schemasPhoneCapabilities.js";
 import { AuthorizationPolicySchema } from "./schemasPolicy.js";
 import { RoutineSchema } from "./schemasRoutine.js";
@@ -345,6 +346,7 @@ export const ConsoleOpSchema = z
 			baseRevision: z.number().int().positive(),
 		}),
 		...DEVICE_CONSOLE_REQUESTS,
+		...MCP_CONSOLE_REQUESTS,
 		z.object({
 			kind: z.literal("console_describe"),
 			/** A script's vocabulary: doing members beside what a host reads. */
@@ -508,6 +510,7 @@ export const VALUE_OP_KINDS = new Set([
 	"policy_delete",
 	"policy_enable",
 	...DEVICE_CONSOLE_OP_KINDS,
+	...MCP_CONSOLE_OP_KINDS,
 	"console_describe",
 	"console_ids",
 	"console_eval",

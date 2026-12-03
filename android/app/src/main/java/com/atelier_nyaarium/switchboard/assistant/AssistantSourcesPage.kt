@@ -43,6 +43,8 @@ import com.atelier_nyaarium.switchboard.answerText
 import com.atelier_nyaarium.switchboard.alert
 import com.atelier_nyaarium.switchboard.busy
 import com.atelier_nyaarium.switchboard.capabilitiesOf
+import com.atelier_nyaarium.switchboard.connectionLine
+import com.atelier_nyaarium.switchboard.mcpServers
 import com.atelier_nyaarium.switchboard.hapticClick
 import com.atelier_nyaarium.switchboard.PowerSlot
 import com.atelier_nyaarium.switchboard.liveOf
@@ -78,6 +80,7 @@ internal fun SourcesView(
 	onDevice: (String, String) -> Unit,
 	onService: (String, String) -> Unit,
 	onSource: (String, String) -> Unit,
+	onConnection: (String, String) -> Unit,
 	modifier: Modifier = Modifier,
 ) {
 	val holding = homeHolding(home?.let(state.gateways::assistantRead))
@@ -92,6 +95,8 @@ internal fun SourcesView(
 	LaunchedEffect(home, reach) {
 		if (home != null) for (gatewayId in roster) repo.command { deviceOps.refresh(gatewayId) }
 	}
+	LaunchedEffect(reach) { repo.command { mcpOps.refreshAll() } }
+	val servers = mcpServers(state.gateways)
 	val display = holding.display
 	val works by repo.assistantOps.work.collectAsState()
 	val unitsBusy = works[WorkKey.Units]?.busy == true
@@ -109,7 +114,7 @@ internal fun SourcesView(
 			return@PageColumn
 		}
 		val hasServices = on.isNotEmpty() || off.isNotEmpty() || services.isNotEmpty()
-		val groups = sourceGroups(roster, home, views, hasServices, lead)
+		val groups = sourceGroups(roster, home, views, hasServices, lead, connected = servers.keys.toList())
 		val serviceRows: @Composable () -> Unit = {
 			SubLabel("Services")
 			for (source in on) {
@@ -129,8 +134,9 @@ internal fun SourcesView(
 		for (group in groups) {
 			val devices = views[group.gatewayId] ?: DevicesView()
 			val withServices = group.assistant && hasServices
+			val connections = servers[group.gatewayId].orEmpty()
 			GatewayHeader(group.gatewayId, group.assistant)
-			if (withServices && group.records.isNotEmpty()) SubLabel("Devices")
+			if ((withServices || connections.isNotEmpty()) && group.records.isNotEmpty()) SubLabel("Devices")
 			for (record in group.records) {
 				if (record.isSensor()) {
 					SensorRow(
@@ -150,6 +156,10 @@ internal fun SourcesView(
 						onSwitch = { on -> repo.command { deviceOps.set(group.gatewayId, record.id, on) } },
 					)
 				}
+			}
+			if (connections.isNotEmpty()) SubLabel("MCP servers")
+			for (row in connections) {
+				SourceRow(row.connection.name, connectionLine(row), row.failure != null) { onConnection(group.gatewayId, row.id) }
 			}
 			if (withServices) serviceRows()
 		}

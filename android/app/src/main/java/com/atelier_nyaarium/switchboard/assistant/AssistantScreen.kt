@@ -67,6 +67,7 @@ import com.atelier_nyaarium.switchboard.assistantSections
 import com.atelier_nyaarium.switchboard.folderAfter
 import com.atelier_nyaarium.switchboard.folderOf
 import com.atelier_nyaarium.switchboard.folderShown
+import com.atelier_nyaarium.switchboard.freshMcpId
 import com.atelier_nyaarium.switchboard.hapticClick
 import com.atelier_nyaarium.switchboard.homeRefusal
 import com.atelier_nyaarium.switchboard.locationAction
@@ -137,8 +138,18 @@ internal fun AssistantPageHost(
 			if (home == null) {
 				AssistantPageScaffold("Add", onBack) { Text(PLACE_FIRST, style = MaterialTheme.typography.bodyLarge) }
 			} else {
-				IntegrationAddPage(repo, state, home, onEntry = { g, id -> onPage(ShellPage.Entry(g, id)) }, onBack)
+				IntegrationAddPage(
+					repo,
+					state,
+					home,
+					onEntry = { g, id -> onPage(ShellPage.Entry(g, id)) },
+					onMcp = { g -> onPage(ShellPage.Connection(g, freshMcpId(), fresh = true)) },
+					onBack,
+				)
 			}
+		is ShellPage.Connection ->
+			McpConnectionPage(repo, state, page, onWatch = { onPage(ShellPage.Watch(page.gatewayId, it)) }, onBack)
+		is ShellPage.Watch -> McpWatchPage(repo, state, page.gatewayId, page.watchId, onBack)
 		is ShellPage.Entry ->
 			IntegrationEntryPage(
 				repo,

@@ -14,6 +14,7 @@ import { ownerKeyId } from "../../shared/owner-id.js";
 import { DELIVERY_OP_KINDS, TOLERATED_DELIVERY_OP_KINDS, VALUE_OP_KINDS } from "../../shared/schemasConsoleOp.js";
 import { isDeviceConsoleOp } from "../../shared/schemasDevices.js";
 import type { RowOrigin } from "../../shared/schemasInbox.js";
+import { isMcpConsoleOp } from "../../shared/schemasMcp.js";
 import { type HolderKey, HolderKeySchema } from "../../shared/schemasPhoneHold.js";
 import { type Routine, routineSessionName } from "../../shared/schemasRoutine.js";
 import type { CutPick } from "../../shared/schemasSessionCut.js";
@@ -85,6 +86,7 @@ export function createConsoleDispatcher({
 	policies,
 	cuts,
 	devices,
+	mcp,
 	workspaceAsk,
 	sessionControlAsk,
 	workspaceChanged,
@@ -197,6 +199,7 @@ export function createConsoleDispatcher({
 		origin: RowOrigin["kind"] = "console",
 	): Promise<ConsoleOpResult> {
 		if (isDeviceConsoleOp(op)) return requireDevices()(op);
+		if (isMcpConsoleOp(op)) return requireMcp()(op);
 		switch (op.kind) {
 			case "send": {
 				const fired = origin === "router";
@@ -604,6 +607,11 @@ export function createConsoleDispatcher({
 	function requirePolicies() {
 		if (!policies) throw new NotServedError("policies are not available on this Gateway");
 		return policies;
+	}
+
+	function requireMcp() {
+		if (!mcp) throw new NotServedError("MCP connections are not available on this Gateway");
+		return mcp;
 	}
 
 	function requireDevices() {

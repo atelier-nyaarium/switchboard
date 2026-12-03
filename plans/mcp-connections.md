@@ -162,7 +162,7 @@ Recommended because the first two steps are small and settle the trigger family 
 
 # Plan
 
-Five phases, each checked on the owner's phone before the next. Every phase has two slices: **Gateway and wire** (schemas, the regenerated `Protocol.kt`, engine, docs) and **Phone** (drafts, rules beside the ops class, screens, sandbox). Tier is named per slice: Fable for work inside the fire road, Opus for new subsystems on existing patterns, OpenCode for mechanical forms under either.
+Five phases, checked on the owner's phone together at one walkthrough after the last. Until then no Gateway restart and no phone install: "hold switchboard update and rollouts until you want to do the walkthrough. instead of restarting me every slice." Each phase is still committed and pushed, and looked at in the emulator. Every phase has two slices: **Gateway and wire** (schemas, the regenerated `Protocol.kt`, engine, docs) and **Phone** (drafts, rules beside the ops class, screens, sandbox). Tier is named per slice: Fable for work inside the fire road, Opus for new subsystems on existing patterns, OpenCode for mechanical forms under either.
 
 Defaults taken without a question, open to the owner:
 
@@ -228,18 +228,18 @@ Hold, cool-down and quiet period as one rule that every trigger reads.
 
 ## Phase 3 - Connections and watches
 
-### Gateway and wire (Opus)
+### Gateway and wire (Opus) ✅
 
-- **The client:** JSON-RPC over HTTP POST, accepting a JSON or an event-stream answer, with `initialize` and its session header when a server asks for one. The current MCP revision is read before it is written. `tools/list` and `tools/call` only.
-- **The connection store:** id, name (unique on the Gateway), URL, header name and scheme, and its vault grant. The grant is held under the connection's own service id, set at Connect on any Gateway, revoked on Remove and not carried by a home move; today's service grants answer only at the assistant's home and only for catalogued ids, so this is a road beside `setServiceGrants`, through the same `readForService` release. Its tool list is cached with each tool's input schema and annotations, read at Connect, on its page and daily.
+- **The client:** JSON-RPC over HTTP POST, accepting a JSON or an event-stream answer. The current revision (2026-07-28) has no handshake and no session, so a server is asked that way first, and by `initialize` with its session header when it does not answer. `tools/list` and `tools/call` only. A tool whose arguments go in headers (`x-mcp-header`) is not listed.
+- **The connection store:** id, name (unique on the Gateway), URL, header name and scheme, and its key's vault entry, whose id is part of the record so a key only ever goes to its own URL. The grant is held under the connection's own service id, set at Connect on any Gateway, revoked on Remove and not carried by a home move; today's service grants answer only at the assistant's home and only for catalogued ids, so this is a road beside `setServiceGrants`, through the same `readForService` release. Its tool list, with each tool's input schema and annotations, is held in memory, read at each save, on its page, daily and at the first poll after a restart.
 - **The watch store:** id, name (unique on the Gateway, the name an expression reads), connection, tool, literal arguments, interval. Beside it, in memory, the last result (the structured result, else the text), when it landed, the last failure code and since when it has failed. A result that lands for an edited or removed watch is dropped, and removing a connection removes its watches.
 - **Polling:** one lane per connection with a deadline per poll, jitter and backoff; a watch may only name a tool whose annotations say `readOnlyHint`.
 - **The entity:** `watches` with `list`, `get(name)`, `read(name)` and `result(name)`, the short read an expression needs. A landed result tells the expression cache.
 - **Silence:** the hold and the told-once state of the sensor silence rule become a shared part that sensors and watches both use; grouping by radio stays with sensors. A watch is told once after its hold, and once when it answers again.
-- **Console ops** with coded refusals: connect (which lists the tools as its check), put, remove, list, watch put, watch remove, poll now. The list answers each watch's users, found by walking the parsed sources that name it.
-- **Harness:** a loopback fake MCP server, as the fake plug is; the stores in the data-directory inventory; docs in `docs/devices.md` or a file of its own.
+- **Console ops** with coded refusals: list, connection put, connection remove, tools, watch put, watch remove, watch read (which can poll first). A save stores the connection and then reads its tools: a server that cannot be read is a failure on its row, never a refused save. The list answers each watch's users, found by walking the parsed sources that name it.
+- **Harness:** a fake MCP server behind an injected fetch, since the client takes https alone; the store in the data-directory inventory; docs in `docs/mcp.md`.
 
-### Phone (Opus, forms by OpenCode)
+### Phone (Opus, forms by OpenCode) ✅
 
 - Sources gains the section and Add for an MCP server; the connection's page; the watch form, its arguments drawn from the input schema (string, enum, integer, number, boolean; anything else typed as JSON); the watch's page with the result tree.
 - **Tap for an expression** is a rule beside the ops class: a key is a member or an index by name; a list of records with a unique naming field reads `where(field, value).first()`, else an index. New automation opens an Expression trigger on it with its type already picked, so `AutomationSlot.New` takes an expression and its type beside a sensor.

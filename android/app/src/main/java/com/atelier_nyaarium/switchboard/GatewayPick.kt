@@ -73,7 +73,7 @@ internal fun NewOnGatewayButton(offered: List<String>, description: String, onNe
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GatewayPickSheet(description: String, offered: List<String>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun GatewayPickSheet(description: String, offered: List<String>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
 	ModalBottomSheet(onDismissRequest = onDismiss) {
 		Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
 			Text(

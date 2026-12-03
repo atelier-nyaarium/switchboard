@@ -15,6 +15,7 @@ import { CrossDomainShareTargetSchema, MailboxEntrySchema } from "./schemasConso
 import { DomainStatusSchema } from "./schemasCore.js";
 import { DEVICE_CONSOLE_RESULTS } from "./schemasDevices.js";
 import { ConsoleDescribeResultSchema, ConsoleEvalResultSchema, ConsoleIdsSchema } from "./schemasLiveConsole.js";
+import { MCP_CONSOLE_RESULTS } from "./schemasMcp.js";
 import {
 	ConsolePolicyDeleteResultSchema,
 	ConsolePolicyListResultSchema,
@@ -409,6 +410,7 @@ export const ConsoleOpResultSchema = z.union([
 	ConsoleSessionCutPlanResultSchema,
 	ConsoleSessionCutStartResultSchema,
 	...Object.values(DEVICE_CONSOLE_RESULTS),
+	...Object.values(MCP_CONSOLE_RESULTS),
 	ConsoleDescribeResultSchema,
 	ConsoleIdsSchema,
 	ConsoleEvalResultSchema,

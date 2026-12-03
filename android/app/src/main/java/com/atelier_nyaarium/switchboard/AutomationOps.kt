@@ -162,7 +162,7 @@ internal sealed interface AutomationSaved {
 }
 
 /** Rebases only onto a held row. */
-internal fun foundRow(held: Lookup<AutomationRow>): AutomationRow? = when (held) {
+internal fun <T> foundRow(held: Lookup<T>): T? = when (held) {
 	is Lookup.Found -> held.row
 	Lookup.Gone, Lookup.Reading, Lookup.Unreachable, Lookup.NotServed -> null
 }

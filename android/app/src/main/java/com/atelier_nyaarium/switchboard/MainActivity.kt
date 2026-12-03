@@ -224,7 +224,9 @@ fun App(
 	val routineEdits by repo.routineOps.edits.state.collectAsState()
 	val policyEdits by repo.policyOps.edits.state.collectAsState()
 	val automationEdits by repo.automationOps.edits.state.collectAsState()
-	val shownEditor = shownEditorOf(runbookEdits.shown, routineEdits.shown, policyEdits.shown, automationEdits.shown)
+	val watchEdits by repo.mcpOps.edits.state.collectAsState()
+	val shownEditor =
+		shownEditorOf(runbookEdits.shown, routineEdits.shown, policyEdits.shown, automationEdits.shown, watchEdits.shown)
 	var drawerSide by remember { mutableStateOf(repo.store.drawerSide) }
 	val shellScope = rememberCoroutineScope()
 	val menuDrawer = remember { SideDrawers() }
@@ -852,7 +854,10 @@ fun App(
 					repo.boardOps.refreshBoard()
 					if (homeReader != null) repo.command { assistantOps.refreshShown() }
 					when (screen.view) {
-						RootView.SOURCES -> for (gatewayId in state.gateways.ids()) repo.command { deviceOps.refresh(gatewayId) }
+						RootView.SOURCES -> {
+							for (gatewayId in state.gateways.ids()) repo.command { deviceOps.refresh(gatewayId) }
+							repo.command { mcpOps.refreshAll() }
+						}
 						RootView.AUTOMATIONS -> repo.command { automationOps.refreshAll() }
 						RootView.ROUTINES -> repo.command { routineOps.refreshAll() }
 						RootView.RUNBOOKS -> repo.command { runbookOps.refreshAll() }
@@ -906,6 +911,7 @@ fun App(
 						onDevice = { g, d -> nav = nav.push(ShellPage.Device(g, d)) },
 						onService = { g, s -> nav = nav.push(ShellPage.Entry(g, s)) },
 						onSource = { g, s -> nav = nav.push(ShellPage.Source(g, s)) },
+						onConnection = { g, c -> nav = nav.push(ShellPage.Connection(g, c)) },
 						modifier = modifier,
 					)
 				} else if (view == RootView.AUTOMATIONS) {

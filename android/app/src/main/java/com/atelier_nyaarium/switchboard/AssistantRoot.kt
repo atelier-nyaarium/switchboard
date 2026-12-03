@@ -130,6 +130,11 @@ internal sealed interface ShellPage {
 
 	/** The automations one source triggers. */
 	data class SourceAutomations(val gatewayId: String, val sourceId: String) : ShellPage
+
+	/** `fresh` until stored. */
+	data class Connection(val gatewayId: String, val connectionId: String, val fresh: Boolean = false) : ShellPage
+
+	data class Watch(val gatewayId: String, val watchId: String) : ShellPage
 }
 
 /** The assistant's own pages, not a Sources or Automations child. */
@@ -154,7 +159,18 @@ internal fun ShellPage.resolved(state: ChatState, devices: (String) -> DeviceLis
 	is ShellPage.Device -> takeUnless { deviceGone(state, devices(gatewayId)) }
 	is ShellPage.Source -> takeUnless { sourceGone(state, gatewayId, sourceId) }
 	is ShellPage.SourceAutomations -> takeUnless { sourceGone(state, gatewayId, sourceId) }
+	is ShellPage.Connection -> when (state.gateways.mcpConnectionOn(gatewayId, connectionId)) {
+		is Lookup.Found -> copy(fresh = false)
+		Lookup.Gone -> takeIf { fresh }
+		Lookup.Reading, Lookup.Unreachable, Lookup.NotServed -> takeUnless { offRoster(state, gatewayId) }
+	}
+	is ShellPage.Watch -> when (state.gateways.mcpWatchOn(gatewayId, watchId)) {
+		Lookup.Gone -> null
+		is Lookup.Found, Lookup.Reading, Lookup.Unreachable, Lookup.NotServed -> takeUnless { offRoster(state, gatewayId) }
+	}
 }
+
+private fun offRoster(state: ChatState, gatewayId: String): Boolean = state.gateways.current && !state.gateways.has(gatewayId)
 
 /** Older Gateways name no offer. */
 private fun offers(read: AssistantRead, integrationId: String): Boolean = when (read) {
@@ -178,7 +194,7 @@ internal fun heldSource(read: AssistantRead, sourceId: String): AssistantSource?
 
 /** Home moves keep it. */
 private fun ShellPage.Device.deviceGone(state: ChatState, list: DeviceListView?): Boolean =
-	(state.gateways.current && !state.gateways.has(gatewayId)) ||
+	offRoster(state, gatewayId) ||
 		(list is DeviceListView.Listed && list.records.none { it.id == deviceId })
 
 internal fun pageWords(page: ShellPage): List<String> = when (page) {
@@ -192,6 +208,8 @@ internal fun pageWords(page: ShellPage): List<String> = when (page) {
 	is ShellPage.Device -> listOf(PAGE_DEVICE, page.gatewayId, page.deviceId)
 	is ShellPage.Source -> listOf(PAGE_SOURCE, page.gatewayId, page.sourceId)
 	is ShellPage.SourceAutomations -> listOf(PAGE_SOURCE_AUTOMATIONS, page.gatewayId, page.sourceId)
+	is ShellPage.Connection -> listOf(if (page.fresh) PAGE_NEW_CONNECTION else PAGE_CONNECTION, page.gatewayId, page.connectionId)
+	is ShellPage.Watch -> listOf(PAGE_WATCH, page.gatewayId, page.watchId)
 }
 
 internal fun pageOf(words: List<String>): ShellPage? {
@@ -208,6 +226,9 @@ internal fun pageOf(words: List<String>): ShellPage? {
 		PAGE_DEVICE -> if (gatewayId != null && named != null) ShellPage.Device(gatewayId, named) else null
 		PAGE_SOURCE -> if (gatewayId != null && named != null) ShellPage.Source(gatewayId, named) else null
 		PAGE_SOURCE_AUTOMATIONS -> if (gatewayId != null && named != null) ShellPage.SourceAutomations(gatewayId, named) else null
+		PAGE_CONNECTION -> if (gatewayId != null && named != null) ShellPage.Connection(gatewayId, named) else null
+		PAGE_NEW_CONNECTION -> if (gatewayId != null && named != null) ShellPage.Connection(gatewayId, named, fresh = true) else null
+		PAGE_WATCH -> if (gatewayId != null && named != null) ShellPage.Watch(gatewayId, named) else null
 		else -> null
 	}
 }
@@ -225,6 +246,9 @@ private const val PAGE_SETUP = "setup"
 private const val PAGE_DEVICE = "device"
 private const val PAGE_SOURCE = "source"
 private const val PAGE_SOURCE_AUTOMATIONS = "source-automations"
+private const val PAGE_CONNECTION = "mcp-connection"
+private const val PAGE_NEW_CONNECTION = "mcp-new"
+private const val PAGE_WATCH = "mcp-watch"
 
 /** A thread found to be the assistant's leaves the tabs. */
 internal fun ChatState.withoutAssistantTabs(): ChatState {

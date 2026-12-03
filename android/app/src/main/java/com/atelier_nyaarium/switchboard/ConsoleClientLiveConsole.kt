@@ -7,13 +7,13 @@ import com.atelier_nyaarium.switchboard.proto.ConsoleOp
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 
-private const val UNREADABLE = "This app cannot read the Gateway's answer; update one of them"
+internal const val ANSWER_UNREADABLE = "This app cannot read the Gateway's answer; update one of them"
 
-private suspend inline fun <reified T> ConsoleClient.consoleCall(gatewayId: String, op: ConsoleOp): ConsoleCall<T> =
+internal suspend inline fun <reified T> ConsoleClient.consoleCall(gatewayId: String, op: ConsoleOp): ConsoleCall<T> =
 	when (val answer = sendValueAnswer(gatewayId, op)) {
 		is ConsoleClient.ValueAnswer.Answered ->
 			runIsolated { wireJson.decodeFromJsonElement<T>(answer.result) }
-				.fold({ ConsoleCall.Answered(it) }, { ConsoleCall.Refused(UNREADABLE) })
+				.fold({ ConsoleCall.Answered(it) }, { ConsoleCall.Refused(ANSWER_UNREADABLE) })
 		is ConsoleClient.ValueAnswer.Refused -> ConsoleCall.Refused(answer.reason)
 		is ConsoleClient.ValueAnswer.Undelivered -> ConsoleCall.Unreachable
 		ConsoleClient.ValueAnswer.Unreachable -> ConsoleCall.Unreachable

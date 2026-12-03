@@ -8,6 +8,8 @@ import com.atelier_nyaarium.switchboard.proto.ContainerState
 import com.atelier_nyaarium.switchboard.proto.DiscoverCoverage
 import com.atelier_nyaarium.switchboard.proto.GatewaySpawnPoints
 import com.atelier_nyaarium.switchboard.proto.HarnessWord
+import com.atelier_nyaarium.switchboard.proto.McpConnectionRow
+import com.atelier_nyaarium.switchboard.proto.McpWatchRow
 import com.atelier_nyaarium.switchboard.proto.OwnerPresenceProjection
 import com.atelier_nyaarium.switchboard.proto.RoutineState
 import com.atelier_nyaarium.switchboard.proto.Runbook
@@ -180,6 +182,9 @@ data class GatewayEntry(
 	val automationServes: com.atelier_nyaarium.switchboard.proto.AutomationServes? = null,
 	/** Landed with the rows; read only by `automationContext`. */
 	val automationFunctions: List<com.atelier_nyaarium.switchboard.proto.AutomationFunctionRow>? = null,
+	/** Lands with `mcpWatches`. */
+	val mcpConnections: GatewayList<McpConnectionRow> = GatewayList.Unread,
+	val mcpWatches: GatewayList<McpWatchRow> = GatewayList.Unread,
 	val peers: GatewayList<com.atelier_nyaarium.switchboard.proto.CrossDomainPeerEntry> = GatewayList.Unread,
 	val assistant: AssistantRead = AssistantRead.Reading,
 ) {
@@ -295,6 +300,12 @@ data class GatewayRegistry(
 
 	fun automationOn(gatewayId: String, automationId: String): Lookup<AutomationRow> =
 		lookup(gatewayId, { it.automations }) { it.id == automationId }
+
+	fun mcpConnectionOn(gatewayId: String, connectionId: String): Lookup<McpConnectionRow> =
+		lookup(gatewayId, { it.mcpConnections }) { it.id == connectionId }
+
+	fun mcpWatchOn(gatewayId: String, watchId: String): Lookup<McpWatchRow> =
+		lookup(gatewayId, { it.mcpWatches }) { it.id == watchId }
 
 	/** Off the roster as [listOn]. */
 	fun assistantRead(gatewayId: String): AssistantRead =

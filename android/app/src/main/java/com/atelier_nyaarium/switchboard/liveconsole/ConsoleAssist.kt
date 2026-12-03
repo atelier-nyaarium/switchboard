@@ -107,6 +107,8 @@ private fun argumentChoices(call: OpenCall, description: ConsoleDescription, ids
 		Protocol.Wire.ConsoleCompletes.AUTOMATIONS -> plain(ids.automations.map { it.id })
 		Protocol.Wire.ConsoleCompletes.SOURCES -> plain(ids.sources.map { it.id })
 		Protocol.Wire.ConsoleCompletes.DEFINITIONS -> plain(ids.definitions)
+		// skew:console-watches
+		Protocol.Wire.ConsoleCompletes.WATCHES -> plain(ids.watches.orEmpty())
 	}
 }
 

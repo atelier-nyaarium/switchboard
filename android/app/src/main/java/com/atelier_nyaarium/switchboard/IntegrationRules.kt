@@ -21,16 +21,18 @@ internal fun catalogued(id: String): Integration? = INTEGRATIONS.find { it.id ==
 internal fun offeredEntries(offered: List<String>?): List<Integration> =
 	if (offered == null) emptyList() else INTEGRATIONS.filter { it.id in offered }
 
-internal data class AddGroup(val group: IntegrationGroup, val entries: List<Integration>)
+/** `mcp`: the server entry. */
+internal data class AddGroup(val group: IntegrationGroup, val entries: List<Integration>, val mcp: Boolean = false)
 
 /** Add page: groups in declared order, empty ones dropped, filtered by the search text. */
-internal fun addGroups(offered: List<String>?, query: String): List<AddGroup> {
+internal fun addGroups(offered: List<String>?, query: String, mcp: Boolean = false): List<AddGroup> {
 	val wanted = query.trim()
 	val matching = offeredEntries(offered).filter { entry ->
 		wanted.isEmpty() || entry.label.contains(wanted, ignoreCase = true)
 	}
 	return IntegrationGroup.entries.mapNotNull { group ->
-		matching.filter { it.group == group }.takeIf { it.isNotEmpty() }?.let { AddGroup(group, it) }
+		val server = mcp && group == IntegrationGroup.PROTOCOL && MCP_SERVER.contains(wanted, ignoreCase = true)
+		AddGroup(group, matching.filter { it.group == group }, server).takeIf { it.entries.isNotEmpty() || it.mcp }
 	}
 }
 

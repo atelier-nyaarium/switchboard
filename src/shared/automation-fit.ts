@@ -149,12 +149,16 @@ export function eventWords(read: { texts: readonly string[]; expressions: readon
 	return [...into];
 }
 
-export function functionReads(fn: Pick<AutomationFunction, "steps">): FunctionReads {
-	const into = { names: new Set<string>(), eventFields: new Set<string>() };
-	const read = (source: string) => {
-		for (const statement of parseConsole(source).statements) collect(statement.node, into);
-	};
-	const text = (value: string) => collect(parseConsoleText(value).node, into);
+/** What a run reads: texts with placeholders, and expressions. */
+export interface SourcesRead {
+	texts: string[];
+	expressions: string[];
+}
+
+export function functionSources(fn: Pick<AutomationFunction, "steps">): SourcesRead {
+	const into: SourcesRead = { texts: [], expressions: [] };
+	const read = (source: string) => void into.expressions.push(source);
+	const text = (value: string) => void into.texts.push(value);
 	/** A literal is as written. */
 	const value = (held: StepArg) => {
 		if (held.kind === "expression") read(held.text);
@@ -182,6 +186,35 @@ export function functionReads(fn: Pick<AutomationFunction, "steps">): FunctionRe
 		unparsed: none,
 	};
 	for (const { step } of stepsOf(fn)) (reads[step.kind] as (step: FunctionStep) => void)(step);
+	return into;
+}
+
+const nodesOf = ({ texts, expressions }: SourcesRead): (ConsoleNode | null)[] => [
+	...texts.map((text) => parseConsoleText(text).node),
+	...expressions.flatMap((source) => parseConsole(source).statements.map((statement) => statement.node)),
+];
+
+function watchNames(node: ConsoleNode | null, into: Set<string>): void {
+	if (!node) return;
+	if (node.kind === "call" && node.target.kind === "member") {
+		const [name] = node.args;
+		const { target } = node.target;
+		if (target.kind === "ident" && target.name === "watches" && name?.kind === "literal")
+			into.add(String(name.value));
+	}
+	for (const child of childrenOf(node)) watchNames(child, into);
+}
+
+/** The watches these name. */
+export function watchesRead(sources: SourcesRead): ReadonlySet<string> {
+	const into = new Set<string>();
+	for (const node of nodesOf(sources)) watchNames(node, into);
+	return into;
+}
+
+export function functionReads(fn: Pick<AutomationFunction, "steps">): FunctionReads {
+	const into = { names: new Set<string>(), eventFields: new Set<string>() };
+	for (const node of nodesOf(functionSources(fn))) collect(node, into);
 	return { names: [...into.names].sort(), eventFields: [...into.eventFields].sort() };
 }
 

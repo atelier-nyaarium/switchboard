@@ -153,7 +153,7 @@ fun variableShapes(held: Map<String, ConsoleVariable>): Map<String, VariableShap
 	held.mapValues { (_, variable) ->
 		when (val value = variable.value) {
 			// A dot takes only a name.
-			is JsonObject -> VariableShape(value.keys.filter(::isName), list = false)
+			is JsonObject -> VariableShape(value.keys.filter(::isMemberName), list = false)
 			is JsonArray -> VariableShape(emptyList(), list = true)
 			else -> null
 		}
@@ -178,7 +178,7 @@ internal fun failedLine(issue: ConsoleIssue): String =
 	if (issue.message.startsWith(issue.code)) issue.message else "${issue.code}: ${issue.message}"
 
 /** A dot takes a keyword too. */
-private fun isName(key: String): Boolean =
+internal fun isMemberName(key: String): Boolean =
 	lexConsole(key).singleOrNull()?.let {
 		(it.kind == ConsoleTokenKind.IDENT || it.kind == ConsoleTokenKind.KEYWORD) && it.text == key
 	} == true

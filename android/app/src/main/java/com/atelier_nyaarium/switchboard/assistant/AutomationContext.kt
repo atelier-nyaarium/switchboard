@@ -111,8 +111,10 @@ internal fun opensIn(row: AutomationRow, context: AutomationContext): Boolean = 
 }
 
 /** New can start on that sensor. */
-internal fun offersSensor(deviceId: String, context: AutomationContext): Boolean = when (val served = context.served) {
-	is Served.Known -> newAutomationDraft(EditContext(served.offer, emptyList()), sensor = deviceId) != null
+internal fun offersSensor(deviceId: String, context: AutomationContext): Boolean = offersNew(AutomationSlot.New(sensor = deviceId), context)
+
+internal fun offersNew(slot: AutomationSlot.New, context: AutomationContext): Boolean = when (val served = context.served) {
+	is Served.Known -> openedDraft(slot, null, EditContext(served.offer, emptyList())) != null
 	is Served.Unknown -> false
 }
 

@@ -31,11 +31,13 @@ export const SilencesSchema = z.object({
 	told: z.record(z.string(), ToldSchema),
 	/** When each radio was told heard again. */
 	recovered: z.record(z.string(), z.number()),
+	/** Failing watches told, by id. */
+	watches: z.record(z.string(), z.object({ since: z.number() })).default({}),
 });
 export type Silences = z.infer<typeof SilencesSchema>;
 type Told = z.infer<typeof ToldSchema>;
 
-export const NO_SILENCES: Silences = { told: {}, recovered: {} };
+export const NO_SILENCES: Silences = { told: {}, recovered: {}, watches: {} };
 
 /** One outbox entry, and the state once it is queued. */
 export interface SilenceNotice {
@@ -158,6 +160,7 @@ function heardNotice(key: string, entry: Told, name: string | null, gateway: str
 		sentence: heardWords(gateway, entry.radio, name),
 		fields: { radio: entry.radio, ...subject, since: new Date(entry.since).toISOString() },
 		settle: (held) => ({
+			...held,
 			told: without(held.told, key),
 			recovered: key.startsWith("radio:") ? { ...held.recovered, [entry.radio]: now } : held.recovered,
 		}),

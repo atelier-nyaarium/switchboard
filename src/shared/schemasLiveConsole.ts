@@ -34,6 +34,7 @@ export const CONSOLE_COMPLETES = [
 	"automations",
 	"sources",
 	"definitions",
+	"watches",
 ] as const;
 export type ConsoleCompletes = (typeof CONSOLE_COMPLETES)[number];
 
@@ -108,6 +109,8 @@ export const ConsoleIdsSchema = z
 		automations: z.array(LabelledIdSchema),
 		sources: z.array(LabelledIdSchema),
 		definitions: z.array(z.string()),
+		/** Names; skew:console-watches, absent from an older Gateway. */
+		watches: z.array(z.string()).optional(),
 	})
 	.meta({ id: "ConsoleIds" });
 

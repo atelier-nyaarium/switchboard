@@ -8,6 +8,7 @@ import androidx.compose.runtime.MutableState
 import com.atelier_nyaarium.switchboard.assistant.AssistantActSheet
 import com.atelier_nyaarium.switchboard.assistant.AssistantSendSheet
 import com.atelier_nyaarium.switchboard.assistant.AutomationEditorPage
+import com.atelier_nyaarium.switchboard.assistant.McpWatchEditor
 import com.atelier_nyaarium.switchboard.board.BoardEntryDialog
 import com.atelier_nyaarium.switchboard.policies.PolicyEditor
 import com.atelier_nyaarium.switchboard.routines.RoutineEditor
@@ -134,6 +135,7 @@ internal fun ShellOverlays(
 		is ShownEditor.Policy -> PolicyEditor(repo, state, editor.key.gatewayId, editor.key.id)
 		is ShownEditor.Automation ->
 			AutomationEditorPage(repo, state, editor.key.gatewayId, editor.key.slot) { repo.editors.askLeave() }
+		is ShownEditor.Watch -> McpWatchEditor(repo, state, editor.key)
 		null -> {}
 	}
 }

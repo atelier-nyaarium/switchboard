@@ -27,6 +27,7 @@ private fun param(name: String, description: String, completes: String) =
 	ConsoleParamDescription(name, "Text", description, false, completes)
 
 private val DEVICE = param("device", "Id or name.", "devices")
+private val WATCH = param("watch", "Watch name.", "watches")
 
 private fun property(name: String, returns: String, description: String) =
 	ConsoleMemberDescription(name, "property", returns, description, emptyList(), false)
@@ -83,6 +84,14 @@ internal val SANDBOX_DESCRIPTION =
 				),
 				entity("sources", "Sources and their health.", method("get", "Source", "One source as set.", param("source", "Source id.", "sources"))),
 				entity("definitions", "Device definitions.", method("get", "Definition", "One definition.", param("key", "Definition key.", "definitions"))),
+				entity(
+					"watches",
+					"MCP tools read on an interval.",
+					property("list", "List<Watch>", "Every watch."),
+					method("get", "Watch", "One watch as set.", WATCH),
+					method("read", "WatchReading", "One watch now: its result, and any failure.", WATCH),
+					method("result", "Value", "One watch's result now.", WATCH),
+				),
 			),
 	)
 
@@ -97,6 +106,7 @@ private val SANDBOX_IDS =
 		automations = listOf(ConsoleLabelledId("threshold-ce1c44063c5d-temperature-low", "Outside thermometer temperature below 2.0 °C")),
 		sources = listOf(ConsoleLabelledId("github", "GitHub notifications")),
 		definitions = listOf("govee-h5110"),
+		watches = listOf("Queues", "Deploys"),
 	)
 
 private const val OUTSIDE = """sensors.read("Outside thermometer")"""

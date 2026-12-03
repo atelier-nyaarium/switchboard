@@ -3,7 +3,7 @@
 import { createHash, createHmac } from "node:crypto";
 import { z } from "zod";
 import type { Ambient, TimerHandle } from "../../shared/ambient.js";
-import { functionReads } from "../../shared/automation-fit.js";
+import { functionReads, functionSources, watchesRead } from "../../shared/automation-fit.js";
 import {
 	below,
 	type FlatEntry,
@@ -65,6 +65,7 @@ import {
 } from "../../shared/schemasFunction.js";
 import { caseTaken } from "../../shared/switch-cases.js";
 import { hasPlaceholders, unescapedText, unreadText } from "../../shared/text-placeholders.js";
+import type { WatchHealth } from "../mcp/mcpService.js";
 import {
 	createOwnerRecords,
 	type OwnerBatchResult,
@@ -144,6 +145,7 @@ import {
 	laneTells,
 	laneTellWhen,
 	ownTellPaths,
+	placeholderTexts,
 	placeholderTextsOf,
 	STEP_ISSUE_CODE,
 	stepPlaceOf,
@@ -162,6 +164,7 @@ import { createAutomationWords, fieldsOf, type WatchedReading } from "./automati
 import type { ComputedFields, DerivedField } from "./computedFields.js";
 import { watchedOf } from "./crossingBand.js";
 import { type HeardSensor, silenceNotices } from "./sensorSilence.js";
+import { watchNotices } from "./watchSilence.js";
 
 export { FIRES_MAX, WAITING_EVENTS_MAX } from "./automationFires.js";
 export { type LogRow, ROW_OUTCOMES } from "./automationLog.js";
@@ -299,6 +302,8 @@ export interface AutomationsDeps {
 	now: () => number;
 	isHome: () => boolean;
 	temperatureUnit?: () => TemperatureUnit;
+	/** Absent before watches are loaded. */
+	watchHealth?: () => readonly WatchHealth[] | undefined;
 	/** Wake after queue append. */
 	onQueued?: () => void;
 	/** Why an event trigger cannot run here. */
@@ -1062,10 +1067,16 @@ export function createAutomations(deps: AutomationsDeps) {
 	/** A notice with no room waits. */
 	function watchSensors(): boolean {
 		// Home only.
-		if (stopped || !deps.sensorsHeard || !deps.isHome()) return true;
+		if (stopped || !deps.isHome()) return true;
 		const now = deps.now();
 		const gateway = deps.gatewayName ?? "This Gateway";
-		const found = silenceNotices(state.value.silences, deps.sensorsHeard(), now, gateway, startedAt);
+		const sensors = deps.sensorsHeard?.();
+		const heard = sensors
+			? silenceNotices(state.value.silences, sensors, now, gateway, startedAt)
+			: { held: state.value.silences, notices: [] };
+		const health = deps.watchHealth?.();
+		const watched = health ? watchNotices(heard.held, health, now) : { held: heard.held, notices: [] };
+		const found = { held: watched.held, notices: [...heard.notices, ...watched.notices] };
 		let { queue, log } = state.value;
 		let silences = found.held;
 		const dropped: Dropped = new Map();
@@ -1553,6 +1564,22 @@ export function createAutomations(deps: AutomationsDeps) {
 		const { id, incarnation, revision } = record;
 		return { id, incarnation, revision, source: trigger.source, type: trigger.type, unit: trigger.unit };
 	};
+	/** Automations by the watch they read. */
+	const watchUsers = (): ReadonlyMap<string, readonly string[]> => {
+		const users = new Map<string, string[]>();
+		for (const { id, body } of records.list()) {
+			const functions = [...reachOf(body, functionOf)].flatMap((at) => functionOf(at) ?? []).map(functionSources);
+			const read = watchesRead({
+				texts: [...placeholderTexts(body).map(({ text }) => text), ...functions.flatMap((held) => held.texts)],
+				expressions: [
+					...(body.trigger.kind === "expression" ? [body.trigger.source] : []),
+					...functions.flatMap((held) => held.expressions),
+				],
+			});
+			for (const name of read) users.set(name, [...(users.get(name) ?? []), id]);
+		}
+		return users;
+	};
 	const expressionTriggers = () => records.list().flatMap((record) => expressionRead(record) ?? []);
 	const expressionTrigger = (id: string) => expressionRead(records.get(id));
 
@@ -1909,6 +1936,7 @@ export function createAutomations(deps: AutomationsDeps) {
 		derivedFields,
 		expressionTriggers,
 		expressionTrigger,
+		watchUsers,
 		save,
 		ownerPut(id: string, body: unknown, base: number, confirmed = false): ConsoleAutomationPutResult {
 			const result = write({ kind: "owner_put", id, body, base, confirmed });

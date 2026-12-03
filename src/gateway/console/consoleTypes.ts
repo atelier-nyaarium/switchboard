@@ -63,6 +63,7 @@ import type { WorkspaceOp, WorkspaceOpResult } from "../../shared/workspace-op.j
 import type { LiveConsoleOwner } from "../compose/composeLiveConsole.js";
 import type { DeliverToOwner } from "../consolePushOps.js";
 import type { RoutineRun } from "../launchRecords.js";
+import type { McpConsole } from "../mcp/mcpService.js";
 import type { SessionCuts } from "../sessionCuts.js";
 import type { WakeResult } from "../wake.js";
 import type { LaunchOpts, WakeFlight } from "../wakeService.js";
@@ -190,6 +191,7 @@ export interface ConsoleHandlerDeps {
 	assistant?: AssistantConsoleHandlers;
 	automations?: AutomationConsoleHandlers;
 	devices?: DeviceConsole;
+	mcp?: McpConsole;
 	liveConsole?: LiveConsoleOwner;
 }
 

@@ -56,10 +56,10 @@ internal fun removeSensorLine(uses: UsedBy): String = when (uses) {
 	}
 }
 
-/** A sensor's empty list; null while reading. */
-internal fun sensorUsesLine(why: ListEmpty): String? = when (why) {
+/** Null while reading. */
+internal fun sensorUsesLine(why: ListEmpty, thing: String = "sensor"): String? = when (why) {
 	ListEmpty.Reading -> null
-	ListEmpty.None -> "No automation uses this sensor."
+	ListEmpty.None -> "No automation uses this $thing."
 	ListEmpty.NoRoster, ListEmpty.Unreachable, is ListEmpty.NotServed, ListEmpty.NoGateway -> oneGatewayLine(why, "automations")
 }
 

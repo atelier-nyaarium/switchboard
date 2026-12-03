@@ -50,7 +50,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Copy a value to the clipboard under a short label. */
-private fun copyToClipboard(context: Context, label: String, value: String) {
+internal fun copyToClipboard(context: Context, label: String, value: String) {
 	val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
 	cm.setPrimaryClip(ClipData.newPlainText(label, value))
 }

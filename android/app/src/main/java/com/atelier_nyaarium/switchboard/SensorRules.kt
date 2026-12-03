@@ -87,10 +87,12 @@ internal fun sourceGroups(
 	views: Map<String, DevicesView>,
 	hasServices: Boolean,
 	lead: String?,
+	/** Gateways holding MCP connections. */
+	connected: List<String> = emptyList(),
 ): List<GatewayGroup> {
 	val devices = deviceGroups(ids, home, views)
-	val servicesOnly = home != null && hasServices && devices.none { it.assistant }
-	val groups = if (servicesOnly) listOf(GatewayGroup(home!!, assistant = true, records = emptyList())) + devices else devices
+	val bare = (listOfNotNull(home.takeIf { hasServices }) + connected).distinct().filter { id -> devices.none { it.gatewayId == id } }
+	val groups = (devices + bare.map { GatewayGroup(it, assistant = it == home, records = emptyList()) }).sortedByDescending { it.assistant }
 	return leading(groups, lead) { it.gatewayId }
 }
 

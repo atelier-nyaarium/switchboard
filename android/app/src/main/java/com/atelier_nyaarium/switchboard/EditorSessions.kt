@@ -243,11 +243,19 @@ internal sealed interface ShownEditor {
 	data class Policy(val key: EditKey) : ShownEditor
 
 	data class Automation(val key: AutomationDraftKey) : ShownEditor
+
+	data class Watch(val key: WatchKey) : ShownEditor
 }
 
-internal fun shownEditorOf(runbook: EditKey?, routine: EditKey?, policy: EditKey?, automation: AutomationDraftKey?): ShownEditor? =
+internal fun shownEditorOf(
+	runbook: EditKey?,
+	routine: EditKey?,
+	policy: EditKey?,
+	automation: AutomationDraftKey?,
+	watch: WatchKey?,
+): ShownEditor? =
 	policy?.let(ShownEditor::Policy) ?: routine?.let(ShownEditor::Routine) ?: runbook?.let(ShownEditor::Runbook)
-		?: automation?.let(ShownEditor::Automation)
+		?: automation?.let(ShownEditor::Automation) ?: watch?.let(ShownEditor::Watch)
 
 /** A policy needs the vault on; an event automation needs its Gateway to still be the assistant's. */
 internal fun editorStands(
@@ -258,7 +266,7 @@ internal fun editorStands(
 ): Boolean = when (editor) {
 	is ShownEditor.Policy -> vaultOn
 	is ShownEditor.Automation -> !(movesWithHome(editor.key) && assistantLeft(editor.key.gatewayId))
-	is ShownEditor.Runbook, is ShownEditor.Routine, null -> true
+	is ShownEditor.Runbook, is ShownEditor.Routine, is ShownEditor.Watch, null -> true
 }
 
 internal class Editors(
@@ -266,8 +274,9 @@ internal class Editors(
 	private val routines: EditorSessions<EditKey, *, *>,
 	private val policies: EditorSessions<EditKey, *, *>,
 	private val automations: EditorSessions<AutomationDraftKey, *, *>,
+	private val watches: EditorSessions<WatchKey, *, *>,
 ) {
-	private val kinds get() = listOf(runbooks, routines, policies, automations)
+	private val kinds get() = listOf(runbooks, routines, policies, automations, watches)
 
 	fun show(editor: ShownEditor) {
 		when (editor) {
@@ -275,6 +284,7 @@ internal class Editors(
 			is ShownEditor.Routine -> only(routines, editor.key)
 			is ShownEditor.Policy -> only(policies, editor.key)
 			is ShownEditor.Automation -> only(automations, editor.key)
+			is ShownEditor.Watch -> only(watches, editor.key)
 		}
 	}
 

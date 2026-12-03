@@ -43,6 +43,7 @@ import com.atelier_nyaarium.switchboard.Lookup
 import com.atelier_nyaarium.switchboard.StatusChip
 import com.atelier_nyaarium.switchboard.ViewScope
 import com.atelier_nyaarium.switchboard.grantsOf
+import com.atelier_nyaarium.switchboard.serviceName
 import com.atelier_nyaarium.switchboard.hapticClick
 import com.atelier_nyaarium.switchboard.requestsOf
 import com.atelier_nyaarium.switchboard.proto.AuthorizationPolicy
@@ -63,6 +64,7 @@ internal fun VaultScreen(
 	LaunchedEffect(Unit) {
 		repo.vaultOps.refresh()
 		repo.vaultOps.refreshGrants()
+		repo.mcpOps.refreshAll()
 	}
 	val revision by repo.vault.revision
 	val allPending by repo.vault.pending.collectAsState()
@@ -268,7 +270,7 @@ internal fun policyLabel(held: Lookup<AuthorizationPolicy>, policyId: String): S
 private fun holderName(state: ChatState, gatewayId: String, grant: VaultGrant): String =
 	when (val holder = grant.holder) {
 		is VaultHolder.Routine -> "Routine ${holder.routineId}"
-		is VaultHolder.Service -> "Service ${holder.serviceId}"
+		is VaultHolder.Service -> serviceName(state.gateways, gatewayId, holder.serviceId)
 		is VaultHolder.Session -> sessionName(state, gatewayId, holder.sessionTarget)
 	}
 

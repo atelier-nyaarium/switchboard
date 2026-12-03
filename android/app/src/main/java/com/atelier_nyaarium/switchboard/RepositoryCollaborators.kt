@@ -248,6 +248,16 @@ internal class ChatRepositoryDeviceHost(
 	override fun names(gatewayId: String): Boolean = repo.state.value.gateways.has(gatewayId)
 }
 
+internal class ChatRepositoryMcpHost(
+	private val repo: ChatRepository,
+	override val generation: ProvisionFence,
+) : McpHost {
+	private val sandbox by lazy { SandboxMcpGateway() }
+
+	override val gateway: McpGateway? get() =
+		if (isSandbox) sandbox else repo.clientOrNull()?.let(::ConsoleMcpGateway)
+}
+
 internal class ConsoleAssistantGateway(private val client: ConsoleClient) : AssistantGateway {
 	override suspend fun call(gatewayId: String, op: ConsoleOp) = client.assistantOp(gatewayId, op)
 

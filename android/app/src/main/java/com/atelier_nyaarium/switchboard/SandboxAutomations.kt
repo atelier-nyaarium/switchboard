@@ -63,6 +63,7 @@ import com.atelier_nyaarium.switchboard.proto.AutomationPreviewCondition
 import com.atelier_nyaarium.switchboard.proto.AutomationLastRun
 import com.atelier_nyaarium.switchboard.proto.AutomationLastStep
 import com.atelier_nyaarium.switchboard.proto.AutomationPreviewPlaceholder
+import com.atelier_nyaarium.switchboard.proto.AutomationExpressionIssue
 import com.atelier_nyaarium.switchboard.proto.AutomationExpressionPreview
 import com.atelier_nyaarium.switchboard.proto.ExpressionBand
 import com.atelier_nyaarium.switchboard.proto.AutomationPreviewMatch
@@ -891,12 +892,23 @@ internal class SandboxAutomationGateway(
 		is AutomationTrigger.Value, is AutomationTrigger.Unknown -> emptyList()
 	}
 
-	/** Canned: text for "severity", else 12. */
+	/** Canned by last name. */
 	private fun sandboxExpression(trigger: AutomationTrigger.Expression): AutomationExpressionPreview {
-		val got = if ("severity" in trigger.source) "Text" else "Number"
+		val tokens = lexConsole(trigger.source)
+		val last = tokens.lastOrNull()
+		val depth = tokens.count { it.text == "(" } - tokens.count { it.text == ")" }
+		if (last == null || last.text == "." || depth != 0) {
+			val end = trigger.source.length.toLong()
+			return AutomationExpressionPreview(issue = AutomationExpressionIssue((end - 1).coerceAtLeast(0), end, "unexpected end"))
+		}
+		val (shown, got) = when (last.text) {
+			"severity", "name" -> "\"ok\"" to "Text"
+			"healthy", "paused" -> "true" to "Boolean"
+			else -> "12" to "Number"
+		}
 		val declared = ExpressionType.entries.find { it.wire == trigger.type }?.label
 		return AutomationExpressionPreview(
-			shown = if (got == "Text") "\"ok\"" else "12",
+			shown = shown,
 			type = got,
 			mismatch = (got != declared).takeIf { it },
 		)

@@ -25,6 +25,7 @@ import { createCrossDomainHandshakePump } from "../federation/crossDomainHandsha
 import { createGatewayRelayHandler, createGatewayRelayPump } from "../federation/gatewayRelay.js";
 import { fireAndForget } from "../fireAndForget.js";
 import { OWNER_LAUNCH_KEY, type RoutineRun } from "../launchRecords.js";
+import type { McpService } from "../mcp/mcpService.js";
 import { createRegistrationRead } from "../router/registrationRead.js";
 import { composeValueResult } from "../router/valueResult.js";
 import { createRoutineExecution } from "../routines/execution.js";
@@ -67,6 +68,7 @@ export interface RouterFramesStageDeps {
 	policies: Pick<import("./composePolicies.js").PolicyStage, "console">;
 	automations: import("../console/consoleTypes.js").AutomationConsoleHandlers;
 	devices: Pick<DeviceStage, "console">;
+	mcp: Pick<McpService, "console">;
 	liveConsole: Pick<import("./composeLiveConsole.js").LiveConsoleStage, "console">;
 	workspacePlane: Pick<import("../workspacePlane.js").WorkspacePlane, "ask">;
 	sessionControl: Pick<import("../sessionControlPlane.js").SessionControlPlane, "ask">;
@@ -203,6 +205,7 @@ export function composeRouterFrames(deps: RouterFramesStageDeps): RouterFramesSt
 			policies: deps.policies.console,
 			cuts: deps.cuts,
 			devices: deps.devices.console,
+			mcp: deps.mcp.console,
 			workspaceAsk: deps.workspacePlane.ask,
 			sessionControlAsk: deps.sessionControl.ask,
 			workspaceChanged: (team, change) =>

@@ -337,6 +337,40 @@ internal fun policyRefusalMarks(refusal: com.atelier_nyaarium.switchboard.proto.
 	else -> null
 }
 
+// MCP.
+
+/** Unknown codes show themselves. */
+internal fun mcpFailureLine(failure: com.atelier_nyaarium.switchboard.proto.McpFailure): String {
+	val code = Protocol.Wire.McpFailureCode.entries.find { it.wire == failure.code } ?: return failure.code
+	return when (code) {
+		Protocol.Wire.McpFailureCode.NO_KEY -> "API key unavailable"
+		Protocol.Wire.McpFailureCode.NOT_READY -> "API key not read yet"
+		Protocol.Wire.McpFailureCode.UNAUTHORIZED -> "Unauthorized"
+		Protocol.Wire.McpFailureCode.NOT_FOUND -> "Not found"
+		Protocol.Wire.McpFailureCode.STATUS -> failure.status?.let { "HTTP $it" } ?: "HTTP error"
+		Protocol.Wire.McpFailureCode.UNREACHABLE -> "Unreachable"
+		Protocol.Wire.McpFailureCode.TIMEOUT -> "Timed out"
+		Protocol.Wire.McpFailureCode.TOO_LARGE -> "Response too large"
+		Protocol.Wire.McpFailureCode.BAD_ANSWER -> "Invalid response"
+		Protocol.Wire.McpFailureCode.TOOL_ERROR -> "Tool error"
+		Protocol.Wire.McpFailureCode.NOT_READ_ONLY -> "Tool is not readOnly"
+	}
+}
+
+internal fun mcpRefusalLine(refusal: String?): String {
+	val code = Protocol.Wire.McpRefusal.entries.find { it.wire == refusal } ?: return refusal ?: "Not saved"
+	return when (code) {
+		Protocol.Wire.McpRefusal.BAD_URL -> "URL must be https, without credentials or localhost"
+		Protocol.Wire.McpRefusal.NAME_TAKEN -> "Name already used"
+		Protocol.Wire.McpRefusal.FULL -> "Limit reached"
+		Protocol.Wire.McpRefusal.CHANGED -> "Changed elsewhere"
+		Protocol.Wire.McpRefusal.GONE -> "Removed elsewhere"
+		Protocol.Wire.McpRefusal.INVALID -> "Not valid"
+		Protocol.Wire.McpRefusal.NEWER_BUILD -> "Written by a newer Gateway version"
+		Protocol.Wire.McpRefusal.UNSAVED -> "Not saved"
+	}
+}
+
 // Functions.
 
 private const val SAVE_REFUSED = "The Gateway could not save it."

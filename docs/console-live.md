@@ -43,6 +43,7 @@ A read-only expression language over Gateway state. A session inspects live stat
 | `fields` | `list`, `get(id)` (the record and why invalid), `read(id)` (its value or why unknown, its seq and last transitions) |
 | `automations` | `list`, `get(id)` (the record and why invalid), `read(id)` (its checkpoint), `runs`, `queue` |
 | `sources` | `list`, `get(id)` (fields, whether its events can trigger an automation, commands; never its setup text or vault entry ids), `read(id)` (unread, polls, backoff), `test(id, fields)` (the armed event automations an event with those fields meets, each with its `when`, and whether it wakes) |
+| `watches` | `list`, `get(name)` (as set), `read(name)` (its result, when it landed and any failure), `result(name)` (the result alone, refused when there is none or it is too old; the short read an expression needs) |
 | `bluetooth` | `listen(seconds?)`: host radio sightings for the window, loudest first, at most 256 addresses. Each row names its family, and `unsupported: yes` marks a device never paired. Host sessions only, since a listen outlasts the phone's answer wait. |
 | `definitions` | `list`, `get(key)`, `match(advert)`, `decode(key, advert)` |
 

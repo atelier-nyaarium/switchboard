@@ -30,6 +30,7 @@ export const DATA_DIR_ENTRIES: ReadonlySet<string> = new Set([
 	"computed-state.json",
 	"devices.json",
 	"launches.json",
+	"mcp.json",
 	"op-idempotency.json",
 	"owner-row-outbox.json",
 	"pending-deliveries.json",

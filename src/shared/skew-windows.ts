@@ -197,6 +197,12 @@ export const SKEW_WINDOWS = {
 		in: ["gateway"],
 		ends: "Drop the automation state's read of both older cool-down times.",
 	},
+	"console-watches": {
+		closes: "2026-12-17",
+		from: ["gateway"],
+		in: ["phone"],
+		ends: "A Gateway's `ConsoleIds.watches` becomes required.",
+	},
 	"stored-thresholds": {
 		closes: "2027-01-15",
 		from: ["gateway"],

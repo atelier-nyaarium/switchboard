@@ -354,7 +354,7 @@ class ChatRepository(
 	internal val clearedOnReprovision: List<ClearsOnReprovision>
 		get() = listOf(
 			this, board, vault, vaultOps, assistantSends, assistantActs, runbookOps, runbooks, presence, trust, drain, playback, phoneHoldOps, phoneCapabilityOps, composedRequests,
-			windowOps, symbolViews, windowRequests, rawFileOps, fileOps, deviceOps, liveConsoleOps, automationOps, routineOps, policyOps,
+			windowOps, symbolViews, windowRequests, rawFileOps, fileOps, deviceOps, liveConsoleOps, automationOps, routineOps, policyOps, mcpOps,
 			gatewayEnroll.setups,
 		)
 
@@ -477,7 +477,7 @@ class ChatRepository(
 	)
 	internal val runbookOps = RunbookOps(state = _state, host = ChatRepositoryRunbookHost(this), provision = provision)
 
-	internal val editors by lazy { Editors(runbookOps.edits, routineOps.edits, policyOps.edits, automationOps.edits) }
+	internal val editors by lazy { Editors(runbookOps.edits, routineOps.edits, policyOps.edits, automationOps.edits, mcpOps.edits) }
 	internal val routineOps = RoutineOps(state = _state, host = ChatRepositoryRoutineHost(this))
 	internal val policyOps = PolicyOps(state = _state, host = ChatRepositoryPolicyHost(this))
 	internal val automationOps = AutomationOps(state = _state, host = ChatRepositoryAutomationHost(this))
@@ -485,6 +485,7 @@ class ChatRepository(
 	internal val liveConsoleOps = LiveConsoleOps(host = ChatRepositoryLiveConsoleHost(this, workspaceHost.generation))
 	private val deviceHost = ChatRepositoryDeviceHost(this, workspaceHost.generation)
 	internal val deviceOps = DeviceOps(host = deviceHost)
+	internal val mcpOps = McpOps(state = _state, host = ChatRepositoryMcpHost(this, workspaceHost.generation))
 
 	internal val phoneRadio = PhoneRadio(
 		repoScope,

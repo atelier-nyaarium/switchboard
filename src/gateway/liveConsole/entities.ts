@@ -22,6 +22,7 @@ import { CONSOLE_LISTEN_DEFAULT_S, CONSOLE_LISTEN_MAX_S, type ConsoleIds } from 
 import type { DeviceStage } from "../compose/composeDevices.js";
 import type { Automations } from "../computed/automations.js";
 import type { ComputedFields } from "../computed/computedFields.js";
+import type { McpService } from "../mcp/mcpService.js";
 import { ConsoleError } from "./builtins.js";
 import type { ConsoleAudience, ConsoleEntity, ConsoleParam } from "./registry.js";
 
@@ -50,6 +51,7 @@ export interface ConsoleReaders {
 		  >
 		| undefined;
 	assistant: () => ConsoleAssistantStateResult;
+	watches: () => Pick<McpService, "list" | "result"> | undefined;
 	temperatureUnit: () => TemperatureUnit;
 	/** Read-only daemon scan. */
 	bluetoothListen: (windowMs: number) => Promise<HostOpResult>;
@@ -82,6 +84,13 @@ const idOf = (completes: NonNullable<ConsoleParam["completes"]>, description: st
 const fieldParam = idOf("fields", "Field id, as fields.list shows it.");
 const automationParam = idOf("automations", "Automation id, as automations.list shows it.");
 const sourceParam = idOf("sources", "Source id, as sources.list shows it.");
+const watchParam: ConsoleParam = {
+	name: "name",
+	schema: z.string(),
+	type: "Text",
+	description: "Watch name.",
+	completes: "watches",
+};
 const definitionParam: ConsoleParam = {
 	name: "key",
 	schema: z.string(),
@@ -118,6 +127,7 @@ export function consoleIds(readers: ConsoleReaders): ConsoleIds {
 		})),
 		sources: readers.assistant().sources.map((entry) => ({ id: entry.id, label: entry.label })),
 		definitions: SHIPPED_DEFINITIONS.map((definition) => definition.key),
+		watches: (readers.watches()?.list() ?? []).map(({ watch }) => watch.name),
 	};
 }
 
@@ -191,6 +201,24 @@ export function consoleEntities(readers: ConsoleReaders): ConsoleEntity[] {
 			.find((record) => record.id === id);
 		if (!found) throw new ConsoleError("not_found", `no automation ${id}`);
 		return found;
+	};
+	const watches = () => {
+		const held = readers.watches();
+		if (!held) throw new ConsoleError("not_ready", "watches are not loaded yet");
+		return held;
+	};
+	const watch = (name: string) => {
+		const found = watches()
+			.list()
+			.find((row) => row.watch.name === name);
+		if (!found) throw new ConsoleError("not_found", `no watch ${name}`);
+		return found;
+	};
+	const watchResult = (name: string) => {
+		const read = watches().result(name);
+		if (!read) throw new ConsoleError("not_found", `no watch ${name}`);
+		if ("reason" in read) throw new ConsoleError("not_found", `${name} has no result: ${read.reason}`);
+		return read.value;
 	};
 	const definition = (key: string) => {
 		const found = definitionOf(key);
@@ -589,6 +617,60 @@ export function consoleEntities(readers: ConsoleReaders): ConsoleEntity[] {
 							})
 							.sort((left, right) => right.signal - left.signal);
 					},
+				},
+			},
+		},
+		{
+			name: "watches",
+			description: "MCP tools read on an interval.",
+			audiences: AUDIENCE,
+			members: {
+				list: {
+					kind: "property",
+					description: "Every watch.",
+					type: "List<Watch>",
+					get: () =>
+						watches()
+							.list()
+							.map(({ watch, at, stale, failure }) => ({
+								name: watch.name,
+								tool: watch.tool,
+								everyMin: watch.everyMin,
+								at: at ?? null,
+								stale,
+								failure: failure?.code ?? null,
+							})),
+				},
+				get: {
+					kind: "method",
+					description: "One watch as set.",
+					params: [watchParam],
+					returns: "Watch",
+					call: ([name]) => watch(name as string).watch,
+				},
+				read: {
+					kind: "method",
+					description: "One watch now: its result, and any failure.",
+					params: [watchParam],
+					returns: "WatchReading",
+					call: ([name]) => {
+						const { at, stale, failure, failingSince } = watch(name as string);
+						const read = watches().result(name as string);
+						return {
+							at: at ?? null,
+							stale,
+							failure: failure?.code ?? null,
+							failingSince: failingSince ?? null,
+							result: read && "value" in read ? read.value : null,
+						};
+					},
+				},
+				result: {
+					kind: "method",
+					description: "One watch's result now.",
+					params: [watchParam],
+					returns: "Value",
+					call: ([name]) => watchResult(name as string),
 				},
 			},
 		},
