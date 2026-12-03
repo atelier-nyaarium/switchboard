@@ -67,15 +67,19 @@ internal fun carriesFunctions(carried: AssistantHomeCarried?): Boolean =
 private fun carriedConditions(carried: AssistantHomeCarried?): List<AutomationCondition> =
 	carried?.automations.orEmpty().flatMap { (it.automation.trigger as? AutomationTrigger.Event)?.conditions.orEmpty() }
 
+/** Its destination must be read. */
+internal fun carryChecked(carried: AssistantHomeCarried?): Boolean =
+	carriesFunctions(carried) || carriedConditions(carried).isNotEmpty()
+
 internal fun carryRefusal(
 	carried: AssistantHomeCarried?,
 	served: FunctionsServed,
 	/** Kind's label, when known. */
 	labelOf: (String) -> String? = { null },
 ): CarryRefusal? {
+	if (!carryChecked(carried)) return null
 	val functions = carriesFunctions(carried)
 	val conditions = carriedConditions(carried)
-	if (!functions && conditions.isEmpty()) return null
 	val serves = when (served) {
 		is FunctionsServed.Serves -> served
 		FunctionsServed.None -> return if (functions) CarryRefusal.NoFunctions else null

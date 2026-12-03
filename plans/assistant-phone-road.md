@@ -3301,13 +3301,13 @@ One word per concept across wire, script, code, cards and prose, on the owner's 
 
 ### As built: the architecture step (2026-12-02)
 
-The owner's brief was to look for code the rewording lets go. Sakura's stored state was read first: no stored fires, no `firedAt` on a checkpoint, no `unexpected` key in the source state. So nothing older is left to read.
+The owner's brief was to look for code the rewording lets go. Sakura's stored state was read first: no stored fires, no `firedAt` on a checkpoint, no `unexpected` key in the source state. So no older fire, checkpoint or source-state shape is left to read.
 
 - **Readers of older stored shapes are gone:** `LegacyFireSchema` and the 8.14.84 fire shape, a whole-fire `tell` and `waiting`, the frame's `pointed` fallback, the restore copy of a checkpoint's run time, and the source state's `unexpected` key, each with its skew row, fixtures and tests. A checkpoint's `firedAt` stays: it is the crossing's live cool-down clock.
 - **The run log stores its typed rows:** `log` on disk is `{ rows, standing }`, each row with its `kind`. Nothing infers a kind from a row's prose (`kindOf`, `StoredRowSchema` gone), and any other stored shape starts as the empty log.
 - **One home per sentence:** `TOO_WIDE`, `NO_ACTION`, `NOT_HOME` and `COOLING` each have one constant. A crossing inside its cool-down logs the same `lost` row an event does, once, instead of a `trigger` row per pass. `NOT_BOOLEAN` and `NOT_TRUE_OR_FALSE` are different facts and both stay.
 - **One table of step kinds:** `STEP_KINDS` in `automation-walk.ts` holds each kind's label, sides and whether it steers, in menu order. The Gateway serves the labels in `serves.functions.statements` (rows of `kind` and `label`), codegen emits `Protocol.Wire.StepKind`, and the phone's own label table (`STATEMENT_LABELS`) is gone.
-- **A script's doing call says "doing":** the action row's `call` field is `doing`, and `called()` is `doingOf()`.
+- **A script's doing call says "doing":** the action row names its method under `doing` (was `call`), read by `doingOf()` (was `called()`).
 - **The older-Gateway windows are closed:** `step-refusals`, `condition-lists`, `function-serves` and `function-row-callers`, with the phone's tolerance for a Gateway that lacks them. `stored-thresholds` is the one automation-domain window left, to its own date.
 - **The phone holds one copy of a pointer's cards:** the head no longer carries steps that `runsOf` refilled on every read.
 - **`AutomationDraft.kt` is split by job:** conditions, outcomes and targets each have a file; no body changed.

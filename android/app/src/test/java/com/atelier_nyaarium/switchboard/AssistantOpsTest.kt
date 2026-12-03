@@ -293,6 +293,8 @@ class AssistantOpsTest {
 		assertNull(router.seals.single().sealed.carried)
 		assertEquals("mikan", router.puts.single().gatewayId)
 		assertTrue(fake.calls.isEmpty())
+		// Nothing carried, nothing read.
+		assertTrue(fake.listingReads.none { it == "mikan" })
 	}
 
 	@Test
