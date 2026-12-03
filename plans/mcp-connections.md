@@ -242,7 +242,7 @@ Hold, cool-down and quiet period as one rule that every trigger reads.
 ### Phone (Opus, forms by OpenCode)
 
 - Sources gains the section and Add for an MCP server; the connection's page; the watch form, its arguments drawn from the input schema (string, enum, integer, number, boolean; anything else typed as JSON); the watch's page with the result tree.
-- **Tap for an expression** is a rule beside the ops class: a key is a member or an index by name; a list of records with a unique naming field reads `where(field, value).first`, else an index. New automation opens an Expression trigger on it with its type already picked, so `AutomationSlot.New` takes an expression and its type beside a sensor.
+- **Tap for an expression** is a rule beside the ops class: a key is a member or an index by name; a list of records with a unique naming field reads `where(field, value).first()`, else an index. New automation opens an Expression trigger on it with its type already picked, so `AutomationSlot.New` takes an expression and its type beside a sensor.
 - Remove says how many automations use it. The vault's grants page lists the connection. The sandbox seeds a connection with a healthy watch and a failing one.
 
 ## Phase 4 - The mcp.call step
