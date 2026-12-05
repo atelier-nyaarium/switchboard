@@ -188,11 +188,12 @@ internal class PlaybackOps(
 				return@withLock
 			}
 			if (team == SttsPlayer.SAMPLE_TEAM) {
+				noteFailure(team, outcome, reason, null)
 				resumeIfSilent()
 				return@withLock
 			}
 			val step = queue.ended(gen, outcome, reason)
-			step.failed?.let { DebugLog.log("Stts", "giving up on ${it.team} @${it.at} after a retry") }
+			noteFailure(team, outcome, reason, step)
 			if (step.next != null) {
 				startHead(step.next)
 				return
@@ -412,6 +413,22 @@ internal class PlaybackOps(
 		}
 	}
 
+	private fun failHead(ticket: HeadTicket, reason: String): QueueStep {
+		val step = queue.advance(ticket, SttsPlayer.Outcome.SYNTH_ERROR, reason)
+		noteFailure(ticket.entry.team, SttsPlayer.Outcome.SYNTH_ERROR, reason, step)
+		return step
+	}
+
+	private fun noteFailure(team: String, outcome: SttsPlayer.Outcome, reason: String?, step: QueueStep?) {
+		if (outcome != SttsPlayer.Outcome.SYNTH_ERROR && outcome != SttsPlayer.Outcome.PLAYBACK_ERROR) return
+		val next = when {
+			step == null -> ""
+			step.failed != null -> ", gave up"
+			else -> ", retrying"
+		}
+		DebugLog.log("Stts", "$outcome $team: ${reason ?: "no reason"}$next")
+	}
+
 	private fun startHead(initial: HeadTicket, markersAnnounced: Boolean = false) {
 		var ticket = initial
 		var hasAnnounced = markersAnnounced
@@ -421,8 +438,7 @@ internal class PlaybackOps(
 			val msg = state.value.threads[entry.team]?.lastOrNull { it.at == entry.at && !it.fromMe }
 			if (msg == null) {
 				if (parkedAnnounced == entry) parkedAnnounced = null
-				val step = queue.advance(ticket, SttsPlayer.Outcome.SYNTH_ERROR, "message is no longer here")
-				step.failed?.let { DebugLog.log("Stts", "giving up on ${it.team} @${it.at} after a retry") }
+				val step = failHead(ticket, "message is no longer here")
 				ticket = step.next ?: return
 				hasAnnounced = false
 				continue
@@ -439,8 +455,7 @@ internal class PlaybackOps(
 			val tier = entry.tier
 			if (tier == null) {
 				if (parkedAnnounced == entry) parkedAnnounced = null
-				val step = queue.advance(ticket, SttsPlayer.Outcome.SYNTH_ERROR, "no tier to speak")
-				step.failed?.let { DebugLog.log("Stts", "giving up on ${it.team} @${it.at} after a retry") }
+				val step = failHead(ticket, "no tier to speak")
 				ticket = step.next ?: return
 				hasAnnounced = false
 				continue
@@ -454,8 +469,7 @@ internal class PlaybackOps(
 			}
 			if (reason != null) {
 				if (parkedAnnounced == entry) parkedAnnounced = null
-				val step = queue.advance(ticket, SttsPlayer.Outcome.SYNTH_ERROR, reason)
-				step.failed?.let { DebugLog.log("Stts", "giving up on ${it.team} @${it.at} after a retry") }
+				val step = failHead(ticket, reason)
 				ticket = step.next ?: return
 				hasAnnounced = false
 				continue
@@ -465,8 +479,7 @@ internal class PlaybackOps(
 			val text = ttsTextFramed(state.value, msg, tier, attributed = false)
 			if (text.isBlank()) {
 				if (parkedAnnounced == entry) parkedAnnounced = null
-				val step = queue.advance(ticket, SttsPlayer.Outcome.SYNTH_ERROR, "nothing to read aloud")
-				step.failed?.let { DebugLog.log("Stts", "giving up on ${it.team} @${it.at} after a retry") }
+				val step = failHead(ticket, "nothing to read aloud")
 				ticket = step.next ?: return
 				hasAnnounced = false
 				continue
@@ -491,8 +504,7 @@ internal class PlaybackOps(
 			when (admission) {
 				HeadAdmission.Stale -> return
 				HeadAdmission.Busy -> {
-					val step = queue.advance(ticket, SttsPlayer.Outcome.SYNTH_ERROR, "already speaking")
-					step.failed?.let { DebugLog.log("Stts", "giving up on ${it.team} @${it.at} after a retry") }
+					val step = failHead(ticket, "already speaking")
 					ticket = step.next ?: return
 					hasAnnounced = false
 				}
