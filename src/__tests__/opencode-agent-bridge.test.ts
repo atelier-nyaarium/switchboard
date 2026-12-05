@@ -34,9 +34,10 @@ async function rig(
 		loseAnswerOn?: string;
 		sleep?: (ms: number) => Promise<void> | undefined;
 		version?: string | null;
+		warming?: Array<Array<{ id: string; providerID: string }>>;
 	} = {},
 ) {
-	const server = createFakeOpencodeServer({ url: URL, password: PASSWORD });
+	const server = createFakeOpencodeServer({ url: URL, password: PASSWORD, warming: options.warming });
 	const lines: BridgeMessage[] = [];
 	/** Each start's and steer's deadline, newest last. */
 	const limits: AbortController[] = [];
@@ -171,6 +172,26 @@ describe("the OpenCode bridge", () => {
 		expect(answer).toMatchObject({ type: "error", code: "model_not_offered" });
 		r.bridge.closed();
 		await r.bridge.done;
+	});
+
+	it("waits out a fresh server's catalog before refusing or listing", async () => {
+		const warming = [[], [{ id: "big-pickle", providerID: "opencode" }]];
+		const opened = await rig({ warming });
+		expect(await open(opened)).toMatch(/^ses_sb[0-9a-f]+$/);
+
+		const listed = await rig({ warming });
+		const models = await listed.result(listed.send({ op: "models" }));
+		expect(models).toMatchObject({ models: [{ id: MODEL }, { id: "opencode-go/deepseek-v4-pro" }] });
+
+		const refused = await rig({ warming });
+		const answer = await refused.error(
+			refused.send({ op: "open", cwd: "/fake/project", model: "opencode/big-pickle-gone" }),
+		);
+		expect(answer).toMatchObject({ type: "error", code: "model_not_offered" });
+		for (const r of [opened, listed, refused]) {
+			r.bridge.closed();
+			await r.bridge.done;
+		}
 	});
 
 	it("says a running turn is alive once per interval, whatever the server said", async () => {

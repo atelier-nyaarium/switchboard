@@ -42,6 +42,8 @@ export interface FakeOpencodeServerOptions {
 	url?: string;
 	password?: string;
 	models?: Array<{ id: string; providerID: string }>;
+	/** Lists a fresh server answers, one per read, before `models`. */
+	warming?: Array<Array<{ id: string; providerID: string }>>;
 }
 
 export interface FakeOpencodeServer {
@@ -122,6 +124,7 @@ export function createFakeOpencodeServer(options: FakeOpencodeServerOptions = {}
 		{ id: "longcat-2.5-free", providerID: "opencode-go" },
 		{ id: "deepseek-v4-pro", providerID: "opencode-go" },
 	];
+	const warming = [...(options.warming ?? [])];
 	const sessions = new Map<string, Session>();
 	const parents = new Map<string, string>();
 	const listedAt = 1_700_000_000_000;
@@ -263,7 +266,7 @@ export function createFakeOpencodeServer(options: FakeOpencodeServerOptions = {}
 		if (method === "GET" && path === "/api/model") {
 			return json({
 				location: { directory: String(query.get("location[directory]") ?? "") },
-				data: models.map((model) => ({
+				data: (warming.shift() ?? models).map((model) => ({
 					...model,
 					name: model.id,
 					canonical: `${model.providerID}/${model.id}`,

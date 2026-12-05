@@ -116,6 +116,8 @@ const RETRY_TRIES = 3;
 const RETRY_PAUSE_MS = 500;
 const STEER_POLL_MS = 500;
 const STEER_WINDOW_MS = 10_000;
+const CATALOG_POLL_MS = 500;
+const CATALOG_READS_MAX = 30;
 // Below the driver's start and steer limits.
 const OPERATION_DEADLINE_MS = 60_000;
 // A turn that missed an accepted steer fails.
@@ -405,6 +407,21 @@ export async function startBridge(ports: BridgePorts): Promise<Bridge> {
 			if (id && providerID) ids.push(`${providerID}/${id}`);
 		}
 		return [...new Set(ids)].map((id) => ({ id }));
+	};
+
+	let catalogSettled = false;
+	/** A fresh server lists models in stages. */
+	const offeredModels = async (wanted?: string): Promise<Array<{ id: string }>> => {
+		let last = await readModels();
+		for (let read = 1; !catalogSettled && read < CATALOG_READS_MAX; read += 1) {
+			if (wanted && last.some((model) => model.id === wanted)) return last;
+			await ports.sleep(CATALOG_POLL_MS);
+			const next = await readModels();
+			const same = next.length === last.length && next.every((model, index) => model.id === last[index]?.id);
+			if (same && next.length > 0) catalogSettled = true;
+			last = next;
+		}
+		return last;
 	};
 
 	const readPage = async (threadId: string, cursor?: string): Promise<{ rows: Row[]; next?: string }> => {
@@ -1154,13 +1171,13 @@ export async function startBridge(ports: BridgePorts): Promise<Bridge> {
 	const handle = async (request: BridgeRequest): Promise<BridgeResult | undefined> => {
 		switch (request.op) {
 			case "models":
-				return { type: "result", id: request.id, op: "models", models: await readModels() };
+				return { type: "result", id: request.id, op: "models", models: await offeredModels() };
 			case "open": {
 				const model = request.model;
 				if (!model) throw new BridgeFailure("bad_request", "open requires a model");
 				const parts = splitOpencodeModel(model);
 				if (!parts) throw new BridgeFailure("model_not_offered", `model ${model} must be provider/model`);
-				const offered = await readModels();
+				const offered = await offeredModels(model);
 				if (!offered.some((candidate) => candidate.id === model))
 					throw new BridgeFailure("model_not_offered", `model ${model} is not offered by OpenCode`);
 				const threadId = `ses_sb${ports.randomHex(16)}`;
