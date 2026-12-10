@@ -42,6 +42,13 @@ internal class SandboxTapoSetup(
 	var adminChanges = 0
 		private set
 
+	/** What the hand told the camera its zone is. */
+	var zoneId: String? = null
+		private set
+
+	var zoneOffset: String? = null
+		private set
+
 	fun holds(password: String): Boolean = TapoCrypto.sha256Hex(password) == hashed
 
 	/** On the network once a hand took. */
@@ -133,6 +140,11 @@ internal class SandboxTapoSetup(
 						}
 						inner.contains("\"method\":\"setAccountEnabled\"") || inner.contains("\"method\":\"changeThirdAccount\"") ->
 							if (mediaRefuses) rowOf(inner, "{}", -40210) else rowOf(inner, "{}")
+						inner.contains("\"method\":\"setTimezone\"") -> {
+							zoneId = Regex("\"zone_id\":\"([^\"]*)\"").find(inner)?.groupValues?.get(1)
+							zoneOffset = Regex("\"timezone\":\"([^\"]*)\"").find(inner)?.groupValues?.get(1)
+							rowOf(inner, "{}")
+						}
 						else -> rowOf(inner, "{}", -40210)
 					}
 				}

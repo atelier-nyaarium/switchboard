@@ -73,11 +73,12 @@ Observed against the live camera (`temp/tapo-observe.json`, `temp/tapo-write.jso
 | Spotlight | `reverseWhitelampStatus` `image.reverse_wtl_status` toggles it on for `wtl_force_time` seconds (300 default, 3600 max) and off again |
 | PTZ step | `relativeMove` `motor.movestep.direction` `0`/`90`/`180`/`270`, each one step |
 | PTZ preset | `addMotorPostion` `preset.set_preset` (`name`, `save_ptz: "1"`) answers `{name, id}`; `motorMoveToPreset` `preset.goto_preset.id`; `deletePreset` `preset.remove_preset.id` (a list) |
+| Timezone | `setTimezone` `system.basic`: `timing_mode` `ntp`, `zone_id` (Olson id), `timezone` (`UTC-08:00`); sent by setup from the phone's zone |
 
 The setters accept the partial object the read shape shows and answer `error_code` 0; the read-back is the proof. A short write answers `-40210` like any unknown name. The spotlight toggle and the PTZ steps were each reversed in the same run, and the preset created, visited and removed, so nothing is left on the camera.
 
 **Siren, untested:** `play_alarm` exists in the community clients and takes `alarm_duration`, `alarm_type` (one of Siren, Emergency, Red Alert) and `alarm_volume`. It was not fired, since it makes noise in the room.
 
-**Set at setup, not here:** the timezone. The camera answers `Europe/London` `UTC-00:00` because that is its factory value and nothing in our flow sets it; its clock is right from NTP, but recorded timestamps and record plans would use the wrong zone. The Tapo app sets the zone during onboarding; a Switchboard hand should too, from the phone's zone, while it holds the session.
+**The zone is set by setup now.** The camera's own zone was the factory `Europe/London`; the Tapo driver sends `setTimezone` with the phone's zone id and its offset (`phoneZone`, DST included) after the credential changes and before `connectAp`, and logs what the camera answered without failing the hand over a refusal. This unit reads `America/Los_Angeles` `UTC-08:00` and its clock shows local time. The offset is written once, so a DST change leaves that field an hour off until something rewrites it; the zone id is what decides the timestamps, and NTP keeps the clock exact.
 
 **Still open.** Whether detections are only pollable (`getLastAlarmInfo`) or pushed, since no event channel has been found; the record plan write, which needs a card; the image switches behind `setWhitelampConfig` `image.switch` (`rotate_type`, `flip_type`, `ldc`, `night_vision_mode`, `image_scene_mode`); and the manual siren.

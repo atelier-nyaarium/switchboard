@@ -41,6 +41,19 @@ private fun md5Hex(value: String): String =
 /** A network the camera's own radio sees; the row connectAp wants back. */
 internal data class TapoApRow(val ssid: String, val bssid: String, val auth: Int, val encryption: Int, val rssi: Int)
 
+/** The phone's own zone, in the camera's words: an Olson id and its offset. */
+internal data class TapoZone(val id: String, val offset: String)
+
+internal fun phoneZone(timeZone: java.util.TimeZone = java.util.TimeZone.getDefault(), at: Long = System.currentTimeMillis()): TapoZone {
+	val minutes = timeZone.getOffset(at) / 60_000
+	val sign = if (minutes < 0) "-" else "+"
+	val absolute = kotlin.math.abs(minutes)
+	return TapoZone(
+		id = timeZone.id,
+		offset = "UTC%s%02d:%02d".format(sign, absolute / 60, absolute % 60),
+	)
+}
+
 internal data class TapoFacts(val mac: String, val model: String, val alias: String, val firmware: String)
 
 internal object TapoSetupProtocol {
@@ -140,8 +153,7 @@ internal object TapoSetupProtocol {
 		},
 	)
 
-	fun thirdAccount(minted: String): String = buildJsonObject {
-		put("method", "multipleRequest")
+	fun thirdAccount(minted: String): String = buildJsonObject {		put("method", "multipleRequest")
 		putJsonObject("params") {
 			put(
 				"requests",
@@ -247,6 +259,20 @@ internal object TapoSetupProtocol {
 		null
 	}.getOrNull()
 
+	/** The app sets the zone at onboarding; the camera's own is a factory default. */
+	fun timezone(zone: TapoZone): String = multipleRequest(
+		"setTimezone",
+		buildJsonObject {
+			putJsonObject("system") {
+				putJsonObject("basic") {
+					put("timing_mode", "ntp")
+					put("timezone", zone.offset)
+					put("zone_id", zone.id)
+				}
+			}
+		},
+	)
+
 	/** Each row's error code that is not zero; a blank answer is one refusal. */
 	fun refusedCodes(rows: List<JsonObject>): List<Int> =
 		if (rows.isEmpty()) listOf(-1) else rows.mapNotNull { row ->
@@ -323,15 +349,17 @@ internal class TapoSetupDriver(
 	private val link: suspend (networkPrefix: String) -> TapoLink?,
 	private val held: () -> List<SetupCredential>,
 	private val mintWords: () -> String = TapoSetupProtocol.mintWords(),
+	private val zone: () -> TapoZone = { phoneZone() },
 ) : SetupDriver {
 	override suspend fun join(networkPrefix: String): SetupSession? =
-		link(networkPrefix)?.let { TapoSetupSession(it, held, mintWords) }
+		link(networkPrefix)?.let { TapoSetupSession(it, held, mintWords, zone) }
 }
 
 private class TapoSetupSession(
 	private val link: TapoLink,
 	private val held: () -> List<SetupCredential>,
 	private val mintWords: () -> String,
+	private val zone: () -> TapoZone,
 ) : SetupSession {
 	private var rows: List<TapoApRow> = emptyList()
 
@@ -385,6 +413,12 @@ private class TapoSetupSession(
 			// A fresh account the camera refused is not handed on; a resumed hand's may have landed before.
 			if (landed == null && (refused == null || refused.isNotEmpty())) hold(mint.copy(media = null))
 		}
+		// Post setup: the camera's own zone is a factory default, so it takes the phone's.
+		val phone = zone()
+		val zoneRefused = runCatchingCancellable {
+			TapoSetupProtocol.refusedCodes(session.rows(TapoSetupProtocol.timezone(phone)))
+		}.getOrNull()
+		DebugLog.log(LOG, "camera timezone ${phone.id} ${phone.offset} answered ${zoneRefused ?: "nothing"}")
 		val connect = runCatchingCancellable {
 			link.post("/", TapoSetupProtocol.connectAp(row, hand.password), emptyMap())
 		}.getOrNull()

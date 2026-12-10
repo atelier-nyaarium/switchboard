@@ -56,9 +56,10 @@ internal fun setupDrivers(
 	plug: suspend (networkPrefix: String) -> PlugLink?,
 	camera: suspend (networkPrefix: String) -> TapoLink?,
 	held: () -> List<SetupCredential>,
+	zone: () -> TapoZone = { phoneZone() },
 ): (IntegrationSetupProtocol) -> SetupDriver {
 	val kasa = KasaSetupDriver(plug)
-	val tapo = TapoSetupDriver(camera, held)
+	val tapo = TapoSetupDriver(camera, held, zone = zone)
 	return { protocol ->
 		when (protocol) {
 			IntegrationSetupProtocol.KASA -> kasa

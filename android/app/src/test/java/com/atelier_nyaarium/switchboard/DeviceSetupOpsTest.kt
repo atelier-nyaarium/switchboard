@@ -134,6 +134,7 @@ private fun setupOps(
 	plug: FakePlug? = null,
 	camera: SandboxTapoSetup? = null,
 	vault: () -> List<SetupCredential> = { emptyList() },
+	zone: () -> TapoZone = { TapoZone("America/Los_Angeles", "UTC-08:00") },
 ) = DeviceSetupOps(
 	platform = platform,
 	gateway = gateway,
@@ -141,6 +142,7 @@ private fun setupOps(
 		plug = { prefix -> plug?.join(prefix) },
 		camera = { prefix -> camera?.join(prefix) },
 		held = { platform.pending().map { it.credential } + vault() },
+		zone = zone,
 	),
 	waitMs = 20L,
 	gatewayEveryMs = 1L,
@@ -456,6 +458,14 @@ class DeviceSetupOpsTest {
 	}
 
 	@Test
+	fun `the phone's own zone is read in the camera's words, offset and all`() {
+		val losAngeles = java.util.TimeZone.getTimeZone("America/Los_Angeles")
+		assertEquals(TapoZone("America/Los_Angeles", "UTC-08:00"), phoneZone(losAngeles, at = 1_735_689_600_000L))
+		assertEquals(TapoZone("America/Los_Angeles", "UTC-07:00"), phoneZone(losAngeles, at = 1_751_328_000_000L))
+		assertEquals("UTC+05:30", phoneZone(java.util.TimeZone.getTimeZone("Asia/Kolkata"), at = 1_735_689_600_000L).offset)
+	}
+
+	@Test
 	fun `a fresh camera is read through its login, handed a credential held before its password changes, and added with it`() = runBlocking {
 		val rig = CameraRig()
 
@@ -472,6 +482,8 @@ class DeviceSetupOpsTest {
 		assertEquals(listOf(credential?.admin), rig.heldAtChange)
 		assertTrue(rig.camera.holds(credential!!.admin))
 		assertEquals(TAPO_MEDIA_USERNAME, credential.media?.username)
+		assertEquals("America/Los_Angeles", rig.camera.zoneId)
+		assertEquals("UTC-08:00", rig.camera.zoneOffset)
 		assertTrue(rig.platform.pending().isEmpty())
 	}
 
