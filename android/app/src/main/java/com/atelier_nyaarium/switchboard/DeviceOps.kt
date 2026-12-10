@@ -116,12 +116,12 @@ internal fun refusalLine(refusal: DeviceRefusal): String {
 		code.EXISTS -> "Already paired"
 		code.FULL -> "Device limit reached"
 		code.INVALID -> refusal.detail ?: "Not valid"
-		code.WRONG_DEVICE -> "That address answers a different plug"
+		code.WRONG_DEVICE -> "That address answers a different device"
 		code.NOT_SUPPORTED -> "Not supported on this device"
-		code.TOGGLE_UNKNOWN -> "Read the plug first"
-		code.UNREACHABLE -> "The plug did not answer"
+		code.TOGGLE_UNKNOWN -> "Read the device first"
+		code.UNREACHABLE -> "The device did not answer"
 		code.TIMEOUT -> if (unknown) "No answer in time" else "Took too long; nothing changed"
-		code.DEVICE_ERROR -> "The plug refused" + (refusal.detail?.let { " ($it)" } ?: "")
+		code.DEVICE_ERROR -> "The device refused" + (refusal.detail?.let { " ($it)" } ?: "")
 		code.WRITE_FAILED -> "Not saved"
 		code.DAEMON_AWAY -> "The host daemon is not running"
 		code.SCAN_FAILED -> "The scan could not run"
@@ -129,7 +129,7 @@ internal fun refusalLine(refusal: DeviceRefusal): String {
 		else -> refusal.code
 	}
 	val landed = refusal.landed?.let { "; ${it.done} of ${it.total} changes landed" } ?: ""
-	val changed = if (unknown) "; the plug may have changed" else ""
+	val changed = if (unknown) "; the device may have changed" else ""
 	return base + landed + changed
 }
 

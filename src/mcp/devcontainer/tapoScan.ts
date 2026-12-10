@@ -1,7 +1,7 @@
+import { generateKeyPairSync, randomBytes } from "node:crypto";
 import type { RemoteInfo } from "node:dgram";
 import { createSocket } from "node:dgram";
 import { networkInterfaces } from "node:os";
-import { decrypt, encrypt } from "../../gateway/devices/kasa/codec.js";
 import { type Ambient, processAmbient, type TimerHandle } from "../../shared/ambient.js";
 import { type HostTapoScanResult, HostTapoScanResultSchema } from "../../shared/host-op.js";
 import { DEVICE_MAX_RECORDS, DeviceCandidateSchema, normalizeDeviceMac } from "../../shared/schemasDevices.js";
@@ -10,8 +10,45 @@ const DISCOVERY_PORT = 20_002;
 const SCAN_WINDOW_MS = 4_000;
 const MAX_SCAN_DATAGRAM_BYTES = 4096;
 const MAX_SCAN_DATAGRAMS = 1024;
-/** The same legacy request the Kasa scan sends; Tapo answers it on 20002. */
-const DISCOVERY_REQUEST = encrypt(JSON.stringify({ system: { get_sysinfo: {} } }));
+const HEADER_BYTES = 16;
+const CRC_SEED = 0x5a6b7c8d;
+
+function crc32(bytes: Uint8Array): number {
+	let crc = 0xffffffff;
+	for (const byte of bytes) {
+		crc ^= byte;
+		for (let bit = 0; bit < 8; bit++) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
+	}
+	return (crc ^ 0xffffffff) >>> 0;
+}
+
+/** A camera answers only a request carrying a real public key. */
+export function tapoDiscoveryRequest(publicKeyPem: string, serial: number): Uint8Array {
+	const payload = Buffer.from(JSON.stringify({ params: { rsa_key: publicKeyPem } }), "utf8");
+	const packet = Buffer.alloc(HEADER_BYTES + payload.length);
+	packet.writeUInt8(2, 0);
+	packet.writeUInt8(0, 1);
+	packet.writeUInt16BE(1, 2);
+	packet.writeUInt16BE(payload.length, 4);
+	packet.writeUInt8(17, 6);
+	packet.writeUInt8(0, 7);
+	packet.writeUInt32BE(serial >>> 0, 8);
+	packet.writeUInt32BE(CRC_SEED, 12);
+	payload.copy(packet, HEADER_BYTES);
+	packet.writeUInt32BE(crc32(packet), 12);
+	return packet;
+}
+
+let heldKey: string | undefined;
+
+function processKey(): string {
+	heldKey ??= generateKeyPairSync("rsa", {
+		modulusLength: 2048,
+		publicKeyEncoding: { type: "spki", format: "pem" },
+		privateKeyEncoding: { type: "pkcs8", format: "pem" },
+	}).publicKey;
+	return heldKey;
+}
 
 export interface TapoNetworkInterface {
 	address: string;
@@ -36,6 +73,8 @@ export interface TapoScannerDeps {
 	interfaces?: () => TapoInterfaceList;
 	socketFactory?: () => TapoUdpSocket;
 	clock?: Pick<Ambient, "setTimer" | "clearTimer">;
+	publicKey?: () => string;
+	serial?: () => number;
 }
 
 function ipv4Parts(value: string): number[] | null {
@@ -77,10 +116,14 @@ function broadcastAddresses(interfaces: TapoInterfaceList): string[] {
 	return addresses;
 }
 
-/** The answer may be flat or wrapped in `result`. A Tapo plug stays unlisted until its driver exists. */
+/** A header, then JSON wrapped in `result`. A Tapo plug stays unlisted until its driver exists. */
 function candidateOf(message: Uint8Array, remote: Pick<RemoteInfo, "address">) {
 	try {
-		const decoded = JSON.parse(decrypt(message)) as Record<string, unknown>;
+		if (message.byteLength <= HEADER_BYTES) return null;
+		const decoded = JSON.parse(Buffer.from(message.subarray(HEADER_BYTES)).toString("utf8")) as Record<
+			string,
+			unknown
+		>;
 		const result = decoded.result;
 		const body =
 			result !== null && typeof result === "object" && !Array.isArray(result)
@@ -94,10 +137,10 @@ function candidateOf(message: Uint8Array, remote: Pick<RemoteInfo, "address">) {
 		const parsed = DeviceCandidateSchema.safeParse({
 			mac,
 			address: remote.address,
-			alias: model || "Tapo camera",
+			alias: (typeof body.device_name === "string" && body.device_name) || model || "Tapo camera",
 			model,
-			hardware: typeof body.hw_ver === "string" ? body.hw_ver : "",
-			firmware: typeof body.fw_ver === "string" ? body.fw_ver : "",
+			hardware: typeof body.hardware_version === "string" ? body.hardware_version : "",
+			firmware: typeof body.firmware_version === "string" ? body.firmware_version : "",
 			driver: "tapo",
 		});
 		return parsed.success ? parsed.data : null;
@@ -110,6 +153,8 @@ export function createTapoScanner(deps: TapoScannerDeps = {}): () => Promise<Hos
 	const listInterfaces = deps.interfaces ?? networkInterfaces;
 	const socketFactory = deps.socketFactory ?? (() => createSocket("udp4") as unknown as TapoUdpSocket);
 	const clock = deps.clock ?? processAmbient();
+	const publicKey = deps.publicKey ?? processKey;
+	const serial = deps.serial ?? (() => randomBytes(4).readUInt32BE(0));
 
 	return async () => {
 		let broadcasts: string[];
@@ -166,8 +211,9 @@ export function createTapoScanner(deps: TapoScannerDeps = {}): () => Promise<Hos
 						timer = clock.setTimer(() => finish({ candidates }), SCAN_WINDOW_MS);
 						socket.setBroadcast(true);
 						let failedSends = 0;
+						const request = tapoDiscoveryRequest(publicKey(), serial());
 						for (const address of broadcasts) {
-							socket.send(DISCOVERY_REQUEST, DISCOVERY_PORT, address, (error) => {
+							socket.send(request, DISCOVERY_PORT, address, (error) => {
 								if (error && ++failedSends === broadcasts.length) finish({ reason: "socket" });
 							});
 						}

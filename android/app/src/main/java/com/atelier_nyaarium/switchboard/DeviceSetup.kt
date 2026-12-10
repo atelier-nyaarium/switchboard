@@ -1,5 +1,6 @@
 package com.atelier_nyaarium.switchboard
 
+import com.atelier_nyaarium.switchboard.proto.DeviceCameraCredential
 import com.atelier_nyaarium.switchboard.proto.IntegrationSetup
 import com.atelier_nyaarium.switchboard.proto.IntegrationSetupProtocol
 import kotlinx.serialization.Serializable
@@ -128,6 +129,7 @@ internal enum class SetupSaid {
 	NOT_LISTED,
 	NOT_HELD,
 	NOT_HANDED,
+	STUCK,
 	WIFI_REFUSED,
 	NOT_SEEN,
 	NOT_ADDED,
@@ -163,8 +165,9 @@ internal fun setupSaidLine(said: SetupSaid, detail: String?, noun: String): Stri
 	SetupSaid.NOT_LISTED -> "The $noun no longer sees that network; nothing was changed"
 	SetupSaid.NOT_HELD -> "The phone could not save the $noun's new password; try again"
 	SetupSaid.NOT_HANDED -> "The $noun did not take the setup; hold its reset and try again"
+	SetupSaid.STUCK -> "The $noun is stuck on an earlier try; unplug it for ten seconds, then start over"
 	SetupSaid.WIFI_REFUSED -> "The $noun refused the WiFi; the password was probably wrong" + detail?.let { " ($it)" }.orEmpty()
-	SetupSaid.NOT_SEEN -> "The $noun was not found on your network. If its light blinks again, the password was wrong."
+	SetupSaid.NOT_SEEN -> "The $noun has not shown up on your network yet. If its light blinks again, it could not join: check the WiFi password."
 	SetupSaid.NOT_ADDED -> "The $noun joined your network, but the Gateway did not add it"
 }
 
@@ -179,6 +182,7 @@ internal fun setupWatches(run: SetupRun): Boolean = run.device != null && when (
 		SetupSaid.NOT_LISTED,
 		SetupSaid.NOT_HELD,
 		SetupSaid.NOT_HANDED,
+		SetupSaid.STUCK,
 		SetupSaid.WIFI_REFUSED,
 		-> false
 	}
@@ -210,6 +214,17 @@ internal data class SetupAccount(val username: String, val password: String)
 /** What a hand minted on the device; the Gateway must be given it. */
 @Serializable
 internal data class SetupCredential(val admin: String, val media: SetupAccount? = null)
+
+/** The title the Gateway seals a camera's credential under. */
+internal const val CAMERA_ENTRY_TITLE = "Tapo camera "
+
+/** Credentials stored cameras hold; a camera whose WiFi alone was reset still answers one. */
+internal fun vaultCameraCredentials(titles: Map<String, String?>, reveal: (String) -> String?): List<SetupCredential> =
+	titles.filterValues { it?.startsWith(CAMERA_ENTRY_TITLE) == true }.keys.mapNotNull { id ->
+		val value = reveal(id) ?: return@mapNotNull null
+		runIsolated { wireJson.decodeFromString(DeviceCameraCredential.serializer(), value) }.getOrNull()
+			?.let { SetupCredential(it.admin, it.media?.let { media -> SetupAccount(media.username, media.password) }) }
+	}
 
 /** A device a hand reached that its Gateway does not hold yet. */
 @Serializable
@@ -280,6 +295,9 @@ internal sealed interface Handed {
 	data class Refused(val detail: String) : Handed
 
 	data object Failed : Handed
+
+	/** An earlier join still holds the device; nothing changed. */
+	data object Stuck : Handed
 }
 
 /** One device on its own setup network, held until closed. */

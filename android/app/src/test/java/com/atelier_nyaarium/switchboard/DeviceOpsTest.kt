@@ -163,12 +163,12 @@ class DeviceOpsTest {
 	@Test
 	fun `a refusal reads by its code, its effect and what landed`() {
 		assertEquals("Took too long; nothing changed", refusalLine(refusal("timeout")))
-		assertEquals("No answer in time; the plug may have changed", refusalLine(refusal("timeout", effect = "unknown")))
+		assertEquals("No answer in time; the device may have changed", refusalLine(refusal("timeout", effect = "unknown")))
 		assertEquals(
-			"Not saved; 1 of 3 changes landed; the plug may have changed",
+			"Not saved; 1 of 3 changes landed; the device may have changed",
 			refusalLine(refusal("write_failed", effect = "unknown", landed = DeviceLanded(1L, 3L))),
 		)
-		assertEquals("The plug refused (err_code -3: busy)", refusalLine(refusal("device_error", detail = "err_code -3: busy")))
+		assertEquals("The device refused (err_code -3: busy)", refusalLine(refusal("device_error", detail = "err_code -3: busy")))
 	}
 
 	@Test

@@ -133,13 +133,14 @@ private fun setupOps(
 	gateway: SetupGateway,
 	plug: FakePlug? = null,
 	camera: SandboxTapoSetup? = null,
+	vault: () -> List<SetupCredential> = { emptyList() },
 ) = DeviceSetupOps(
 	platform = platform,
 	gateway = gateway,
 	driverOf = setupDrivers(
 		plug = { prefix -> plug?.join(prefix) },
 		camera = { prefix -> camera?.join(prefix) },
-		held = { platform.pending().map { it.credential } },
+		held = { platform.pending().map { it.credential } + vault() },
 	),
 	waitMs = 20L,
 	gatewayEveryMs = 1L,
@@ -153,14 +154,24 @@ private class PlugRig(memory: SetupMemory = SetupMemory(ssid = "Home", wifiEntry
 }
 
 /** The sandbox camera, speaking the real V3 crypto. */
-private class CameraRig(mac: String = CAM, paired: Boolean = false) {
+private class CameraRig(
+	mac: String = CAM,
+	paired: Boolean = false,
+	admin: String = TAPO_FACTORY_PASSWORD,
+	vault: List<SetupCredential> = emptyList(),
+) {
 	val platform = FakePlatform(SetupMemory(ssid = "Sandbox Home"))
 
 	/** What the phone held when the camera's password changed. */
 	val heldAtChange = mutableListOf<String?>()
-	val camera = SandboxTapoSetup(mac = mac, paceMs = 0L, onAdminChange = { heldAtChange += platform.pending().heldFor("g1", mac)?.admin })
+	val camera = SandboxTapoSetup(
+		mac = mac,
+		paceMs = 0L,
+		onAdminChange = { heldAtChange += platform.pending().heldFor("g1", mac)?.admin },
+		admin = admin,
+	)
 	val gateway = FakeGateway({ camera.joined() }, paired)
-	val setup = setupOps(platform, gateway, camera = camera)
+	val setup = setupOps(platform, gateway, camera = camera, vault = { vault })
 
 	suspend fun setUp(wifi: String = "wifi-password") {
 		setup.start("g1", cameraAsk)
@@ -492,7 +503,7 @@ class DeviceSetupOpsTest {
 	}
 
 	@Test
-	fun `a network the camera no longer sees, a refused login, or a phone that cannot keep the mint stops the hand with nothing changed`() = runBlocking {
+	fun `a network the camera no longer sees, a refused login, a stuck camera, or a phone that cannot keep the mint stops the hand with nothing changed`() = runBlocking {
 		val unlisted = CameraRig()
 		unlisted.setup.start("g1", cameraAsk)
 		unlisted.setup.pickHome(HomeNetwork("Gone", 4))
@@ -503,17 +514,23 @@ class DeviceSetupOpsTest {
 		unread.camera.loginRefuses = true
 		unread.setup.hand("Doorway", "wifi-password", null)
 
+		val stuck = CameraRig()
+		stuck.camera.stuck = true
+		stuck.setUp()
+
 		val unheld = CameraRig()
 		unheld.platform.holdFails = true
 		unheld.setUp()
 
-		val stopped = listOf(unlisted, unread, unheld).map { rig -> rig.setup.view.value!!.let { it.stage to it.said } }
+		val rigs = listOf(unlisted, unread, stuck, unheld)
+		val stopped = rigs.map { rig -> rig.setup.view.value!!.let { it.stage to it.said } }
 		assertEquals(
-			listOf(SetupSaid.NOT_LISTED, SetupSaid.NOT_READ, SetupSaid.NOT_HELD).map { SetupStage.FAILED to it },
+			listOf(SetupSaid.NOT_LISTED, SetupSaid.NOT_READ, SetupSaid.STUCK, SetupSaid.NOT_HELD).map { SetupStage.FAILED to it },
 			stopped,
 		)
-		assertEquals(listOf(0, 0, 0), listOf(unlisted, unread, unheld).map { it.camera.adminChanges })
-		assertTrue(listOf(unlisted, unread, unheld).all { it.gateway.added.isEmpty() && !setupWatches(it.setup.view.value!!) })
+		assertEquals(listOf(0, 0, 0, 0), rigs.map { it.camera.adminChanges })
+		assertTrue(stuck.platform.pending().isEmpty())
+		assertTrue(rigs.all { it.gateway.added.isEmpty() && !setupWatches(it.setup.view.value!!) })
 	}
 
 	@Test
@@ -575,6 +592,34 @@ class DeviceSetupOpsTest {
 		assertEquals(SetupStage.DONE, rig.setup.view.value?.stage)
 		assertEquals(kept, rig.gateway.added.single().credential)
 		assertTrue(rig.platform.pending().isEmpty())
+	}
+
+	@Test
+	fun `a camera whose WiFi alone was reset answers the vault's credential and is handed it unchanged`() = runBlocking {
+		val stored = SetupCredential("stored-admin", SetupAccount(TAPO_MEDIA_USERNAME, "stored-media"))
+		val rig = CameraRig(paired = true, admin = "stored-admin", vault = listOf(SetupCredential("other-admin"), stored))
+
+		rig.setUp()
+
+		assertEquals(SetupStage.DONE, rig.setup.view.value?.stage)
+		assertEquals(0, rig.camera.adminChanges)
+		assertEquals(stored.admin, rig.gateway.added.single().credential?.admin)
+	}
+
+	@Test
+	fun `vault credentials are read from camera entries alone`() {
+		val values = mapOf(
+			"cam" to """{"admin":"a1","media":{"username":"u","password":"p"}}""",
+			"broken" to "not json",
+			"wifi" to """{"admin":"never"}""",
+		)
+		val titles = mapOf("cam" to "${CAMERA_ENTRY_TITLE}aa:bb", "broken" to "${CAMERA_ENTRY_TITLE}cc:dd", "wifi" to "Home WiFi")
+		val revealed = mutableListOf<String>()
+
+		val read = vaultCameraCredentials(titles) { id -> values[id].also { revealed += id } }
+
+		assertEquals(listOf(SetupCredential("a1", SetupAccount("u", "p"))), read)
+		assertEquals(setOf("cam", "broken"), revealed.toSet())
 	}
 
 	@Test

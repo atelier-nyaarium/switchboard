@@ -357,6 +357,11 @@ private class TapoSetupSession(
 		val row = rows.find { it.ssid == hand.home.ssid }
 			?: runCatchingCancellable { homes() }.getOrNull().let { rows.find { it.ssid == hand.home.ssid } }
 			?: return Handed.Unlisted
+		// A join already accepted makes the camera ignore the next.
+		val status = runCatchingCancellable {
+			TapoSetupProtocol.connectStatusOf(link.post("/", TapoSetupProtocol.connectStatus(), emptyMap()))
+		}.getOrNull()
+		if (status == 1) return Handed.Stuck
 		val (first, password) = login(known()) ?: return Handed.NotRead
 		// A held credential the camera answers: its change already landed.
 		val landed = held().find { it.admin == password }

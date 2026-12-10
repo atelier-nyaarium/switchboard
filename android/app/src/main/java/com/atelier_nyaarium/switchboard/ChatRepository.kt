@@ -540,7 +540,10 @@ class ChatRepository(
 			driverOf = setupDrivers(
 				plug = { prefix -> phone?.joinPlug(prefix) ?: sandboxSetup.plug.join(prefix) },
 				camera = { prefix -> phone?.joinCamera(prefix) ?: sandboxSetup.camera.join(prefix) },
-				held = { platform.pending().map { it.credential } },
+				held = {
+					platform.pending().map { it.credential } +
+						vaultCameraCredentials(vaultOps.views().associate { it.id to it.publicTitle }, vaultOps::reveal)
+				},
 			),
 		)
 	}

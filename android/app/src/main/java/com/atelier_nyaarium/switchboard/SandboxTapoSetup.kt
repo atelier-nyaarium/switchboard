@@ -17,11 +17,12 @@ internal class SandboxTapoSetup(
 	private val mac: String = CAMERA_MAC,
 	private val paceMs: Long = 200L,
 	private val onAdminChange: () -> Unit = {},
+	admin: String = TAPO_FACTORY_PASSWORD,
 ) {
 	private var joining = false
 
 	/** The admin password's hash, as a change request carries it. */
-	private var hashed = TapoCrypto.sha256Hex(TAPO_FACTORY_PASSWORD)
+	private var hashed = TapoCrypto.sha256Hex(admin)
 	var joinDeclines = false
 
 	/** The camera refuses the join request, as a wrong password makes it. */
@@ -34,6 +35,9 @@ internal class SandboxTapoSetup(
 	var loginRefuses = false
 
 	var mediaRefuses = false
+
+	/** An earlier join still holds it. */
+	var stuck = false
 
 	var adminChanges = 0
 		private set
@@ -138,7 +142,7 @@ internal class SandboxTapoSetup(
 							"""{"ssid":"Sandbox Home","bssid":"58-07-F8-E8-91-64","auth":4,"encryption":3,"rssi":3},""" +
 							"""{"ssid":"Neighbor","bssid":"A8-70-5D-FF-6A-2B","auth":4,"encryption":3,"rssi":1}]}}},"error_code":0}"""
 					body.contains("\"getConnectStatus\"") ->
-						"""{"result":{"onboarding":{"get_connect_status":{"status":0}}},"error_code":0}"""
+						"""{"result":{"onboarding":{"get_connect_status":{"status":${if (stuck || joining) 1 else 0}}}},"error_code":0}"""
 					body.contains("\"connectAp\"") -> {
 						if (connectRefuses) {
 							"""{"error_code":-40101}"""

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { decrypt, encrypt } from "../gateway/devices/kasa/codec.js";
+import { encrypt } from "../gateway/devices/kasa/codec.js";
 import { createTapoScanner, type TapoInterfaceList, type TapoUdpSocket } from "../mcp/devcontainer/tapoScan.js";
 import type { TimerHandle } from "../shared/ambient.js";
 
@@ -80,21 +80,26 @@ const interfaces: TapoInterfaceList = {
 	wlan0: [{ address: "192.168.1.34", netmask: "255.255.255.0", family: "IPv4", internal: false }],
 };
 
-/** The flat 20002 shape Tapo devices answer the legacy discovery request with. */
+function framed(body: unknown): Uint8Array {
+	return Buffer.concat([Buffer.alloc(16, 2), Buffer.from(JSON.stringify(body), "utf8")]);
+}
+
+/** A header, then the answer wrapped in `result`. */
 function discovery(mac: string, deviceType = "SMART.IPCAMERA") {
-	return encrypt(
-		JSON.stringify({
+	return framed({
+		error_code: 0,
+		result: {
 			device_type: deviceType,
-			device_model: "C216(US) 1.0",
+			device_model: "C216",
+			device_name: "Front door",
 			device_id: "8021F78D7D223FBF",
 			mac,
-			hw_ver: "1.0",
-			fw_ver: "1.0.4 Build 250208",
+			hardware_version: "1.0",
+			firmware_version: "1.0.4 Build 250208",
 			ip: "192.168.1.50",
-			mgt_encrypt_schm: { encrypt_type: "KLAP", http_port: 80, lv: 2 },
 			factory_default: false,
-		}),
-	);
+		},
+	});
 }
 
 describe("Tapo discovery scan", () => {
@@ -105,12 +110,16 @@ describe("Tapo discovery scan", () => {
 			interfaces: () => interfaces,
 			socketFactory: () => socket,
 			clock: clock.clock,
+			publicKey: () => "PEM",
+			serial: () => 7,
 		});
 		const result = scan();
 
 		expect(socket.sent).toHaveLength(1);
 		expect(socket.sent[0]).toMatchObject({ port: 20_002, address: "192.168.1.255" });
-		expect(decrypt(socket.sent[0]!.message)).toBe(JSON.stringify({ system: { get_sysinfo: {} } }));
+		const sent = Buffer.from(socket.sent[0]!.message);
+		expect(JSON.parse(sent.subarray(16).toString("utf8"))).toEqual({ params: { rsa_key: "PEM" } });
+		expect(sent.readUInt16BE(4)).toBe(sent.length - 16);
 		socket.reply(discovery("AA-BB-CC-DD-EE-30"), "192.168.1.50");
 		clock.fire();
 		const answer = await result;
@@ -119,8 +128,8 @@ describe("Tapo discovery scan", () => {
 			{
 				mac: "aa:bb:cc:dd:ee:30",
 				address: "192.168.1.50",
-				alias: "C216(US) 1.0",
-				model: "C216(US) 1.0",
+				alias: "Front door",
+				model: "C216",
 				hardware: "1.0",
 				firmware: "1.0.4 Build 250208",
 				driver: "tapo",
@@ -145,36 +154,7 @@ describe("Tapo discovery scan", () => {
 		expect(answer.candidates).toEqual([]);
 	});
 
-	it("reads a camera answer wrapped in result", async () => {
-		const socket = new MemoryUdpSocket();
-		const clock = fakeClock();
-		const scan = createTapoScanner({
-			interfaces: () => interfaces,
-			socketFactory: () => socket,
-			clock: clock.clock,
-		});
-		const result = scan();
-		socket.reply(
-			encrypt(
-				JSON.stringify({
-					result: {
-						device_type: "SMART.IPCAMERA",
-						device_model: "C216",
-						mac: "AA-BB-CC-DD-EE-30",
-						hw_ver: "1.0",
-						fw_ver: "1.0.4",
-					},
-				}),
-			),
-			"192.168.1.50",
-		);
-		clock.fire();
-		const answer = await result;
-		if (!("candidates" in answer)) throw new Error("expected candidates");
-		expect(answer.candidates[0]).toMatchObject({ mac: "aa:bb:cc:dd:ee:30", driver: "tapo" });
-	});
-
-	it("ignores a datagram that is not the flat Tapo shape", async () => {
+	it("ignores a datagram that is not a Tapo answer", async () => {
 		const socket = new MemoryUdpSocket();
 		const clock = fakeClock();
 		const scan = createTapoScanner({

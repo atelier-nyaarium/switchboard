@@ -159,6 +159,7 @@ internal class DeviceSetupOps(
 				Handed.Unlisted -> fail(began, SetupSaid.NOT_LISTED)
 				is Handed.Refused -> fail(began, SetupSaid.WIFI_REFUSED, handed.detail)
 				Handed.Failed -> fail(began, SetupSaid.NOT_HANDED)
+				Handed.Stuck -> fail(began, SetupSaid.STUCK)
 				null -> fail(began, if (unheld) SetupSaid.NOT_HELD else SetupSaid.NOT_HANDED)
 			}
 		}
