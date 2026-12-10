@@ -118,6 +118,8 @@ const STEER_POLL_MS = 500;
 const STEER_WINDOW_MS = 10_000;
 const CATALOG_POLL_MS = 500;
 const CATALOG_READS_MAX = 30;
+/** A stage can hold for two reads. */
+const CATALOG_STABLE_READS = 6;
 // Below the driver's start and steer limits.
 const OPERATION_DEADLINE_MS = 60_000;
 // A turn that missed an accepted steer fails.
@@ -413,12 +415,14 @@ export async function startBridge(ports: BridgePorts): Promise<Bridge> {
 	/** A fresh server lists models in stages. */
 	const offeredModels = async (wanted?: string): Promise<Array<{ id: string }>> => {
 		let last = await readModels();
+		let stable = 1;
 		for (let read = 1; !catalogSettled && read < CATALOG_READS_MAX; read += 1) {
 			if (wanted && last.some((model) => model.id === wanted)) return last;
 			await ports.sleep(CATALOG_POLL_MS);
 			const next = await readModels();
 			const same = next.length === last.length && next.every((model, index) => model.id === last[index]?.id);
-			if (same && next.length > 0) catalogSettled = true;
+			stable = same && next.length > 0 ? stable + 1 : 1;
+			if (stable >= CATALOG_STABLE_READS) catalogSettled = true;
 			last = next;
 		}
 		return last;

@@ -175,7 +175,8 @@ describe("the OpenCode bridge", () => {
 	});
 
 	it("waits out a fresh server's catalog before refusing or listing", async () => {
-		const warming = [[], [{ id: "big-pickle", providerID: "opencode" }]];
+		const stage = [{ id: "big-pickle", providerID: "opencode" }];
+		const warming = [[], stage, stage, stage];
 		const opened = await rig({ warming });
 		expect(await open(opened)).toMatch(/^ses_sb[0-9a-f]+$/);
 
