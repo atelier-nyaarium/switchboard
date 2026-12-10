@@ -109,6 +109,14 @@ class DeviceRulesTest {
 	}
 
 	@Test
+	fun `a camera's lens reads as watching only when the camera said so`() {
+		assertEquals("Lens covered", cameraPrivacyLine(Protocol.Wire.DeviceState.ON))
+		assertEquals("Watching", cameraPrivacyLine(Protocol.Wire.DeviceState.OFF))
+		assertEquals(cameraPrivacyLine(Protocol.Wire.DeviceState.UNKNOWN), cameraPrivacyLine(Protocol.Wire.DeviceState.UNREACHABLE))
+		assertTrue(cameraPrivacyLine(Protocol.Wire.DeviceState.UNKNOWN) !in setOf("Lens covered", "Watching"))
+	}
+
+	@Test
 	fun `found devices are offered only beside a known list, and a write's reason outranks a read's`() {
 		val fan = DeviceCandidate("aa:bb:cc:dd:ee:02", "10.0.0.2", "Fan", "HS103", "3.0", "1.0.3")
 		val found = DevicesView(scan = ScanView.Found(listOf(fan)))

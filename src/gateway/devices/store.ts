@@ -5,6 +5,7 @@ import { createKeyedFifo } from "../../shared/keyed-fifo.js";
 import {
 	DEVICE_MAX_RECORDS,
 	DeviceAddFieldsSchema,
+	DeviceCameraAddFieldsSchema,
 	DeviceIdSchema,
 	DeviceIpv4Schema,
 	type DeviceRecord,
@@ -29,6 +30,9 @@ export interface SensorAdd {
 	radio: NonNullable<DeviceRecord["radio"]>;
 	definition?: string;
 }
+
+/** A camera's fields beside its id. */
+export type CameraFields = Omit<z.input<typeof DeviceCameraAddFieldsSchema>, "mac">;
 
 export interface DeviceStoreRefusal {
 	code: DeviceRefusalCode;
@@ -205,6 +209,54 @@ export function createDeviceStore(deps: DeviceStoreDeps) {
 		});
 	};
 
+	const addCamera = (request: z.input<typeof DeviceCameraAddFieldsSchema>): DeviceWriteResult => {
+		const nameRefusal = deviceNameRefusal(request.name);
+		if (nameRefusal) return { stored: false, code: "invalid", reason: nameRefusal };
+		const parsed = DeviceCameraAddFieldsSchema.safeParse(request);
+		if (!parsed.success) return { stored: false, code: "invalid", reason: "Invalid device" };
+		const { mac, name, address, credential } = parsed.data;
+		return insert({ id: mac, name, kind: "camera", driver: "tapo", address, credential });
+	};
+
+	/** A paired camera set up again. */
+	const replaceCamera = (id: string, fields: CameraFields): DeviceWriteResult => {
+		if (unreadHolds(id)) return { stored: false, code: "not_supported", reason: NEWER };
+		const current = held(id);
+		if (!current) return { stored: false, code: "not_found", reason: "no device with that id is stored" };
+		if (current.kind !== "camera") {
+			return { stored: false, code: "invalid", record: current, reason: "the device stored there is no camera" };
+		}
+		const nameRefusal = deviceNameRefusal(fields.name);
+		if (nameRefusal) return { stored: false, code: "invalid", record: current, reason: nameRefusal };
+		const parsed = DeviceCameraAddFieldsSchema.safeParse({ ...fields, mac: id });
+		if (!parsed.success) return { stored: false, code: "invalid", record: current, reason: "Invalid device" };
+		const { name, address, credential } = parsed.data;
+		if (current.address === address && current.name === name && current.credential === credential) {
+			return { stored: true, record: current };
+		}
+		if (current.revision >= REVISION_CEILING || snapshot.revision >= REVISION_CEILING) {
+			return {
+				stored: false,
+				code: "write_failed",
+				record: current,
+				reason: "this device has no revision left to write",
+			};
+		}
+		const record = frozen({ ...current, address, name, credential, revision: current.revision + 1 });
+		const refusal = deviceRefusal(record);
+		if (refusal) return { stored: false, code: "not_supported", record: current, reason: refusal };
+		if (
+			!commit(
+				snapshot.records.map((row) => (row.id === id ? record : row)),
+				snapshot.revision + 1,
+				id,
+			)
+		) {
+			return { stored: false, code: "write_failed", record: current, reason: "could not be written" };
+		}
+		return { stored: true, record: held(id) ?? record };
+	};
+
 	const rename = (id: string, name: string, baseRevision: number): DeviceWriteResult => {
 		if (unreadHolds(id)) return { stored: false, code: "not_supported", reason: NEWER };
 		const current = held(id);
@@ -289,7 +341,7 @@ export function createDeviceStore(deps: DeviceStoreDeps) {
 		if (unreadHolds(id)) return { changed: false, code: "not_supported", reason: NEWER };
 		const current = held(id);
 		if (!current) return { changed: false, code: "not_found", reason: "no device with that id is stored" };
-		if (current.kind !== "switch") {
+		if (current.kind === "sensor") {
 			return { changed: false, code: "not_supported", record: current, reason: "a sensor's address is its MAC" };
 		}
 		const parsedAddress = DeviceIpv4Schema.safeParse(address);
@@ -320,7 +372,7 @@ export function createDeviceStore(deps: DeviceStoreDeps) {
 
 	const perDevice = <T>(id: string, work: () => T | PromiseLike<T>): Promise<T> => fifo.run(id, work);
 
-	return { list, get, holds, add, addSensor, rename, remove, refreshAddress, perDevice };
+	return { list, get, holds, add, addSensor, addCamera, replaceCamera, rename, remove, refreshAddress, perDevice };
 }
 
 export function openDeviceStore(dataDir: string, options: DeviceStoreOpenOptions = {}) {

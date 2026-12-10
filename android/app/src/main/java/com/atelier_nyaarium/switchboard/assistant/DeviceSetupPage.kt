@@ -53,8 +53,13 @@ import com.atelier_nyaarium.switchboard.homeRows
 import com.atelier_nyaarium.switchboard.hostActivity
 import com.atelier_nyaarium.switchboard.routines.GrantSecretsSheet
 import com.atelier_nyaarium.switchboard.scrollThumb
+import com.atelier_nyaarium.switchboard.setupCancels
+import com.atelier_nyaarium.switchboard.setupDeviceOn
 import com.atelier_nyaarium.switchboard.setupPassword
+import com.atelier_nyaarium.switchboard.setupNoun
 import com.atelier_nyaarium.switchboard.setupReady
+import com.atelier_nyaarium.switchboard.setupSaidLine
+import com.atelier_nyaarium.switchboard.setupWatches
 import com.atelier_nyaarium.switchboard.vault.grantableOn
 import com.atelier_nyaarium.switchboard.wifiLine
 import com.atelier_nyaarium.switchboard.wifiListOpen
@@ -62,39 +67,62 @@ import kotlinx.coroutines.launch
 
 private val WIFI_LIST_HEIGHT = 240.dp
 
-/** Hands a fresh plug the home WiFi, then waits for it there. */
 @Composable
-internal fun PlugSetupPage(repo: ChatRepository, gatewayId: String, onDevice: (String) -> Unit, onBack: () -> Unit) {
-	val held by repo.plugSetupOps.view.collectAsState()
-	val run = held?.takeIf { it.gatewayId == gatewayId }
-	AssistantPageScaffold(run?.plug?.model ?: "New device", onBack) {
+internal fun DeviceSetupPage(repo: ChatRepository, gatewayId: String, onDevice: (String) -> Unit, onBack: () -> Unit) {
+	val held by repo.deviceSetupOps.view.collectAsState()
+	// The one run, whichever Gateway it serves.
+	val run = held
+	AssistantPageScaffold(run?.device?.model ?: "New device", onBack) {
 		when (run?.stage) {
-			null -> Unit
-			SetupStage.JOINING -> Text("Select your new device.", style = MaterialTheme.typography.bodyMedium)
+			null -> Text("Nothing is being set up.", style = MaterialTheme.typography.bodyMedium)
+			SetupStage.JOINING -> {
+				Text("Select your new ${setupNoun(run.ask.protocol)}.", style = MaterialTheme.typography.bodyMedium)
+				Text(
+					"Android will ask to join its network.",
+					style = MaterialTheme.typography.bodySmall,
+					color = MaterialTheme.colorScheme.onSurfaceVariant,
+				)
+				OutlinedButton(onClick = hapticClick { repo.deviceSetupOps.askAgain() }) { Text("Ask again") }
+			}
 			SetupStage.READY -> ReadyStep(repo, run)
-			SetupStage.HANDING -> Waiting("Sending your WiFi to ${run.name}")
+			SetupStage.HANDING -> Waiting("Setting up ${run.name}")
 			SetupStage.WAITING -> Waiting("Waiting for ${run.name} to join ${run.home?.ssid}")
 			SetupStage.ASK_PASSWORD -> AskPasswordStep(repo, run)
 			SetupStage.DONE -> {
 				Text("${run.name} is set up", style = MaterialTheme.typography.titleMedium)
-				run.deviceId?.let { id -> Button(onClick = hapticClick { onDevice(id) }) { Text("Open") } }
+				setupDeviceOn(run, gatewayId)?.let { id -> Button(onClick = hapticClick { onDevice(id) }) { Text("Open") } }
 			}
 			SetupStage.FAILED -> {
-				run.said?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+				SaidLine(run)
 				Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-					if (run.home != null) OutlinedButton(onClick = hapticClick { repo.command { plugSetupOps.watchAgain() } }) { Text("Keep waiting") }
-					OutlinedButton(onClick = hapticClick { repo.command { plugSetupOps.start(gatewayId, run.networkPrefix) } }) { Text("Start over") }
+					if (setupWatches(run)) KeepWaiting(repo)
+					OutlinedButton(onClick = hapticClick { repo.command { deviceSetupOps.start(run.gatewayId, run.ask) } }) { Text("Start over") }
 				}
 			}
 		}
-		if (run != null && run.stage != SetupStage.DONE) {
+		if (run != null && setupCancels(run.stage)) {
 			HorizontalDivider()
 			TextButton(onClick = hapticClick {
-				repo.plugSetupOps.cancel()
+				repo.deviceSetupOps.cancel()
 				onBack()
 			}) { Text("Cancel") }
 		}
 	}
+}
+
+@Composable
+private fun KeepWaiting(repo: ChatRepository) {
+	OutlinedButton(onClick = hapticClick { repo.command { deviceSetupOps.watchAgain() } }) { Text("Keep waiting") }
+}
+
+@Composable
+private fun SaidLine(run: SetupRun) {
+	val said = run.said ?: return
+	Text(
+		setupSaidLine(said, run.detail, setupNoun(run.ask.protocol)),
+		style = MaterialTheme.typography.bodyMedium,
+		color = MaterialTheme.colorScheme.error,
+	)
 }
 
 @Composable
@@ -107,20 +135,20 @@ private fun Waiting(line: String) {
 
 @Composable
 private fun ReadyStep(repo: ChatRepository, run: SetupRun) {
-	val plug = run.plug ?: return
+	val device = run.device ?: return
 	val activity = hostActivity()
 	val scope = rememberCoroutineScope()
-	var name by rememberSaveable(plug.mac) { mutableStateOf(run.name.orEmpty()) }
-	val memory = remember { repo.plugSetupOps.memory() }
+	var name by rememberSaveable(device.mac) { mutableStateOf(run.name.orEmpty()) }
+	val memory = remember { repo.deviceSetupOps.memory() }
 	var entry by remember { mutableStateOf(memory.wifiEntry) }
-	var source by rememberSaveable(plug.mac) { mutableStateOf(defaultSource(memory)) }
+	var source by rememberSaveable(device.mac) { mutableStateOf(defaultSource(memory)) }
 	var typed by remember { mutableStateOf("") }
 	var choosing by remember { mutableStateOf(false) }
-	var changing by rememberSaveable(plug.mac) { mutableStateOf(false) }
+	var changing by rememberSaveable(device.mac) { mutableStateOf(false) }
 	val entries = remember { repo.vaultOps.views() }
 	val offered = remember(entries) { entries.grantableOn(run.gatewayId) }
 
-	Text("${plug.model} · ${plug.mac}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+	Text("${device.model} · ${device.mac}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 	OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
 	val open = wifiListOpen(run, changing)
 	Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -141,7 +169,7 @@ private fun ReadyStep(repo: ChatRepository, run: SetupRun) {
 				Row(
 					Modifier.fillMaxWidth()
 						.selectable(row.picked, role = Role.RadioButton, onClick = hapticClick {
-							repo.plugSetupOps.pickHome(row.home)
+							repo.deviceSetupOps.pickHome(row.home)
 							changing = false
 						})
 						.padding(horizontal = 12.dp, vertical = 12.dp),
@@ -176,10 +204,10 @@ private fun ReadyStep(repo: ChatRepository, run: SetupRun) {
 		onClick = hapticClick {
 			scope.launch {
 				when (source) {
-					PasswordSource.TYPED -> repo.command { plugSetupOps.hand(name.trim(), typed, null) }
+					PasswordSource.TYPED -> repo.command { deviceSetupOps.hand(name.trim(), typed, null) }
 					PasswordSource.VAULT -> {
 						val password = setupPassword(entry) { id -> if (repo.vaultOps.ownerPresent(activity)) repo.vaultOps.reveal(id) else null }
-						if (password == null) source = PasswordSource.TYPED else repo.command { plugSetupOps.hand(name.trim(), password, entry) }
+						if (password == null) source = PasswordSource.TYPED else repo.command { deviceSetupOps.hand(name.trim(), password, entry) }
 					}
 				}
 			}
@@ -238,11 +266,17 @@ private fun PasswordField(value: String, onChange: (String) -> Unit) {
 @Composable
 private fun AskPasswordStep(repo: ChatRepository, run: SetupRun) {
 	var typed by remember { mutableStateOf("") }
-	run.said?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
-	Text("Password for ${run.home?.ssid}. You'll pick the plug's network again.", style = MaterialTheme.typography.labelLarge)
+	SaidLine(run)
+	Text(
+		"Password for ${run.home?.ssid}. You'll pick the ${setupNoun(run.ask.protocol)}'s network again.",
+		style = MaterialTheme.typography.labelLarge,
+	)
 	PasswordField(typed, onChange = { typed = it })
-	Button(
-		onClick = hapticClick { repo.command { plugSetupOps.hand(run.name.orEmpty(), typed, null) } },
-		enabled = typed.isNotEmpty(),
-	) { Text("Try again") }
+	Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+		Button(
+			onClick = hapticClick { repo.command { deviceSetupOps.hand(run.name.orEmpty(), typed, null) } },
+			enabled = typed.isNotEmpty(),
+		) { Text("Try again") }
+		if (setupWatches(run)) KeepWaiting(repo)
+	}
 }

@@ -42,8 +42,12 @@ import com.atelier_nyaarium.switchboard.DevicesView
 import com.atelier_nyaarium.switchboard.PageWork
 import com.atelier_nyaarium.switchboard.RemoveMenu
 import com.atelier_nyaarium.switchboard.ScanView
+import com.atelier_nyaarium.switchboard.foundFor
+import com.atelier_nyaarium.switchboard.setupAsk
 import com.atelier_nyaarium.switchboard.WorkKey
-import com.atelier_nyaarium.switchboard.addable
+import com.atelier_nyaarium.switchboard.addSettled
+import com.atelier_nyaarium.switchboard.heldFor
+import com.atelier_nyaarium.switchboard.scanned
 import com.atelier_nyaarium.switchboard.answerText
 import com.atelier_nyaarium.switchboard.busy
 import com.atelier_nyaarium.switchboard.catalogued
@@ -94,6 +98,7 @@ private fun ScanEntryPage(
 	onBack: () -> Unit,
 ) {
 	val views by repo.deviceOps.views.collectAsState()
+	val held by repo.deviceSetupOps.held.collectAsState()
 	val devices = views[gatewayId] ?: DevicesView()
 	var adding by remember(gatewayId) { mutableStateOf<DeviceCandidate?>(null) }
 	val reach = state.gateways.entry(gatewayId)?.let { state.gateways.reachable(gatewayId) to it.incarnation }
@@ -105,7 +110,7 @@ private fun ScanEntryPage(
 			integration.setup?.let { setup ->
 				Button(
 					onClick = hapticClick {
-						repo.command { plugSetupOps.start(gatewayId, setup.networkPrefix) }
+						repo.command { deviceSetupOps.open(gatewayId, setupAsk(setup)) }
 						onSetup()
 					},
 					modifier = Modifier.weight(1f),
@@ -127,7 +132,7 @@ private fun ScanEntryPage(
 			Text(scan.line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 		}
 		val pairedAnywhere = pairedAcross(state.gateways.ids().mapNotNull { views[it] })
-		val fresh = devices.addable().orEmpty().filter { it.mac !in pairedAnywhere }
+		val fresh = foundFor(integration.id, devices.scanned().orEmpty(), pairedAnywhere) { mac -> held.heldFor(gatewayId, mac) != null }
 		val paired = (devices.list as? DeviceListView.Listed)?.records.orEmpty().filter { it.driver == integration.id }
 		if (fresh.isNotEmpty() || paired.isNotEmpty()) HorizontalDivider()
 		for (candidate in fresh) {
@@ -153,14 +158,14 @@ private fun ScanEntryPage(
 
 	val candidate = adding
 	if (candidate != null) {
-		if (devices.paired(candidate.mac)) {
+		if (addSettled(devices.paired(candidate.mac), held.heldFor(gatewayId, candidate.mac) != null)) {
 			LaunchedEffect(candidate.mac) { adding = null }
 		} else {
 			AddDeviceDialog(
 				candidate,
 				busy = devices.busy(candidate.mac),
 				said = devices.saidOf(candidate.mac),
-				onAdd = { name -> repo.command { deviceOps.add(gatewayId, candidate, name) } },
+				onAdd = { name -> repo.command { deviceSetupOps.adopt(gatewayId, candidate, name) } },
 				onDismiss = { adding = null },
 			)
 		}

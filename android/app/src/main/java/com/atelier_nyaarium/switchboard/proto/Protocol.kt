@@ -552,11 +552,13 @@ object Protocol {
 		object DeviceKind {
 			const val SWITCH: String = "switch"
 			const val SENSOR: String = "sensor"
+			const val CAMERA: String = "camera"
 		}
 
 		object DeviceDriver {
 			const val KASA: String = "kasa"
 			const val GOVEE: String = "govee"
+			const val TAPO: String = "tapo"
 		}
 
 		object DeviceRadio {
@@ -1523,6 +1525,10 @@ sealed class ConsoleOp {
 		val definition: String? = null,
 		@EncodeDefault(EncodeDefault.Mode.NEVER)
 		val advert: DeviceAdvert? = null,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val driver: String? = null,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val credential: DeviceCameraCredential? = null,
 	) : ConsoleOp()
 
 	@Serializable
@@ -2318,6 +2324,8 @@ data class DeviceRecord(
 	val radio: String? = null,
 	@EncodeDefault(EncodeDefault.Mode.NEVER)
 	val definition: String? = null,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val credential: String? = null,
 	val revision: Long,
 )
 
@@ -2407,6 +2415,8 @@ data class DeviceCandidate(
 	val model: String,
 	val hardware: String,
 	val firmware: String,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val driver: String? = null,
 )
 
 @Serializable
@@ -2472,6 +2482,28 @@ sealed class ConsoleDeviceReadResult {
 	) : ConsoleDeviceReadResult()
 
 	@Serializable
+	@SerialName("camera")
+	data class Camera(
+		val state: DeviceLiveState,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val model: String? = null,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val firmware: String? = null,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val alias: String? = null,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val motion: Boolean? = null,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val person: Boolean? = null,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val alarm: Boolean? = null,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val sdCard: Boolean? = null,
+		@EncodeDefault(EncodeDefault.Mode.NEVER)
+		val lastAlarm: DeviceLastAlarm? = null,
+	) : ConsoleDeviceReadResult()
+
+	@Serializable
 	@SerialName("refused")
 	data class Refused(
 		val refusal: DeviceRefusal,
@@ -2493,6 +2525,7 @@ object ConsoleDeviceReadResultSerializer : KSerializer<ConsoleDeviceReadResult> 
 			when (kind) {
 				"ok" -> input.json.decodeFromJsonElement(ConsoleDeviceReadResult.Ok.serializer(), body)
 				"sensor" -> input.json.decodeFromJsonElement(ConsoleDeviceReadResult.Sensor.serializer(), body)
+				"camera" -> input.json.decodeFromJsonElement(ConsoleDeviceReadResult.Camera.serializer(), body)
 				"refused" -> input.json.decodeFromJsonElement(ConsoleDeviceReadResult.Refused.serializer(), body)
 				else -> ConsoleDeviceReadResult.Unknown(kind ?: "", raw)
 			}
@@ -2507,6 +2540,7 @@ object ConsoleDeviceReadResultSerializer : KSerializer<ConsoleDeviceReadResult> 
 		val element = when (value) {
 			is ConsoleDeviceReadResult.Ok -> tagged("ok", output.json.encodeToJsonElement(ConsoleDeviceReadResult.Ok.serializer(), value))
 			is ConsoleDeviceReadResult.Sensor -> tagged("sensor", output.json.encodeToJsonElement(ConsoleDeviceReadResult.Sensor.serializer(), value))
+			is ConsoleDeviceReadResult.Camera -> tagged("camera", output.json.encodeToJsonElement(ConsoleDeviceReadResult.Camera.serializer(), value))
 			is ConsoleDeviceReadResult.Refused -> tagged("refused", output.json.encodeToJsonElement(ConsoleDeviceReadResult.Refused.serializer(), value))
 			is ConsoleDeviceReadResult.Unknown -> value.raw
 		}
@@ -5578,6 +5612,19 @@ data class DeviceAdvert(
 )
 
 @Serializable
+data class DeviceCameraCredential(
+	val admin: String,
+	@EncodeDefault(EncodeDefault.Mode.NEVER)
+	val media: DeviceMediaAccount? = null,
+)
+
+@Serializable
+data class DeviceMediaAccount(
+	val username: String,
+	val password: String,
+)
+
+@Serializable
 data class McpConnection(
 	val name: String,
 	val url: String,
@@ -5798,6 +5845,12 @@ data class DeviceSensorPayload(
 	val services: List<String>,
 	val at: Long,
 	val radio: String,
+)
+
+@Serializable
+data class DeviceLastAlarm(
+	val type: String,
+	val at: Long,
 )
 
 @Serializable

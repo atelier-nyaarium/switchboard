@@ -85,6 +85,21 @@ internal fun deviceRecord(view: DevicesView, id: String): DeviceRecord? =
 
 internal fun DevicesView.liveOf(id: String): DeviceLive? = devices[id]?.live
 
+internal fun DevicesView.cameraOf(id: String): CameraHeld? = devices[id]?.camera
+
+/** What removing a wired device leaves behind. */
+internal fun removeDeviceLine(kind: String): String = when (kind) {
+	Protocol.Wire.DeviceKind.CAMERA -> "Switchboard stops reading it. The camera keeps its password, which stays in your vault."
+	else -> "Switchboard stops controlling it. Its own schedule stays on the device."
+}
+
+/** On means the lens is covered. */
+internal fun cameraPrivacyLine(state: String): String = when (state) {
+	Protocol.Wire.DeviceState.ON -> "Lens covered"
+	Protocol.Wire.DeviceState.OFF -> "Watching"
+	else -> "Not read"
+}
+
 internal fun DevicesView.detailOf(id: String): DeviceDetail? {
 	val plug = devices[id] ?: return null
 	val schedule = plug.schedule.held ?: return null
@@ -133,10 +148,15 @@ internal fun DevicesView.scheduleSavable(id: String): Boolean {
 	return !busy(id) && draft.savable && draft != scheduleDraftOf(held)
 }
 
-internal fun DevicesView.addable(): List<DeviceCandidate>? {
+/** Everything the last scan found, once the list says what is paired. */
+internal fun DevicesView.scanned(): List<DeviceCandidate>? {
 	val found = scan as? ScanView.Found ?: return null
-	val listed = list as? DeviceListView.Listed ?: return null
-	return unpaired(found.candidates, listed.records)
+	return found.candidates.takeIf { list is DeviceListView.Listed }
+}
+
+internal fun DevicesView.addable(): List<DeviceCandidate>? {
+	val found = scanned() ?: return null
+	return unpaired(found, (list as? DeviceListView.Listed)?.records.orEmpty())
 }
 
 internal fun DevicesView.paired(mac: String): Boolean = deviceRecord(this, mac) != null

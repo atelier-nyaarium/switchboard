@@ -163,7 +163,7 @@ internal fun AssistantPageHost(
 				onBack,
 			)
 		is ShellPage.Setup ->
-			PlugSetupPage(repo, page.gatewayId, onDevice = { onReplace(ShellPage.Device(page.gatewayId, it)) }, onBack)
+			DeviceSetupPage(repo, page.gatewayId, onDevice = { onReplace(ShellPage.Device(page.gatewayId, it)) }, onBack)
 		is ShellPage.Device -> AssistantDevicePage(repo, page.gatewayId, page.deviceId, onBack)
 		is ShellPage.Source -> {
 			val source = heldSource(state.gateways.assistantRead(page.gatewayId), page.sourceId)

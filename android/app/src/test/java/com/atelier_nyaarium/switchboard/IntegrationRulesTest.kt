@@ -1,6 +1,7 @@
 package com.atelier_nyaarium.switchboard
 
 import com.atelier_nyaarium.switchboard.proto.AssistantIntegration
+import com.atelier_nyaarium.switchboard.proto.DeviceCandidate
 import com.atelier_nyaarium.switchboard.proto.DeviceCapability
 import com.atelier_nyaarium.switchboard.proto.DeviceRecord
 import com.atelier_nyaarium.switchboard.proto.DeviceSettingPut
@@ -88,6 +89,25 @@ class IntegrationRulesTest {
 		assertNull(troubleLine(null))
 		assertEquals(listOf(DeviceCapability.SWITCH), capabilitiesOf(record.copy(driver = "acme")))
 		assertTrue(DeviceCapability.CLOUD in capabilitiesOf(record))
+	}
+
+	@Test
+	fun `a brand's page lists what a hand left something for, paired or not, and an unpaired driverless device on Kasa's`() {
+		fun found(mac: String, driver: String?) = DeviceCandidate(mac, "192.0.2.1", "", "model", "1.0", "1.0", driver)
+		val bare = found("aa:bb:cc:dd:ee:10", null)
+		val pairedBare = found("aa:bb:cc:dd:ee:11", null)
+		val held = found("aa:bb:cc:dd:ee:30", "tapo")
+		val unheld = found("aa:bb:cc:dd:ee:31", "tapo")
+		val pairedHeld = found("aa:bb:cc:dd:ee:32", "tapo")
+		val scan = DevicesView(scan = ScanView.Found(listOf(bare, pairedBare, held, unheld, pairedHeld)))
+		val all = scan.copy(list = DeviceListView.Listed(emptyList(), 1L)).scanned().orEmpty()
+		val paired = setOf(pairedBare.mac, pairedHeld.mac)
+		val holds = { mac: String -> mac == held.mac || mac == pairedHeld.mac }
+
+		assertNull(scan.scanned())
+		assertEquals(listOf(bare), foundFor("kasa", all, paired, holds))
+		assertEquals(listOf(held, pairedHeld), foundFor("tapo", all, paired, holds))
+		assertEquals(listOf(false, true, false), listOf(true to true, true to false, false to false).map { (p, h) -> addSettled(p, h) })
 	}
 
 	@Test

@@ -79,6 +79,7 @@ export const MAX_CONVERSATION_ID_LEN = 128;
 export type HostOp =
 	| { kind: "peek"; target: TmuxTarget }
 	| { kind: "kasaScan" }
+	| { kind: "tapoScan" }
 	| { kind: "bleScan" }
 	/** Read-only, daemon-bounded. */
 	| { kind: "bleListen"; windowMs: number }
@@ -165,6 +166,13 @@ export const HostKasaScanResultSchema = z.union([
 ]);
 
 export type HostKasaScanResult = z.infer<typeof HostKasaScanResultSchema>;
+
+export const HostTapoScanResultSchema = z.union([
+	z.object({ candidates: z.array(DeviceCandidateSchema).max(DEVICE_MAX_RECORDS) }).strict(),
+	z.object({ reason: z.enum(["no_interface", "socket"]) }).strict(),
+]);
+
+export type HostTapoScanResult = z.infer<typeof HostTapoScanResultSchema>;
 
 export const HOST_BLE_SCAN_MAX_DEVICES = 256;
 

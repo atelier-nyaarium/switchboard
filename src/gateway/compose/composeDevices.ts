@@ -33,11 +33,23 @@ import type { DeviceConsole } from "../console/consoleTypes.js";
 import type { DeviceVerb, SensorReads } from "../devices/driver.js";
 import { createHomeNetwork, type WifiNetworkRelay } from "../devices/homeNetwork.js";
 import { KASA_CONNECT_MS, type KasaTransport } from "../devices/kasa/transport.js";
-import { createDeviceRoad, Decline, type Outcome, type Plug, type Shape, type Slot, unwrap } from "../devices/road.js";
+import {
+	type CameraPlug,
+	createDeviceRoad,
+	Decline,
+	type Outcome,
+	type Plug,
+	type Shape,
+	type Slot,
+	unwrap,
+} from "../devices/road.js";
 import { createDeviceScan, type KasaScanRelay } from "../devices/scan.js";
 import { createSensorReadings } from "../devices/sensorReadings.js";
 import { assistantShape, consoleShape } from "../devices/shapes.js";
 import type { DeviceStore } from "../devices/store.js";
+import { type CameraVault, sealedCameraCredential } from "../devices/tapo/credential.js";
+import { cameraStateOf } from "../devices/tapo/tapoDriver.js";
+import type { TapoTransport } from "../devices/tapo/transport.js";
 
 const isSensorDriver = (family: string): family is DriverOf<"sensor"> =>
 	(DRIVER_KINDS as Record<string, string>)[family] === "sensor";
@@ -71,6 +83,9 @@ export interface DeviceStageDeps {
 	temperatureUnit?: () => TemperatureUnit;
 	sensors?: SensorReads;
 	sightings?: (mac: string) => Advert | null;
+	cameraVault?: CameraVault;
+	/** The camera transport seam; tests route a fake camera through it. */
+	tapoTransport?: TapoTransport;
 }
 
 export type SensorAnswer = Extract<DeviceConsoleResult<"device_read">, { kind: "sensor" }>;
@@ -283,14 +298,34 @@ export function composeDevices(deps: DeviceStageDeps): DeviceStage {
 			verb === "toggle" ? "toggles-relay" : "confirms-relay",
 		);
 
+	/** The camera read answer; the road resolved the credential. */
+	const cameraAnswer = async (camera: CameraPlug): Promise<DeviceConsoleResult<"device_read">> => {
+		const read = await camera.drive((ctx) => camera.driver.read(camera.record, camera.password, ctx));
+		return {
+			kind: "camera",
+			state: { state: cameraStateOf(read), readAt: read.readAt },
+			...(read.model === undefined ? {} : { model: read.model }),
+			...(read.firmware === undefined ? {} : { firmware: read.firmware }),
+			...(read.alias === undefined ? {} : { alias: read.alias }),
+			...(read.motion === undefined ? {} : { motion: read.motion }),
+			...(read.person === undefined ? {} : { person: read.person }),
+			...(read.alarm === undefined ? {} : { alarm: read.alarm }),
+			...(read.sdCard === undefined ? {} : { sdCard: read.sdCard }),
+			...(read.lastAlarm === undefined ? {} : { lastAlarm: read.lastAlarm }),
+		};
+	};
+
 	const bodies: Bodies = {
 		device_list: (surface, shape) =>
 			road.operation(BOUND_MS[surface], shape, async () => {
 				const bluetooth = runScan.bluetooth();
 				return { kind: "ok", ...road.reads.list(), ...(bluetooth === undefined ? {} : { bluetooth }) };
 			}),
-		device_read: (surface, shape, op) =>
-			bySensor(
+		device_read: (surface, shape, op) => {
+			if (road.reads.get(op.id)?.kind === "camera") {
+				return road.onCamera(BOUND_MS[surface], shape, op.id, cameraAnswer);
+			}
+			return bySensor(
 				surface,
 				shape,
 				op.id,
@@ -309,7 +344,8 @@ export function composeDevices(deps: DeviceStageDeps): DeviceStage {
 						...(settings.ok ? { settings: settings.value } : {}),
 					};
 				},
-			),
+			);
+		},
 		device_reading_post: async (_surface, shape, op) => {
 			const record = road.reads.get(op.id);
 			if (!record) return shape.decline({ kind: "refused", code: "not_found" });
@@ -359,6 +395,47 @@ export function composeDevices(deps: DeviceStageDeps): DeviceStage {
 				const refusal = deviceNameRefusal(op.name);
 				if (refusal) throw new Decline({ kind: "refused", code: "invalid", text: refusal });
 				if (op.radio !== undefined) return { kind: "ok", record: addSensor(slot, op, op.radio) };
+				if (op.driver === "tapo") {
+					if (op.address === undefined)
+						throw new Decline({ kind: "refused", code: "invalid", text: "a camera needs its address" });
+					if (op.credential === undefined)
+						throw new Decline({
+							kind: "refused",
+							code: "invalid",
+							text: "a camera needs its minted credential",
+						});
+					const current = slot.record;
+					if (current && current.kind !== "camera") {
+						throw new Decline({
+							kind: "refused",
+							code: "invalid",
+							text: "a device of another kind is stored at that id",
+							record: current,
+						});
+					}
+					await slot.identify(op.address, op.mac, op.credential.admin);
+					const vault = deps.cameraVault;
+					const sealed = sealedCameraCredential(op.credential);
+					// A repeat seals nothing new.
+					const held = current?.credential === undefined ? null : await vault?.open(current.credential);
+					const entry = held === sealed ? current?.credential : await vault?.seal(op.mac, sealed);
+					if (vault === undefined || entry === null || entry === undefined) {
+						throw new Decline({
+							kind: "refused",
+							code: "write_failed",
+							text: "the camera's credentials could not be sealed in the vault",
+						});
+					}
+					const fields = { address: op.address, name: op.name, credential: entry };
+					const written = current
+						? slot.write.replaceCamera(fields)
+						: slot.write.addCamera({ mac: op.mac, ...fields });
+					// One credential stays granted.
+					const rotated = current?.credential !== entry;
+					if (!written.ok && rotated) vault.release(entry);
+					if (written.ok && rotated && current?.credential !== undefined) vault.release(current.credential);
+					return { kind: "ok", record: unwrap(written) };
+				}
 				if (op.address === undefined)
 					throw new Decline({ kind: "refused", code: "invalid", text: "a switch needs its address" });
 				const current = slot.record;
@@ -396,7 +473,9 @@ export function composeDevices(deps: DeviceStageDeps): DeviceStage {
 			),
 		device_remove: (surface, shape, op) =>
 			road.onSlot(BOUND_MS[surface], shape, op.id, async (slot) => {
+				const credential = slot.record?.kind === "camera" ? slot.record.credential : undefined;
 				unwrap(slot.write.remove(op.revision));
+				if (credential !== undefined) deps.cameraVault?.release(credential);
 				return { kind: "ok" };
 			}),
 		device_set: (surface, shape, op) =>
@@ -448,6 +527,40 @@ export function composeDevices(deps: DeviceStageDeps): DeviceStage {
 							revision,
 							...(heardAt === undefined ? {} : { heardAt }),
 							...(stale === undefined ? {} : { stale }),
+						};
+					}
+					if (record.kind === "camera") {
+						const outcome = await op.camera(
+							record.id,
+							async (camera) => {
+								const read = await camera.drive((ctx) =>
+									camera.driver.read(camera.record, camera.password, ctx),
+								);
+								return {
+									record: camera.record,
+									state: cameraStateOf(read),
+								};
+							},
+							{ bound: DEVICE_READ_WAIT_MS },
+						);
+						if (!outcome.ok && outcome.why.kind === "refused") return null;
+						const unreachable =
+							!outcome.ok &&
+							outcome.why.kind === "failed" &&
+							(outcome.why.failure.kind === "unreachable" || outcome.why.failure.kind === "wrong_device");
+						const { id, name, kind, driver, revision } = outcome.ok ? outcome.value.record : record;
+						return {
+							id,
+							name,
+							kind,
+							driver,
+							revision,
+							state: outcome.ok
+								? outcome.value.state
+								: unreachable
+									? ("unreachable" as const)
+									: ("unknown" as const),
+							capabilities: [...deviceCapabilitiesOf(driver)],
 						};
 					}
 					const outcome = await op.plug(

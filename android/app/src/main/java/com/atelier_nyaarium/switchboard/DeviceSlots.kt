@@ -59,6 +59,8 @@ internal data class SettingsHeld(val held: DeviceSettings? = null, val readAt: L
 
 internal data class SensorHeld(val read: ConsoleDeviceReadResult.Sensor? = null, val failed: String? = null)
 
+internal data class CameraHeld(val read: ConsoleDeviceReadResult.Camera? = null, val failed: String? = null)
+
 internal data class HeldDevice(
 	val incarnation: Long,
 	/** Kind when first listed. */
@@ -67,6 +69,7 @@ internal data class HeldDevice(
 	val schedule: ScheduleHeld = ScheduleHeld(),
 	val settings: SettingsHeld = SettingsHeld(),
 	val sensor: SensorHeld = SensorHeld(),
+	val camera: CameraHeld = CameraHeld(),
 )
 
 internal data class Work(val busy: Boolean = false, val said: String? = null)
@@ -130,6 +133,12 @@ internal sealed interface DeviceSlot<S> : Slot<DevicesView, S> {
 
 		override fun write(view: DevicesView, part: SensorHeld) = view.withDevice(id, incarnation) { copy(sensor = part) }
 	}
+
+	data class Camera(override val id: String, override val incarnation: Long) : OfDevice<CameraHeld> {
+		override fun read(view: DevicesView) = view.devices[id]?.camera ?: CameraHeld()
+
+		override fun write(view: DevicesView, part: CameraHeld) = view.withDevice(id, incarnation) { copy(camera = part) }
+	}
 }
 
 private inline fun DevicesView.withDevice(id: String, incarnation: Long, change: HeldDevice.() -> HeldDevice): DevicesView {
@@ -171,6 +180,7 @@ internal fun DeviceLive?.afterRead(answer: DeviceAnswer<ConsoleDeviceReadResult>
 	when (answer) {
 		is DeviceAnswer.Answered -> when (val value = answer.value) {
 			is ConsoleDeviceReadResult.Ok -> DeviceLive(value.state.state)
+			is ConsoleDeviceReadResult.Camera -> DeviceLive(value.state.state)
 			is ConsoleDeviceReadResult.Refused -> failedWith(refusalLine(value.refusal))
 			is ConsoleDeviceReadResult.Sensor, is ConsoleDeviceReadResult.Unknown -> failedWith(NEWER_APP)
 		}
@@ -186,6 +196,7 @@ internal fun ScheduleHeld.afterRead(answer: DeviceAnswer<ConsoleDeviceReadResult
 				failed = null,
 			)
 			is ConsoleDeviceReadResult.Refused -> copy(failed = refusalLine(value.refusal))
+			is ConsoleDeviceReadResult.Camera -> this
 			is ConsoleDeviceReadResult.Sensor, is ConsoleDeviceReadResult.Unknown -> copy(failed = NEWER_APP)
 		}
 		DeviceAnswer.Declined, DeviceAnswer.Unreachable -> copy(failed = answer.unansweredLine())
@@ -195,7 +206,11 @@ internal fun SettingsHeld.afterRead(answer: DeviceAnswer<ConsoleDeviceReadResult
 	when (answer) {
 		is DeviceAnswer.Answered -> when (val value = answer.value) {
 			is ConsoleDeviceReadResult.Ok -> copy(held = value.settings, readAt = value.state.readAt)
-			is ConsoleDeviceReadResult.Refused, is ConsoleDeviceReadResult.Sensor, is ConsoleDeviceReadResult.Unknown -> this
+			is ConsoleDeviceReadResult.Refused,
+			is ConsoleDeviceReadResult.Sensor,
+			is ConsoleDeviceReadResult.Camera,
+			is ConsoleDeviceReadResult.Unknown,
+			-> this
 		}
 		DeviceAnswer.Declined, DeviceAnswer.Unreachable -> this
 	}
@@ -206,7 +221,23 @@ internal fun SensorHeld.afterRead(answer: DeviceAnswer<ConsoleDeviceReadResult>)
 		is DeviceAnswer.Answered -> when (val value = answer.value) {
 			is ConsoleDeviceReadResult.Sensor -> SensorHeld(read = value)
 			is ConsoleDeviceReadResult.Refused -> copy(failed = refusalLine(value.refusal))
-			is ConsoleDeviceReadResult.Ok, is ConsoleDeviceReadResult.Unknown -> copy(failed = NEWER_APP)
+			is ConsoleDeviceReadResult.Ok,
+			is ConsoleDeviceReadResult.Camera,
+			is ConsoleDeviceReadResult.Unknown,
+			-> copy(failed = NEWER_APP)
+		}
+		DeviceAnswer.Declined, DeviceAnswer.Unreachable -> copy(failed = answer.unansweredLine())
+	}
+
+internal fun CameraHeld.afterRead(answer: DeviceAnswer<ConsoleDeviceReadResult>): CameraHeld =
+	when (answer) {
+		is DeviceAnswer.Answered -> when (val value = answer.value) {
+			is ConsoleDeviceReadResult.Camera -> CameraHeld(read = value)
+			is ConsoleDeviceReadResult.Refused -> copy(failed = refusalLine(value.refusal))
+			is ConsoleDeviceReadResult.Ok,
+			is ConsoleDeviceReadResult.Sensor,
+			is ConsoleDeviceReadResult.Unknown,
+			-> copy(failed = NEWER_APP)
 		}
 		DeviceAnswer.Declined, DeviceAnswer.Unreachable -> copy(failed = answer.unansweredLine())
 	}

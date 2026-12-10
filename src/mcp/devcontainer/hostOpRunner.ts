@@ -13,6 +13,7 @@ import {
 	type HostPeekResult,
 	type HostPurgeOp,
 	type HostReadSkillResult,
+	type HostTapoScanResult,
 	type HostWifiNetworkResult,
 	type LegacyCreateSessionOp,
 	type ListedThread,
@@ -52,6 +53,7 @@ export interface TmuxOps {
 	listDirs: (path: string, spawn?: string) => Promise<HostListDirsResult>;
 	readSkill: (target: AgentExecutionTarget, path: string) => Promise<HostReadSkillResult>;
 	kasaScan: () => Promise<HostKasaScanResult>;
+	tapoScan?: () => Promise<HostTapoScanResult>;
 	bleScan?: () => Promise<HostBleScanResult>;
 	bleListen?: (windowMs: number) => Promise<HostBleScanResult>;
 	restartBluetooth?: (password: string) => Promise<HostRestartBluetoothResult>;
@@ -155,6 +157,7 @@ export function createHostOpRunner(ops: TmuxOps, opts: { minPeekIntervalMs?: num
 	async function run(op: DaemonHostOp): Promise<unknown> {
 		if (op.kind === "peek") return runPeek(op.target);
 		if (op.kind === "kasaScan") return ops.kasaScan();
+		if (op.kind === "tapoScan") return ops.tapoScan ? ops.tapoScan() : { candidates: [] };
 		if (op.kind === "bleScan") return ops.bleScan ? ops.bleScan() : { reason: "no_radio" };
 		if (op.kind === "bleListen") return ops.bleListen ? ops.bleListen(op.windowMs) : { reason: "no_radio" };
 		if (op.kind === "wifiNetwork") return ops.wifiNetwork();

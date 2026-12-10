@@ -5,6 +5,7 @@ import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceListResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceReadResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceRemoveResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceRenameResult
+import com.atelier_nyaarium.switchboard.proto.DeviceCameraCredential
 import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceHomeNetworkResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceScanResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceSchedulePutResult
@@ -56,6 +57,18 @@ internal class ConsoleDeviceGateway(private val client: ConsoleClient) : DeviceG
 	) = client.deviceCall(
 		gatewayId,
 		ConsoleOp.DeviceAdd(mac = mac, name = name, radio = radio, definition = definition, advert = advert),
+		ConsoleDeviceAddResult.serializer(),
+	)
+
+	override suspend fun addCamera(
+		gatewayId: String,
+		mac: String,
+		address: String,
+		name: String,
+		credential: DeviceCameraCredential,
+	) = client.deviceCall(
+		gatewayId,
+		ConsoleOp.DeviceAdd(mac = mac, address = address, name = name, driver = "tapo", credential = credential),
 		ConsoleDeviceAddResult.serializer(),
 	)
 

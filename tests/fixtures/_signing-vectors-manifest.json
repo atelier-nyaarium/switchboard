@@ -37,6 +37,7 @@
 		"step-path",
 		"switch-cases",
 		"sync-cursor",
+		"tapo-transport",
 		"transport-request",
 		"versioned-list",
 		"versioned-slot",

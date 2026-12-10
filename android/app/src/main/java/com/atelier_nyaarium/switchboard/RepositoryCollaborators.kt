@@ -240,7 +240,9 @@ internal class ChatRepositoryDeviceHost(
 	private val repo: ChatRepository,
 	override val generation: ProvisionFence,
 ) : DeviceHost {
-	private val sandbox by lazy { SandboxDeviceGateway(setUp = { repo.sandboxPlugSetup.joined() }) }
+	private val sandbox by lazy {
+		SandboxDeviceGateway(setUp = { repo.sandboxSetup.plug.joined() }, setUpCamera = { repo.sandboxSetup.camera.joined() })
+	}
 
 	override val gateway: DeviceGateway? get() =
 		if (isSandbox) sandbox else repo.clientOrNull()?.let(::ConsoleDeviceGateway)

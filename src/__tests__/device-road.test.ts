@@ -453,22 +453,24 @@ describe("device road", () => {
 			dataDir,
 			ambient,
 			transport,
-			relayToHost: async () =>
-				({
-					ok: true,
-					result: {
-						candidates: [
-							{
-								mac: MAC,
-								address: "10.0.0.2",
-								alias: "Lamp",
-								model: "HS103",
-								hardware: "3.0",
-								firmware: "1.0.3",
+			relayToHost: async (op) =>
+				(op.kind === "kasaScan"
+					? {
+							ok: true,
+							result: {
+								candidates: [
+									{
+										mac: MAC,
+										address: "10.0.0.2",
+										alias: "Lamp",
+										model: "HS103",
+										hardware: "3.0",
+										firmware: "1.0.3",
+									},
+								],
 							},
-						],
-					},
-				}) as never,
+						}
+					: { ok: true, result: { candidates: [] } }) as never,
 		});
 		try {
 			await stage.console({ kind: "device_add", mac: MAC, address: "10.0.0.1", name: "Lamp" });

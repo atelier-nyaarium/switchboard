@@ -529,12 +529,21 @@ class ChatRepository(
 		}
 	}
 
-	internal val sandboxPlugSetup by lazy { SandboxPlugSetup() }
+	internal val sandboxSetup by lazy { SandboxSetup() }
 
-	internal val plugSetupOps = PlugSetupOps(
-		platform = if (isSandbox) sandboxPlugSetup else AndroidPlugSetupPlatform(applicationContext),
-		gateway = DeviceSetupGateway(deviceOps),
-	)
+	internal val deviceSetupOps = run {
+		val phone = if (isSandbox) null else AndroidPlugSetupPlatform(applicationContext)
+		val platform: SetupPlatform = phone ?: sandboxSetup
+		DeviceSetupOps(
+			platform = platform,
+			gateway = DeviceSetupGateway(deviceOps),
+			driverOf = setupDrivers(
+				plug = { prefix -> phone?.joinPlug(prefix) ?: sandboxSetup.plug.join(prefix) },
+				camera = { prefix -> phone?.joinCamera(prefix) ?: sandboxSetup.camera.join(prefix) },
+				held = { platform.pending().map { it.credential } },
+			),
+		)
+	}
 	internal val assistantOps = AssistantOps(state = _state, host = ChatRepositoryAssistantHost(this))
 	internal val assistantSendOps = com.atelier_nyaarium.switchboard.assistant.AssistantSendOps(_state, assistantSends) { gatewayId, op ->
 		clientOrNull()?.sendValueAnswer(gatewayId, op) ?: ConsoleClient.ValueAnswer.Unreachable

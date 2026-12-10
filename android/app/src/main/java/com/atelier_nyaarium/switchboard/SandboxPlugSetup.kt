@@ -3,9 +3,46 @@ package com.atelier_nyaarium.switchboard
 import com.atelier_nyaarium.switchboard.proto.DeviceCandidate
 import kotlinx.coroutines.delay
 
-/** The emulator's plug in setup mode; the first password it is handed is wrong. */
-internal class SandboxPlugSetup : PlugSetupPlatform {
+/** The emulator's phone half of setup, with its plug and its camera. */
+internal class SandboxSetup : SetupPlatform {
 	private var memory = SetupMemory()
+	private val store = PendingStore(object : PendingCells {
+		private var saved: String? = null
+
+		override fun list(): String? = saved
+
+		override fun legacy(): SetupCredential? = null
+
+		override fun write(list: String, clearLegacy: Boolean): Boolean {
+			saved = list
+			return true
+		}
+	})
+
+	val plug = SandboxPlugSetup()
+	val camera = SandboxTapoSetup()
+
+	override fun memory(): SetupMemory = memory
+
+	override fun remember(memory: SetupMemory) {
+		this.memory = memory
+	}
+
+	override fun heard(): List<HeardNetwork> = listOf(
+		HeardNetwork("Sandbox Home", 2437, -48, ageMs = 2_000),
+		HeardNetwork("Sandbox Home", 5180, -40, ageMs = 2_000),
+		HeardNetwork("Neighbor", 2412, -78, ageMs = 2_000),
+	)
+
+	override fun pending(): List<PendingSetup> = store.pending()
+
+	override fun hold(pending: PendingSetup) = store.hold(pending)
+
+	override fun drop(mac: String) = store.drop(mac)
+}
+
+/** The emulator's plug in setup mode; the first password it is handed is wrong. */
+internal class SandboxPlugSetup {
 	private var handed = 0
 	private var joining = false
 	private var alias = ""
@@ -20,7 +57,7 @@ internal class SandboxPlugSetup : PlugSetupPlatform {
 		firmware = "1.0.3",
 	)
 
-	override suspend fun join(networkPrefix: String): PlugLink? {
+	suspend fun join(networkPrefix: String): PlugLink? {
 		delay(600)
 		if (joining) return null
 		return object : PlugLink {
@@ -47,18 +84,6 @@ internal class SandboxPlugSetup : PlugSetupPlatform {
 			override fun close() = Unit
 		}
 	}
-
-	override fun memory(): SetupMemory = memory
-
-	override fun remember(memory: SetupMemory) {
-		this.memory = memory
-	}
-
-	override fun heard(): List<HeardNetwork> = listOf(
-		HeardNetwork("Sandbox Home", 2437, -48, ageMs = 2_000),
-		HeardNetwork("Sandbox Home", 5180, -40, ageMs = 2_000),
-		HeardNetwork("Neighbor", 2412, -78, ageMs = 2_000),
-	)
 
 	companion object {
 		const val SETUP_MAC = "aa:bb:cc:dd:ee:20"

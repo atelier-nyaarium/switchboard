@@ -557,6 +557,30 @@ export function composeGateway(deps: GatewayDeps): GatewayGraph {
 		relayToHost: host.relayToHost,
 		temperatureUnit: assistant.temperatureUnit,
 		...(deps.kasaTransport === undefined ? {} : { transport: deps.kasaTransport }),
+		cameraVault: {
+			open: async (entry) => {
+				if (vault === undefined) return null;
+				const release = await vault.readForService("tapo", entry);
+				return release.kind === "released" ? release.value : null;
+			},
+			seal: async (mac, value) => {
+				if (vault === undefined) return null;
+				const id = await vault.sealServiceEntry({
+					publicTitle: `Tapo camera ${mac}`,
+					publicDescription: "Minted by camera setup: the local admin password and the media account.",
+					value,
+				});
+				if (id === null) return null;
+				const held = vault.setServiceGrants("tapo", [...vault.serviceGrants("tapo"), id]);
+				return held.includes(id) ? id : null;
+			},
+			release: (entry) => {
+				if (vault === undefined) return;
+				const held = vault.serviceGrants("tapo");
+				const kept = held.filter((id) => id !== entry);
+				if (kept.length !== held.length) vault.setServiceGrants("tapo", kept);
+			},
+		},
 		onChanged: () => {
 			host.pushDeviceWatch();
 			fields?.typesChanged();

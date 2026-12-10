@@ -78,6 +78,7 @@ describe("Gateway device stage", () => {
 			transport: loopbackTransport(plug.port),
 			relayToHost: async (op) => {
 				scanKinds.push(op.kind);
+				if (op.kind !== "kasaScan") return { ok: true, result: { candidates: [] } } as never;
 				return {
 					ok: true,
 					result: {
@@ -662,22 +663,24 @@ describe("Gateway device stage", () => {
 			dataDir,
 			ambient: fakeAmbient(),
 			transport: loopbackTransport(plug.port),
-			relayToHost: async () =>
-				({
-					ok: true,
-					result: {
-						candidates: [
-							{
-								mac: "aa:bb:cc:dd:ee:ff",
-								address: "127.0.0.2",
-								alias: "Lamp",
-								model: "HS103",
-								hardware: "3.0",
-								firmware: "1.0.3",
+			relayToHost: async (op) =>
+				(op.kind === "kasaScan"
+					? {
+							ok: true,
+							result: {
+								candidates: [
+									{
+										mac: "aa:bb:cc:dd:ee:ff",
+										address: "127.0.0.2",
+										alias: "Lamp",
+										model: "HS103",
+										hardware: "3.0",
+										firmware: "1.0.3",
+									},
+								],
 							},
-						],
-					},
-				}) as never,
+						}
+					: { ok: true, result: { candidates: [] } }) as never,
 		});
 		try {
 			await stage.console(addLamp);
@@ -705,22 +708,24 @@ describe("Gateway device stage", () => {
 			ambient: fakeAmbient(),
 			deviceStore: memoryDeviceStore(2),
 			transport: loopbackTransport(plug.port),
-			relayToHost: async () =>
-				({
-					ok: true,
-					result: {
-						candidates: [
-							{
-								mac: "aa:bb:cc:dd:ee:ff",
-								address: "127.0.0.2",
-								alias: "Lamp",
-								model: "HS103",
-								hardware: "3.0",
-								firmware: "1.0.3",
+			relayToHost: async (op) =>
+				(op.kind === "kasaScan"
+					? {
+							ok: true,
+							result: {
+								candidates: [
+									{
+										mac: "aa:bb:cc:dd:ee:ff",
+										address: "127.0.0.2",
+										alias: "Lamp",
+										model: "HS103",
+										hardware: "3.0",
+										firmware: "1.0.3",
+									},
+								],
 							},
-						],
-					},
-				}) as never,
+						}
+					: { ok: true, result: { candidates: [] } }) as never,
 		});
 		try {
 			await stage.console(addLamp);
@@ -1163,22 +1168,24 @@ describe("Gateway device stage", () => {
 			dataDir,
 			ambient,
 			transport,
-			relayToHost: async () =>
-				({
-					ok: true,
-					result: {
-						candidates: [
-							{
-								mac: "aa:bb:cc:dd:ee:ff",
-								address: "10.0.0.2",
-								alias: "Lamp",
-								model: "HS103",
-								hardware: "3.0",
-								firmware: "1.0.3",
+			relayToHost: async (op) =>
+				(op.kind === "kasaScan"
+					? {
+							ok: true,
+							result: {
+								candidates: [
+									{
+										mac: "aa:bb:cc:dd:ee:ff",
+										address: "10.0.0.2",
+										alias: "Lamp",
+										model: "HS103",
+										hardware: "3.0",
+										firmware: "1.0.3",
+									},
+								],
 							},
-						],
-					},
-				}) as never,
+						}
+					: { ok: true, result: { candidates: [] } }) as never,
 		});
 		try {
 			await stage.console({ ...addLamp, address: "10.0.0.1" });

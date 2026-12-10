@@ -26,6 +26,12 @@ export interface SkewWindow {
 const UNSEEN = "a writer's build could not be read when its date passed";
 
 export const SKEW_WINDOWS = {
+	"setup-global-mint": {
+		closes: "2026-12-23",
+		from: ["phone"],
+		in: ["phone"],
+		ends: "Delete `legacyMint` and its two preference keys.",
+	},
 	"harness-unnamed": {
 		closes: "2026-12-10",
 		from: ["phone", "plugin", "daemon", "gateway"],

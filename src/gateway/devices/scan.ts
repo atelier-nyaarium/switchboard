@@ -1,14 +1,16 @@
 import type { z } from "zod";
 import { familyOf } from "../../shared/ble-recognition.js";
 import type { HostOp, HostOpResult } from "../../shared/host-op.js";
-import { HostBleScanResultSchema, HostKasaScanResultSchema } from "../../shared/host-op.js";
+import { HostBleScanResultSchema, HostKasaScanResultSchema, HostTapoScanResultSchema } from "../../shared/host-op.js";
 import {
 	DEVICE_MAX_RECORDS,
 	type DeviceCandidateSchema,
 	type DeviceNearbySchema,
 } from "../../shared/schemasDevices.js";
 
-export type KasaScanRelay = (op: Extract<HostOp, { kind: "kasaScan" | "bleScan" }>) => Promise<HostOpResult>;
+export type KasaScanRelay = (
+	op: Extract<HostOp, { kind: "kasaScan" | "tapoScan" | "bleScan" }>,
+) => Promise<HostOpResult>;
 
 export type DeviceScanAnswer =
 	| {
@@ -23,9 +25,10 @@ export type DeviceScanAnswer =
 export function createDeviceScan(relayToHost: KasaScanRelay) {
 	let radio: boolean | undefined;
 	const scanDevices = async (): Promise<DeviceScanAnswer> => {
-		const [kasaRelay, bleRelay] = await Promise.all([
+		const [kasaRelay, bleRelay, tapoRelay] = await Promise.all([
 			relayToHost({ kind: "kasaScan" }).catch(() => null),
 			relayToHost({ kind: "bleScan" }).catch(() => null),
+			relayToHost({ kind: "tapoScan" }).catch(() => null),
 		]);
 
 		const nearby = bleRelay?.ok ? HostBleScanResultSchema.safeParse(bleRelay.result) : null;
@@ -40,7 +43,11 @@ export function createDeviceScan(relayToHost: KasaScanRelay) {
 			.map((device) => ({ ...device, radio: "gateway" as const }));
 		const kasa = kasaRelay?.ok ? HostKasaScanResultSchema.safeParse(kasaRelay.result) : null;
 		const candidates = kasa?.success && !("reason" in kasa.data) ? kasa.data.candidates : null;
-		if (!candidates && !heard) {
+		// A refused or absent Tapo scan answers no candidates, never a refusal.
+		const tapo = tapoRelay?.ok ? HostTapoScanResultSchema.safeParse(tapoRelay.result) : null;
+		const tapoCandidates = tapo?.success && !("reason" in tapo.data) ? tapo.data.candidates : null;
+		const merged = [...(candidates ?? []), ...(tapoCandidates ?? [])].slice(0, DEVICE_MAX_RECORDS);
+		if (!candidates && !tapoCandidates && !heard) {
 			if (!kasaRelay) return { kind: "refused", code: "daemon_away" };
 			if (!kasaRelay.ok)
 				return { kind: "refused", code: kasaRelay.errorKind === "timeout" ? "timeout" : "daemon_away" };
@@ -48,7 +55,7 @@ export function createDeviceScan(relayToHost: KasaScanRelay) {
 		}
 		return {
 			kind: "ok",
-			candidates: candidates ?? [],
+			candidates: merged,
 			...(heard ? { nearby: heard } : {}),
 			...(radio === undefined ? {} : { bluetooth: radio }),
 		};

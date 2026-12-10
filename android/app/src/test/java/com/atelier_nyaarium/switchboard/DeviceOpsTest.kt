@@ -5,6 +5,7 @@ import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceListResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceReadResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceRemoveResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceReadingPostResult
+import com.atelier_nyaarium.switchboard.proto.DeviceCameraCredential
 import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceRenameResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceScanResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceSchedulePutResult
@@ -144,6 +145,9 @@ class DeviceOpsTest {
 
 		override suspend fun addSensor(gatewayId: String, mac: String, name: String, radio: String, definition: String?, advert: DeviceAdvert?) =
 			reply { addAnswer ?: ConsoleDeviceAddResult.Ok(sensorRecord(mac, name)) }
+
+		override suspend fun addCamera(gatewayId: String, mac: String, address: String, name: String, credential: DeviceCameraCredential) =
+			reply { addAnswer ?: ConsoleDeviceAddResult.Ok(record(mac, name)) }
 
 		override suspend fun postReading(gatewayId: String, id: String, advert: DeviceAdvert, at: Long) =
 			reply<ConsoleDeviceReadingPostResult> { ConsoleDeviceReadingPostResult.Ok }

@@ -45,11 +45,17 @@ export interface VaultStage {
 	policiesListed: (policies: AuthorizationPolicy[]) => void;
 	/** Called only by routine saves. */
 	setRoutineGrants: (routineId: string, entryIds: string[]) => void;
-	/** Called only by owner ops. */
-	setServiceGrants: (serviceId: string, entryIds: string[]) => void;
+	/** Answers the entries held after the write. */
+	setServiceGrants: (serviceId: string, entryIds: string[]) => string[];
 	/** The entries a service's standing grants name. */
 	serviceGrants: (serviceId: string) => string[];
 	readForService: (serviceId: string, entryId: string) => Promise<VaultRelease>;
+	/** Seals a value as a fresh entry; answers its id, null when refused. */
+	sealServiceEntry: (input: {
+		publicTitle: string;
+		publicDescription?: string;
+		value: string;
+	}) => Promise<string | null>;
 	/** Read answerable now. */
 	canRead: () => boolean;
 	/** Whether this Gateway may use the entry, after a refresh. */
@@ -223,15 +229,26 @@ export function composeVault(deps: VaultStageDeps): VaultStage {
 		setRoutineGrants: (routineId, entryIds) => {
 			decisions.setRoutineGrants(routineId, entryIds);
 		},
-		setServiceGrants: (serviceId, entryIds) => {
-			decisions.setServiceGrants(serviceId, entryIds);
-		},
+		setServiceGrants: (serviceId, entryIds) =>
+			decisions.setServiceGrants(serviceId, entryIds).map((grant) => grant.entryId),
 		serviceGrants: (serviceId) =>
 			decisions
 				.standing()
 				.filter((grant) => grant.holder.kind === "service" && grant.holder.serviceId === serviceId)
 				.map((grant) => grant.entryId),
 		readForService: (serviceId, entryId) => use.readForService(serviceId, entryId),
+		sealServiceEntry: async (input) => {
+			const ready = await use.ready();
+			if (ready.kind !== "ready") return null;
+			const id = ambient.newId();
+			const created = await ready.client.create({
+				id,
+				publicTitle: input.publicTitle,
+				...(input.publicDescription === undefined ? {} : { publicDescription: input.publicDescription }),
+				value: input.value,
+			});
+			return created.kind === "applied" ? id : null;
+		},
 		canRead: () => use.canRead(),
 		usableHere: async (entryId) => {
 			const answer = await use.ready();

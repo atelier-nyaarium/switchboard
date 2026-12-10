@@ -77,6 +77,7 @@ import { spawnReloadPlugins } from "./reloadPlugins.js";
 import { claudeCliVersion, createSessionCut } from "./sessionCut.js";
 import { createSessionLaunch, type LaunchSite, launchAt } from "./sessionLaunch.js";
 import { createPurge, hostPurgeFiles, type PurgeHome } from "./sessionPurge.js";
+import { createTapoScanner } from "./tapoScan.js";
 import {
 	awaitReady,
 	ensureSession,
@@ -697,6 +698,7 @@ const claudeRunner = createClaudeRunner({ send: (frame) => safeSend({ ...frame }
 // The runner owns single-flight and the cadence floor.
 const hostOpRunner = createHostOpRunner({
 	kasaScan: createKasaScanner(),
+	tapoScan: createTapoScanner(),
 	bleScan: () => bluetoothCoordinator.scan(),
 	bleListen: (windowMs) => bluetoothCoordinator.listen(windowMs),
 	restartBluetooth: async (password) => {

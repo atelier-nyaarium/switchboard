@@ -1,6 +1,7 @@
 package com.atelier_nyaarium.switchboard
 
 import com.atelier_nyaarium.switchboard.proto.AssistantIntegration
+import com.atelier_nyaarium.switchboard.proto.DeviceCandidate
 import com.atelier_nyaarium.switchboard.proto.DeviceCapability
 import com.atelier_nyaarium.switchboard.proto.DeviceRecord
 import com.atelier_nyaarium.switchboard.proto.DeviceSettings
@@ -84,6 +85,19 @@ private fun serviceEntry(
 }
 
 internal fun brandLine(record: DeviceRecord): String = catalogued(record.driver)?.label ?: record.driver
+
+/** A brand's found devices an add can store: any a hand left something for, paired or not, else a driverless one paired nowhere. */
+internal fun foundFor(
+	integrationId: String,
+	found: List<DeviceCandidate>,
+	paired: Set<String>,
+	holds: (mac: String) -> Boolean,
+): List<DeviceCandidate> = found.filter {
+	(it.driver ?: Protocol.Wire.DeviceDriver.KASA) == integrationId && (holds(it.mac) || (it.driver == null && it.mac !in paired))
+}
+
+/** An add is done once paired with nothing left to hand over. */
+internal fun addSettled(paired: Boolean, held: Boolean): Boolean = paired && !held
 
 /** An unknown brand still switches. */
 internal fun capabilitiesOf(record: DeviceRecord): List<DeviceCapability> =

@@ -30,6 +30,7 @@ internal enum class DeviceCapability(val wire: String) {
 	LED("led"),
 	CLOCK("clock"),
 	CLOUD("cloud"),
+	CAMERA("camera"),
 }
 
 internal enum class ActTier(val wire: String) {
@@ -41,12 +42,18 @@ internal enum class IntegrationSetupKind(val wire: String) {
 	ACCESS_POINT("access_point"),
 }
 
+internal enum class IntegrationSetupProtocol(val wire: String) {
+	KASA("kasa"),
+	TAPO_CAMERA("tapo_camera"),
+}
+
 internal data class IntegrationNeed(val key: String, val kind: IntegrationNeedKind, val label: String)
 
 internal data class IntegrationAct(val key: String, val label: String, val tier: ActTier, val confirm: String?, val put: DeviceSettingPut)
 
 internal data class IntegrationSetup(
 	val kind: IntegrationSetupKind,
+	val protocol: IntegrationSetupProtocol,
 	val networkPrefix: String,
 	val needs: List<IntegrationNeed>,
 )
@@ -87,7 +94,7 @@ internal val INTEGRATIONS: List<Integration> =
 			yields = IntegrationYield.DEVICES,
 			capabilities = listOf(DeviceCapability.SWITCH, DeviceCapability.SCHEDULE, DeviceCapability.LED, DeviceCapability.CLOCK, DeviceCapability.CLOUD),
 			acts = listOf(IntegrationAct("cloud_disconnect", "Disconnect from the cloud", ActTier.DANGER, "The Kasa app, Alexa and Google lose access. Switchboard keeps local control. To undo, set the plug up again in the Kasa app.", DeviceSettingPut.Kasa(setting = KasaSettingPut.Cloud(value = "disconnected")))),
-			setup = IntegrationSetup(IntegrationSetupKind.ACCESS_POINT, "TP-LINK_Smart Plug_", listOf(IntegrationNeed("wifi", IntegrationNeedKind.SECRET, "Home WiFi password"))),
+			setup = IntegrationSetup(IntegrationSetupKind.ACCESS_POINT, IntegrationSetupProtocol.KASA, "TP-LINK_Smart Plug_", listOf(IntegrationNeed("wifi", IntegrationNeedKind.SECRET, "Home WiFi password"))),
 			bluetooth = null,
 		),
 		Integration(
@@ -101,6 +108,18 @@ internal val INTEGRATIONS: List<Integration> =
 			acts = listOf(),
 			setup = null,
 			bluetooth = BluetoothMatch(listOf("ec88"), listOf(MakerDataMarker(60552, "", null), MakerDataMarker(1, "0101", "ec88"), MakerDataMarker(34817, "ec00", null), MakerDataMarker(34819, "ec00", null), MakerDataMarker(34883, "ec00", null)), listOf("ihoment_", "GBK_", "Govee_H6", "Govee_H7", "Govee_H1"), listOf(MakerDataExclusion(34883, "ec00xx02"), MakerDataExclusion(34883, "ec00xx03")), listOf("Govee_H5151")),
+		),
+		Integration(
+			id = "tapo",
+			group = IntegrationGroup.BRAND,
+			label = "Tapo",
+			discovery = IntegrationDiscovery.SCAN,
+			needs = listOf(),
+			yields = IntegrationYield.DEVICES,
+			capabilities = listOf(DeviceCapability.CAMERA),
+			acts = listOf(),
+			setup = IntegrationSetup(IntegrationSetupKind.ACCESS_POINT, IntegrationSetupProtocol.TAPO_CAMERA, "Tapo_Cam_", listOf(IntegrationNeed("wifi", IntegrationNeedKind.SECRET, "Home WiFi password"))),
+			bluetooth = null,
 		),
 		Integration(
 			id = "ifttt",

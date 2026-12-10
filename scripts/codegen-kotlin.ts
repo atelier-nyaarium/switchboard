@@ -292,6 +292,7 @@ import {
 	INTEGRATION_KEYS,
 	INTEGRATION_NEED_KINDS,
 	INTEGRATION_SETUP_KINDS,
+	INTEGRATION_SETUP_PROTOCOLS,
 	INTEGRATION_YIELDS,
 	INTEGRATIONS,
 	type IntegrationDeclaration,
@@ -1543,7 +1544,7 @@ function emitIntegrationRegistry(): string {
 		const entry: IntegrationDeclaration = INTEGRATIONS[key];
 		const needs = needsOf(entry.needs);
 		const setup = entry.setup
-			? `IntegrationSetup(${enumOf("IntegrationSetupKind", entry.setup.kind)}, ${kotlinString(entry.setup.networkPrefix)}, listOf(${needsOf(entry.setup.needs)}))`
+			? `IntegrationSetup(${enumOf("IntegrationSetupKind", entry.setup.kind)}, ${enumOf("IntegrationSetupProtocol", entry.setup.protocol)}, ${kotlinString(entry.setup.networkPrefix)}, listOf(${needsOf(entry.setup.needs)}))`
 			: "null";
 		const acts = entry.acts
 			.map(
@@ -1596,12 +1597,15 @@ ${emitWireEnum("ActTier", ACT_TIERS)}
 
 ${emitWireEnum("IntegrationSetupKind", INTEGRATION_SETUP_KINDS)}
 
+${emitWireEnum("IntegrationSetupProtocol", INTEGRATION_SETUP_PROTOCOLS)}
+
 internal data class IntegrationNeed(val key: String, val kind: IntegrationNeedKind, val label: String)
 
 internal data class IntegrationAct(val key: String, val label: String, val tier: ActTier, val confirm: String?, val put: DeviceSettingPut)
 
 internal data class IntegrationSetup(
 ${INDENT}val kind: IntegrationSetupKind,
+${INDENT}val protocol: IntegrationSetupProtocol,
 ${INDENT}val networkPrefix: String,
 ${INDENT}val needs: List<IntegrationNeed>,
 )

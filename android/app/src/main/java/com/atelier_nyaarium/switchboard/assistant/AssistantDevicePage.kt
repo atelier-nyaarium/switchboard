@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.atelier_nyaarium.switchboard.ChatRepository
 import com.atelier_nyaarium.switchboard.ClockPickerDialog
+import com.atelier_nyaarium.switchboard.CameraHeld
 import com.atelier_nyaarium.switchboard.ConfirmDialog
 import com.atelier_nyaarium.switchboard.DAY_INITIALS
 import com.atelier_nyaarium.switchboard.DeviceListView
@@ -57,6 +58,9 @@ import com.atelier_nyaarium.switchboard.capabilitiesOf
 import com.atelier_nyaarium.switchboard.clockLine
 import com.atelier_nyaarium.switchboard.daysText
 import com.atelier_nyaarium.switchboard.detailOf
+import com.atelier_nyaarium.switchboard.cameraOf
+import com.atelier_nyaarium.switchboard.cameraPrivacyLine
+import com.atelier_nyaarium.switchboard.removeDeviceLine
 import com.atelier_nyaarium.switchboard.detailRetry
 import com.atelier_nyaarium.switchboard.homeDisplayUnit
 import com.atelier_nyaarium.switchboard.deviceRecord
@@ -71,6 +75,7 @@ import com.atelier_nyaarium.switchboard.proto.DeviceCapability
 import com.atelier_nyaarium.switchboard.proto.DeviceRecord
 import com.atelier_nyaarium.switchboard.proto.DeviceSettingPut
 import com.atelier_nyaarium.switchboard.proto.DeviceSettings
+import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceReadResult
 import com.atelier_nyaarium.switchboard.proto.IntegrationAct
 import com.atelier_nyaarium.switchboard.proto.KasaSettingPut
 import com.atelier_nyaarium.switchboard.proto.Protocol
@@ -142,7 +147,7 @@ internal fun AssistantDevicePage(repo: ChatRepository, gatewayId: String, device
 			body = if (record.isSensor()) {
 				removeSensorLine(usesOf(gatewayId, state.gateways.listOn(gatewayId) { it.automations }) { usedBy(record.id, record.name, it) })
 			} else {
-				"Switchboard stops controlling it. Its own schedule stays on the device."
+				removeDeviceLine(record.kind)
 			},
 			confirmText = "Remove",
 			onConfirm = {
@@ -202,7 +207,9 @@ private fun DeviceBody(repo: ChatRepository, gatewayId: String, record: DeviceRe
 	RenameSection(repo, gatewayId, record, busy)
 
 	HorizontalDivider()
-	if (detail == null || held == null) {
+	if (record.kind == Protocol.Wire.DeviceKind.CAMERA) {
+		CameraSection(view.cameraOf(record.id))
+	} else if (detail == null || held == null) {
 		if (view.detailRetry(record.id)) {
 			OutlinedButton(onClick = hapticClick(onRetry), enabled = !busy) { Text("Retry") }
 		} else {
@@ -334,6 +341,46 @@ private fun ScheduleSection(
 }
 
 /** Brand section per capability. */
+/** The camera's own facts, from the read the poll answered. */
+@Composable
+private fun CameraSection(held: CameraHeld?) {
+	val read = held?.read
+	if (read === null) {
+		if (held?.failed !== null) {
+			Text(held.failed!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+		} else {
+			CircularProgressIndicator()
+		}
+		return
+	}
+	Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+		Column(Modifier.weight(1f)) {
+			Text("Privacy", style = MaterialTheme.typography.bodyLarge)
+			Text(
+				cameraPrivacyLine(read.state.state),
+				style = MaterialTheme.typography.bodySmall,
+				color = MaterialTheme.colorScheme.onSurfaceVariant,
+			)
+		}
+	}
+	for (line in cameraFactLines(read)) {
+		Text(line, style = MaterialTheme.typography.bodyMedium)
+	}
+	held.failed?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+}
+
+/** Facts the camera read answers, in the page's own words. */
+private fun cameraFactLines(read: ConsoleDeviceReadResult.Camera): List<String> {
+	val lines = mutableListOf<String>()
+	read.model?.let { lines.add(it) }
+	read.firmware?.let { lines.add(it) }
+	read.motion?.let { lines.add(if (it) "Motion detection on" else "Motion detection off") }
+	read.person?.let { lines.add(if (it) "Person detection on" else "Person detection off") }
+	read.alarm?.let { lines.add(if (it) "Siren on detection on" else "Siren on detection off") }
+	read.sdCard?.let { lines.add(if (it) "SD card present" else "No SD card") }
+	return lines
+}
+
 @Composable
 private fun ProviderSection(
 	title: String,
@@ -346,7 +393,9 @@ private fun ProviderSection(
 	onLed: (Boolean) -> Unit,
 	onAct: (IntegrationAct) -> Unit,
 ) {
-	val drawn = capabilities.filter { it != DeviceCapability.SWITCH && it != DeviceCapability.SCHEDULE }
+	val drawn = capabilities.filter {
+		it != DeviceCapability.SWITCH && it != DeviceCapability.SCHEDULE && it != DeviceCapability.CAMERA
+	}
 	if (drawn.isEmpty()) return
 	Text(title, style = MaterialTheme.typography.labelLarge)
 	val kasa = settings as? DeviceSettings.Kasa
@@ -357,7 +406,7 @@ private fun ProviderSection(
 	}
 	for (capability in drawn) {
 		when (capability) {
-			DeviceCapability.SWITCH, DeviceCapability.SCHEDULE -> Unit
+			DeviceCapability.SWITCH, DeviceCapability.SCHEDULE, DeviceCapability.CAMERA -> Unit
 			DeviceCapability.LED -> Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
 				Text("Status light", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
 				Switch(checked = kasa.led, onCheckedChange = onLed, enabled = !busy)

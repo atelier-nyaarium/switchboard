@@ -6,6 +6,8 @@ import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceReadResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceRemoveResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceRenameResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceHomeNetworkResult
+import com.atelier_nyaarium.switchboard.proto.DeviceCameraCredential
+import com.atelier_nyaarium.switchboard.proto.DeviceMediaAccount
 import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceScanResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceSchedulePutResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceSetResult
@@ -54,6 +56,14 @@ internal interface DeviceGateway {
 		radio: String,
 		definition: String?,
 		advert: DeviceAdvert?,
+	): DeviceAnswer<ConsoleDeviceAddResult>
+
+	suspend fun addCamera(
+		gatewayId: String,
+		mac: String,
+		address: String,
+		name: String,
+		credential: DeviceCameraCredential,
 	): DeviceAnswer<ConsoleDeviceAddResult>
 
 	suspend fun postReading(gatewayId: String, id: String, advert: DeviceAdvert, at: Long): DeviceAnswer<ConsoleDeviceReadingPostResult>
@@ -130,6 +140,11 @@ internal data class SensorPairing(
 	val advert: DeviceAdvert?,
 )
 
+private fun wireCredential(credential: SetupCredential) = DeviceCameraCredential(
+	admin = credential.admin,
+	media = credential.media?.let { DeviceMediaAccount(username = it.username, password = it.password) },
+)
+
 internal fun unpaired(found: List<DeviceCandidate>, records: List<DeviceRecord>): List<DeviceCandidate> =
 	found.filter { candidate -> records.none { it.id == candidate.mac } }
 
@@ -176,10 +191,20 @@ internal class DeviceOps(private val host: DeviceHost) : ClearsOnReprovision {
 
 	suspend fun read(gatewayId: String, id: String) {
 		val plug = slots.of(gatewayId)?.devices?.get(id) ?: return
-		if ((deviceRecord(view(gatewayId), id)?.kind ?: plug.kind) == Protocol.Wire.DeviceKind.SENSOR) {
+		val kind = deviceRecord(view(gatewayId), id)?.kind ?: plug.kind
+		if (kind == Protocol.Wire.DeviceKind.SENSOR) {
 			val ticket = slots.begin(gatewayId, DeviceSlot.Sensor(id, plug.incarnation))
 			val answer = ask(gatewayId) { it.read(gatewayId, id) }
 			if (slots.land(ticket) { it.afterRead(answer) } && answer.notFound()) relist(gatewayId)
+			return
+		}
+		if (kind == Protocol.Wire.DeviceKind.CAMERA) {
+			val cameraTicket = slots.begin(gatewayId, DeviceSlot.Camera(id, plug.incarnation))
+			val liveTicket = slots.begin(gatewayId, DeviceSlot.Live(id, plug.incarnation))
+			val answer = ask(gatewayId) { it.read(gatewayId, id) }
+			val cameraLanded = slots.land(cameraTicket) { it.afterRead(answer) }
+			val liveLanded = slots.land(liveTicket) { it.afterRead(answer) }
+			if (answer.notFound() && (cameraLanded || liveLanded)) relist(gatewayId)
 			return
 		}
 		val liveTicket = slots.begin(gatewayId, DeviceSlot.Live(id, plug.incarnation))
@@ -249,9 +274,18 @@ internal class DeviceOps(private val host: DeviceHost) : ClearsOnReprovision {
 		coroutineScope { moved.map { async { read(gatewayId, it.id) } }.awaitAll() }
 	}
 
-	suspend fun add(gatewayId: String, candidate: DeviceCandidate, name: String): DeviceSaved =
+	/** A credential makes it the credentialed add, which replaces a paired device's. */
+	suspend fun add(gatewayId: String, candidate: DeviceCandidate, name: String, credential: SetupCredential? = null): DeviceSaved =
 		write(gatewayId, candidate.mac, call = { client, _ ->
-			saved(invoke(client) { it.add(gatewayId, candidate.mac, candidate.address, name) }) { value ->
+			saved(
+				invoke(client) {
+					if (credential == null) {
+						it.add(gatewayId, candidate.mac, candidate.address, name)
+					} else {
+						it.addCamera(gatewayId, candidate.mac, candidate.address, name, wireCredential(credential))
+					}
+				},
+			) { value ->
 				when (value) {
 					is ConsoleDeviceAddResult.Ok -> DeviceSaved.Stored(value.record)
 					is ConsoleDeviceAddResult.Refused -> refused(value.refusal)

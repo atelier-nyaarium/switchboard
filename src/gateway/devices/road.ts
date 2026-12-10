@@ -6,6 +6,7 @@ import { openDurable } from "../../shared/durable-store.js";
 import { refKey } from "../../shared/expressions.js";
 import {
 	type DeviceAddFieldsSchema,
+	type DeviceCameraAddFieldsSchema,
 	type DeviceRadio,
 	type DeviceRecord,
 	type DeviceRefusalCode,
@@ -23,7 +24,16 @@ import {
 import { createKasaDriver } from "./kasa/kasaDriver.js";
 import { createKasaTransport, type KasaTransport } from "./kasa/transport.js";
 import { createReadingsHold } from "./readingsHold.js";
-import { type DeviceStore, type DeviceStoreRefusal, openDeviceStore, type SensorAdd } from "./store.js";
+import {
+	type CameraFields,
+	type DeviceStore,
+	type DeviceStoreRefusal,
+	openDeviceStore,
+	type SensorAdd,
+} from "./store.js";
+import { type CameraVault, cameraAdminOf } from "./tapo/credential.js";
+import { type CameraDriver, createTapoDriver } from "./tapo/tapoDriver.js";
+import type { TapoTransport } from "./tapo/transport.js";
 
 /** Tolerated capture clock lead. */
 export const INGEST_SKEW_MS = 2 * 60_000;
@@ -68,6 +78,9 @@ export interface Shape<A> {
 export interface DeviceWrites {
 	add(request: z.input<typeof DeviceAddFieldsSchema>): Written<DeviceRecord>;
 	addSensor(request: SensorAdd): Written<DeviceRecord>;
+	addCamera(request: z.input<typeof DeviceCameraAddFieldsSchema>): Written<DeviceRecord>;
+	/** Next revision, new credential. */
+	replaceCamera(fields: CameraFields): Written<DeviceRecord>;
 	rename(name: string, baseRevision: number): Written<DeviceRecord>;
 	remove(baseRevision: number): Written<void>;
 	refreshAddress(address: string): Written<DeviceRecord>;
@@ -80,7 +93,8 @@ export interface Slot {
 	drive<T>(work: (ctx: DeviceOperationContext) => Promise<T>, effect?: DeviceEffect): Promise<T>;
 	/** Compensation, optional reads. */
 	attempt<T>(work: (ctx: DeviceOperationContext) => Promise<T>): Promise<Outcome<T>>;
-	identify(address: string, expected: string): Promise<void>;
+	/** A camera's password rides the call; other kinds ignore it. */
+	identify(address: string, expected: string, password?: string): Promise<void>;
 	expect(revision: number): void;
 }
 
@@ -89,9 +103,17 @@ export interface Plug extends Slot {
 	readonly driver: DeviceDriver;
 }
 
+/** A camera's driver half: the record is the identity, the password is the vault's. */
+export interface CameraPlug extends Slot {
+	readonly record: DeviceRecord;
+	readonly driver: CameraDriver;
+	readonly password: string;
+}
+
 export interface Operation {
 	device<T>(id: string, run: (slot: Slot) => Promise<T>, options?: { bound?: number }): Promise<Outcome<T>>;
 	plug<T>(id: string, run: (plug: Plug) => Promise<T>, options?: { bound?: number }): Promise<Outcome<T>>;
+	camera<T>(id: string, run: (camera: CameraPlug) => Promise<T>, options?: { bound?: number }): Promise<Outcome<T>>;
 	/** Ends with the operation. */
 	race<T>(pending: Promise<T>): Promise<T>;
 }
@@ -100,8 +122,10 @@ export interface DeviceRoadDeps {
 	dataDir: string;
 	ambient: Ambient;
 	transport?: KasaTransport;
+	tapoTransport?: TapoTransport;
 	deviceStore?: DeviceStore;
 	onChanged?: (deviceId: string) => void;
+	cameraVault?: CameraVault;
 }
 
 export interface DeviceRoad {
@@ -109,6 +133,7 @@ export interface DeviceRoad {
 	operation<A>(bound: number, shape: Shape<A>, run: (op: Operation) => Promise<A>): Promise<A>;
 	onSlot<A>(bound: number, shape: Shape<A>, id: string, run: (slot: Slot) => Promise<A>): Promise<A>;
 	onDevice<A>(bound: number, shape: Shape<A>, id: string, run: (plug: Plug) => Promise<A>): Promise<A>;
+	onCamera<A>(bound: number, shape: Shape<A>, id: string, run: (camera: CameraPlug) => Promise<A>): Promise<A>;
 	ingest(id: string, advert: Advert, at: number, radio: DeviceRadio): string[] | null;
 	reads: {
 		list(): ReturnType<DeviceStore["list"]>;
@@ -149,6 +174,21 @@ export function createDeviceRoad(deps: DeviceRoadDeps): DeviceRoad {
 	readings.keepOnly(new Set(store.list().records.map((record) => record.id)));
 	const drivers: Readonly<Record<DriverOf<"switch">, DeviceDriver>> = {
 		kasa: createKasaDriver({ transport: deps.transport ?? createKasaTransport() }),
+	};
+	const cameraDrivers: Readonly<Record<DriverOf<"camera">, CameraDriver>> = {
+		tapo: createTapoDriver(
+			deps.tapoTransport === undefined
+				? { entropy: (size) => deps.ambient.randomBytes(size), timers: deps.ambient }
+				: { transport: deps.tapoTransport, entropy: (size) => deps.ambient.randomBytes(size) },
+		),
+	};
+	const driverFor = (record: DeviceRecord | null): DeviceDriver =>
+		record?.kind === "switch" ? drivers[record.driver as DriverOf<"switch">] : drivers.kasa;
+	/** Null refuses the read. */
+	const cameraPasswordOf = async (record: DeviceRecord): Promise<string | null> => {
+		if (deps.cameraVault === undefined || record.credential === undefined) return null;
+		const value = await deps.cameraVault.open(record.credential);
+		return value === null ? null : cameraAdminOf(value);
 	};
 	const stage = new AbortController();
 	const leases = new Set<Promise<void>>();
@@ -236,7 +276,6 @@ export function createDeviceRoad(deps: DeviceRoadDeps): DeviceRoad {
 
 	const makeSlot = (id: string, held: Lease): Slot => {
 		const record = store.get(id);
-		const driver = record?.kind === "switch" ? drivers[record.driver as DriverOf<"switch">] : drivers.kasa;
 		const slot: Slot = {
 			id,
 			record,
@@ -247,6 +286,14 @@ export function createDeviceRoad(deps: DeviceRoadDeps): DeviceRoad {
 				},
 				addSensor: (request) => {
 					const result = store.addSensor(request);
+					return result.stored ? { ok: true, value: result.record } : { ok: false, why: refusedBy(result) };
+				},
+				addCamera: (request) => {
+					const result = store.addCamera(request);
+					return result.stored ? { ok: true, value: result.record } : { ok: false, why: refusedBy(result) };
+				},
+				replaceCamera: (fields) => {
+					const result = store.replaceCamera(id, fields);
 					return result.stored ? { ok: true, value: result.record } : { ok: false, why: refusedBy(result) };
 				},
 				rename: (name, baseRevision) => {
@@ -293,8 +340,29 @@ export function createDeviceRoad(deps: DeviceRoadDeps): DeviceRoad {
 					return { ok: false, why: declineFrom(error, null, record) };
 				}
 			},
-			async identify(address, expected) {
-				const actual = await slot.drive((ctx) => driver.identify(address, ctx));
+			async identify(address, expected, password) {
+				const isCamera = record?.kind === "camera" || password !== undefined;
+				let cameraPassword = password;
+				if (isCamera && cameraPassword === undefined && record) {
+					cameraPassword = (await cameraPasswordOf(record)) ?? undefined;
+				}
+				if (isCamera && cameraPassword === undefined) {
+					throw new Decline(
+						withRecord(
+							{
+								kind: "refused",
+								code: "not_supported",
+								text: "the camera's vault credential is missing",
+							},
+							record,
+						),
+					);
+				}
+				const actual = await slot.drive((ctx) =>
+					isCamera
+						? cameraDrivers.tapo.identify(address, cameraPassword ?? "", ctx)
+						: driverFor(record).identify(address, ctx),
+				);
 				if (actual !== expected) {
 					throw new Decline(
 						withRecord(
@@ -329,7 +397,7 @@ export function createDeviceRoad(deps: DeviceRoadDeps): DeviceRoad {
 			id: string,
 			work: (slot: Slot) => Promise<T>,
 			options: { bound?: number } | undefined,
-			asPlug: boolean,
+			as: "device" | "plug" | "camera",
 		): Promise<Outcome<T>> => {
 			if (heldIds.has(id)) throw new Error(`device ${id} is already held by this operation`);
 			const held = options?.bound === undefined ? root : lease(root, options.bound);
@@ -345,29 +413,62 @@ export function createDeviceRoad(deps: DeviceRoadDeps): DeviceRoad {
 					heldIds.add(id);
 					const slot = makeSlot(id, held);
 					try {
-						if (asPlug) {
-							if (!slot.record) return { ok: false, why: { kind: "refused", code: "not_found" } };
-							const refusal = deviceRefusal(slot.record);
+						if (as === "plug" || as === "camera") {
+							const record = slot.record;
+							if (!record) return { ok: false, why: { kind: "refused", code: "not_found" } };
+							const refusal = deviceRefusal(record);
 							if (refusal) {
 								return {
 									ok: false,
-									why: { kind: "refused", code: "not_supported", text: refusal, record: slot.record },
+									why: { kind: "refused", code: "not_supported", text: refusal, record },
 								};
 							}
-							if (slot.record.kind !== "switch") {
+							if (as === "plug") {
+								if (record.kind !== "switch") {
+									return {
+										ok: false,
+										why: {
+											kind: "refused",
+											code: "not_supported",
+											text: "only a switch has a switch, schedule or settings",
+											record,
+										},
+									};
+								}
+								const driver = drivers[record.driver as DriverOf<"switch">];
+								const plug: Plug = { ...slot, record, driver };
+								return { ok: true, value: await (work as (plug: Plug) => Promise<T>)(plug) };
+							}
+							if (record.kind !== "camera") {
 								return {
 									ok: false,
 									why: {
 										kind: "refused",
 										code: "not_supported",
-										text: "a sensor has no switch, schedule or settings",
-										record: slot.record,
+										text: "only a camera has a camera read",
+										record,
 									},
 								};
 							}
-							const driver = drivers[slot.record.driver as DriverOf<"switch">];
-							const plug: Plug = { ...slot, record: slot.record, driver };
-							return { ok: true, value: await (work as (plug: Plug) => Promise<T>)(plug) };
+							const password = await cameraPasswordOf(record);
+							if (password === null) {
+								return {
+									ok: false,
+									why: {
+										kind: "refused",
+										code: "not_supported",
+										text: "the camera's vault credential is missing",
+										record,
+									},
+								};
+							}
+							const camera: CameraPlug = {
+								...slot,
+								record,
+								driver: cameraDrivers[record.driver as DriverOf<"camera">],
+								password,
+							};
+							return { ok: true, value: await (work as (camera: CameraPlug) => Promise<T>)(camera) };
 						}
 						return { ok: true, value: await work(slot) };
 					} catch (error) {
@@ -387,8 +488,10 @@ export function createDeviceRoad(deps: DeviceRoadDeps): DeviceRoad {
 			}
 		};
 		const op: Operation = {
-			device: (id, work, options) => device(id, work, options, false),
-			plug: (id, work, options) => device(id, work as (slot: Slot) => Promise<unknown>, options, true) as never,
+			device: (id, work, options) => device(id, work, options, "device"),
+			plug: (id, work, options) => device(id, work as (slot: Slot) => Promise<unknown>, options, "plug") as never,
+			camera: (id, work, options) =>
+				device(id, work as (slot: Slot) => Promise<unknown>, options, "camera") as never,
 			race: <T>(pending: Promise<T>): Promise<T> =>
 				Promise.race([
 					pending,
@@ -423,6 +526,7 @@ export function createDeviceRoad(deps: DeviceRoadDeps): DeviceRoad {
 		operation,
 		onSlot: (bound, shape, id, run) => operation(bound, shape, async (op) => unwrap(await op.device(id, run))),
 		onDevice: (bound, shape, id, run) => operation(bound, shape, async (op) => unwrap(await op.plug(id, run))),
+		onCamera: (bound, shape, id, run) => operation(bound, shape, async (op) => unwrap(await op.camera(id, run))),
 		ingest,
 		reads: { list: () => store.list(), get: (id) => store.get(id), holds: (id) => store.holds(id) },
 		readings: { latest: readings.latest, payloads: readings.payloads, extremes: readings.extremes },

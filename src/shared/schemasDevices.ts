@@ -3,8 +3,8 @@ import { AssistantFieldSpecSchema } from "./schemasAssistantRules.js";
 import { DeviceAdvertSchema } from "./schemasDeviceBluetooth.js";
 import { REVISION_CEILING } from "./schemasRunbook.js";
 
-export const DEVICE_KINDS = ["switch", "sensor"] as const;
-export const DEVICE_DRIVERS = ["kasa", "govee"] as const;
+export const DEVICE_KINDS = ["switch", "sensor", "camera"] as const;
+export const DEVICE_DRIVERS = ["kasa", "govee", "tapo"] as const;
 export const DEVICE_RADIOS = ["gateway", "phones"] as const;
 export const DEVICE_STATES = ["on", "off", "unknown", "unreachable"] as const;
 export const DEVICE_ACTIONS = ["on", "off"] as const;
@@ -107,6 +107,8 @@ export const DeviceRecordSchema = z
 		/** Sensors only. */
 		radio: DeviceRadioSchema.optional(),
 		definition: z.string().min(1).max(64).optional(),
+		/** Cameras only: the vault entry holding the minted credentials. */
+		credential: z.string().min(1).max(64).optional(),
 		revision: DeviceRevisionSchema,
 	})
 	.meta({ id: "DeviceRecord" });
@@ -241,6 +243,8 @@ export const DeviceCandidateSchema = z
 		model: z.string().max(128),
 		hardware: z.string().max(128),
 		firmware: z.string().max(128),
+		/** Absent: the Kasa scan's switch. */
+		driver: DeviceDriverSchema.optional(),
 	})
 	.meta({ id: "DeviceCandidate" });
 
@@ -273,6 +277,16 @@ export const DeviceAddFieldsSchema = z.object({
 	name: DeviceNameSchema,
 });
 
+/** The store's camera add; the credential is the sealed vault entry's id. */
+export const DeviceCameraAddFieldsSchema = z
+	.object({
+		mac: DeviceIdSchema,
+		address: DeviceIpv4Schema,
+		name: DeviceNameSchema,
+		credential: z.string().min(1).max(64),
+	})
+	.meta({ id: "DeviceCameraAddFields" });
+
 export const DeviceListRequestSchema = z.object({ kind: z.literal("device_list") });
 export const DeviceReadRequestSchema = z.object({ kind: z.literal("device_read"), id: DeviceIdSchema });
 export const DeviceReadingPostRequestSchema = z.strictObject({
@@ -283,6 +297,21 @@ export const DeviceReadingPostRequestSchema = z.strictObject({
 });
 export const DeviceScanRequestSchema = z.object({ kind: z.literal("device_scan") });
 export const DeviceHomeNetworkRequestSchema = z.object({ kind: z.literal("device_home_network") });
+export const DeviceMediaAccountSchema = z
+	.object({
+		username: z.string().min(1).max(64),
+		password: z.string().min(1).max(128),
+	})
+	.meta({ id: "DeviceMediaAccount" });
+
+export const DeviceCameraCredentialSchema = z
+	.object({
+		admin: z.string().min(1).max(128),
+		media: DeviceMediaAccountSchema.optional(),
+	})
+	.meta({ id: "DeviceCameraCredential" });
+export type DeviceCameraCredential = z.infer<typeof DeviceCameraCredentialSchema>;
+
 export const DeviceAddRequestSchema = z.object({
 	kind: z.literal("device_add"),
 	mac: DeviceIdSchema,
@@ -292,6 +321,10 @@ export const DeviceAddRequestSchema = z.object({
 	definition: z.string().min(1).max(64).optional(),
 	/** Phone-captured sensor advert. */
 	advert: DeviceAdvertSchema.optional(),
+	/** Absent: the switch path. */
+	driver: DeviceDriverSchema.optional(),
+	/** Camera add: the minted local credentials, sealed into the vault at add. */
+	credential: DeviceCameraCredentialSchema.optional(),
 });
 export const DeviceRenameRequestSchema = z.object({
 	kind: z.literal("device_rename"),
@@ -337,6 +370,13 @@ export const ConsoleDeviceListResultSchema = z
 	])
 	.meta({ id: "ConsoleDeviceListResult" });
 
+export const DeviceLastAlarmSchema = z
+	.object({
+		type: z.string().max(64),
+		at: z.number().int().nonnegative(),
+	})
+	.meta({ id: "DeviceLastAlarm" });
+
 export const ConsoleDeviceReadResultSchema = z
 	.discriminatedUnion("kind", [
 		z.object({
@@ -355,6 +395,21 @@ export const ConsoleDeviceReadResultSchema = z
 			/** Why not current. */
 			stale: z.string().max(200).optional(),
 			payloads: z.array(DeviceSensorPayloadSchema).max(DEVICE_SENSOR_PAYLOADS_MAX),
+		}),
+		z.object({
+			/** The privacy shutter: on means the lens is covered. */
+			kind: z.literal("camera"),
+			state: DeviceLiveStateSchema,
+			model: z.string().max(128).optional(),
+			firmware: z.string().max(128).optional(),
+			alias: z.string().max(128).optional(),
+			motion: z.boolean().optional(),
+			person: z.boolean().optional(),
+			/** Siren and light on detection. */
+			alarm: z.boolean().optional(),
+			/** A card is present and online. */
+			sdCard: z.boolean().optional(),
+			lastAlarm: DeviceLastAlarmSchema.optional(),
 		}),
 		RefusedAnswerSchema,
 	])
@@ -463,6 +518,7 @@ export function isDeviceConsoleOp<T extends { kind: string }>(op: T): op is Extr
 export const DRIVER_KINDS = {
 	kasa: "switch",
 	govee: "sensor",
+	tapo: "camera",
 } as const satisfies Record<DeviceRecord["driver"], DeviceRecord["kind"]>;
 
 export type DriverOf<K extends DeviceRecord["kind"]> = {
@@ -474,6 +530,10 @@ export function deviceRefusal(device: DeviceRecord): string | null {
 	if (device.kind === "switch") {
 		if (!isIpv4Literal(device.address)) return "a switch's address is an IPv4 literal";
 		if (device.radio !== undefined || device.definition !== undefined) return "a switch has no radio or definition";
+	} else if (device.kind === "camera") {
+		if (!isIpv4Literal(device.address)) return "a camera's address is an IPv4 literal";
+		if (device.radio !== undefined || device.definition !== undefined) return "a camera has no radio or definition";
+		if (device.credential === undefined) return "a camera names its vault credential";
 	} else {
 		if (device.address !== device.id) return "a sensor's address is its MAC";
 		if (device.radio === undefined) return "a sensor names its radio";

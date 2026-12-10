@@ -4,6 +4,7 @@ import com.atelier_nyaarium.switchboard.proto.AssistantFieldSpec
 import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceAddResult
 import com.atelier_nyaarium.switchboard.proto.ConsoleDeviceReadingPostResult
 import com.atelier_nyaarium.switchboard.proto.DeviceAdvert
+import com.atelier_nyaarium.switchboard.proto.DeviceCameraCredential
 import com.atelier_nyaarium.switchboard.proto.DeviceExtreme
 import com.atelier_nyaarium.switchboard.proto.DeviceReading
 import com.atelier_nyaarium.switchboard.proto.DeviceSensorPayload
@@ -176,6 +177,7 @@ private fun SandboxPlugs.seedSensors(gatewayId: String) {
 internal class SandboxDeviceGateway(
 	private val pause: suspend (Long) -> Unit = { delay(it) },
 	private val setUp: () -> DeviceCandidate? = { null },
+	private val setUpCamera: () -> DeviceCandidate? = { null },
 ) : DeviceGateway {
 	private val gateways = mutableMapOf<String, SandboxPlugs>()
 
@@ -242,6 +244,7 @@ internal class SandboxDeviceGateway(
 		val plugs = plugs(gatewayId)
 		val held = plugs.records[id] ?: return answered(ConsoleDeviceReadResult.Refused(refusal(Protocol.Wire.DeviceRefusalCode.NOT_FOUND)))
 		if (held.kind == Protocol.Wire.DeviceKind.SENSOR) return answered(plugs.sensorRead(held))
+		if (held.kind == Protocol.Wire.DeviceKind.CAMERA) return answered(cameraRead())
 		if (id == PORCH) return answered(ConsoleDeviceReadResult.Refused(silent))
 		return answered(
 			ConsoleDeviceReadResult.Ok(
@@ -252,6 +255,17 @@ internal class SandboxDeviceGateway(
 		)
 	}
 
+	private fun cameraRead(): ConsoleDeviceReadResult = ConsoleDeviceReadResult.Camera(
+		state = DeviceLiveState(state = "off", readAt = System.currentTimeMillis()),
+		model = "C216(US)",
+		firmware = "1.0.4 Build 250208",
+		alias = "Sandbox camera",
+		motion = true,
+		person = true,
+		alarm = false,
+		sdCard = false,
+	)
+
 	/** Every second scan fails. */
 	override suspend fun scan(gatewayId: String): DeviceAnswer<ConsoleDeviceScanResult> {
 		pause(1_200)
@@ -260,7 +274,7 @@ internal class SandboxDeviceGateway(
 		if (plugs.scans % 2 == 0) {
 			return answered(ConsoleDeviceScanResult.Refused(refusal(Protocol.Wire.DeviceRefusalCode.DAEMON_AWAY)))
 		}
-		return answered(ConsoleDeviceScanResult.Ok(found + listOfNotNull(setUp()), nearby = nearbyOn(gatewayId), bluetooth = gatewayId != EMPTY_GATEWAY))
+		return answered(ConsoleDeviceScanResult.Ok(found + listOfNotNull(setUp(), setUpCamera()), nearby = nearbyOn(gatewayId), bluetooth = gatewayId != EMPTY_GATEWAY))
 	}
 
 	override suspend fun homeNetwork(gatewayId: String): DeviceAnswer<ConsoleDeviceHomeNetworkResult> {
@@ -274,6 +288,30 @@ internal class SandboxDeviceGateway(
 		plugs.records[mac]?.let { return answered(ConsoleDeviceAddResult.Refused(refusal(Protocol.Wire.DeviceRefusalCode.EXISTS, it))) }
 		plugs.revision += 1
 		val added = DeviceRecord(id = mac, name = name, kind = "switch", driver = "kasa", address = address, revision = 1L)
+		plugs.records[mac] = added
+		return answered(ConsoleDeviceAddResult.Ok(added))
+	}
+
+	override suspend fun addCamera(
+		gatewayId: String,
+		mac: String,
+		address: String,
+		name: String,
+		credential: DeviceCameraCredential,
+	): DeviceAnswer<ConsoleDeviceAddResult> {
+		trip()
+		val plugs = plugs(gatewayId)
+		plugs.records[mac]?.let { return answered(ConsoleDeviceAddResult.Refused(refusal(Protocol.Wire.DeviceRefusalCode.EXISTS, it))) }
+		plugs.revision += 1
+		val added = DeviceRecord(
+			id = mac,
+			name = name,
+			kind = "camera",
+			driver = "tapo",
+			address = address,
+			credential = "sandbox",
+			revision = 1L,
+		)
 		plugs.records[mac] = added
 		return answered(ConsoleDeviceAddResult.Ok(added))
 	}

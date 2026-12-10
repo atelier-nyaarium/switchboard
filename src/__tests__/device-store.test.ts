@@ -122,6 +122,24 @@ describe("device store", () => {
 		expect(store.list().revision).toBe(2);
 	});
 
+	it("replaces only a stored camera", () => {
+		const store = openDeviceStore(fresh());
+		store.add(addRequest("aa:bb:cc:dd:ee:ff"));
+		const fields = { address: "192.168.1.40", name: "Doorway", credential: "entry-2" };
+
+		expect(store.replaceCamera("aa:bb:cc:dd:ee:ff", fields)).toMatchObject({
+			stored: false,
+			code: "invalid",
+			record: { kind: "switch", revision: 1 },
+		});
+		expect(store.replaceCamera("11:22:33:44:55:66", fields)).toMatchObject({ stored: false, code: "not_found" });
+		store.addCamera({ mac: "11:22:33:44:55:66", address: "192.168.1.40", name: "Doorway", credential: "entry-1" });
+		expect(store.replaceCamera("11:22:33:44:55:66", fields)).toMatchObject({
+			stored: true,
+			record: { kind: "camera", credential: "entry-2", revision: 2 },
+		});
+	});
+
 	it("refuses a poisoned file whole and heals it on the next write", () => {
 		vi.spyOn(console, "error").mockImplementation(() => {});
 		const dataDir = fresh();

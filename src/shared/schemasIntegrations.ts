@@ -16,7 +16,7 @@ export const INTEGRATION_NEED_KINDS = ["secret"] as const;
 export type IntegrationNeedKind = (typeof INTEGRATION_NEED_KINDS)[number];
 
 /** Each has a renderer on the phone. */
-export const DEVICE_CAPABILITIES = ["switch", "schedule", "led", "clock", "cloud"] as const;
+export const DEVICE_CAPABILITIES = ["switch", "schedule", "led", "clock", "cloud", "camera"] as const;
 export type DeviceCapability = (typeof DEVICE_CAPABILITIES)[number];
 
 /** Danger draws red and confirms. */
@@ -27,6 +27,10 @@ export type ActTier = (typeof ACT_TIERS)[number];
 export const INTEGRATION_SETUP_KINDS = ["access_point"] as const;
 export type IntegrationSetupKind = (typeof INTEGRATION_SETUP_KINDS)[number];
 
+/** What a fresh device speaks on its own network; each has a driver on the phone. */
+export const INTEGRATION_SETUP_PROTOCOLS = ["kasa", "tapo_camera"] as const;
+export type IntegrationSetupProtocol = (typeof INTEGRATION_SETUP_PROTOCOLS)[number];
+
 export interface IntegrationNeed {
 	readonly key: string;
 	readonly kind: IntegrationNeedKind;
@@ -36,6 +40,7 @@ export interface IntegrationNeed {
 /** Done by the phone, which is near the device. */
 export interface IntegrationSetup {
 	readonly kind: IntegrationSetupKind;
+	readonly protocol: IntegrationSetupProtocol;
 	/** What a setup network's name starts with; the phone's picker matches it. */
 	readonly networkPrefix: string;
 	readonly needs: readonly IntegrationNeed[];
@@ -114,6 +119,7 @@ export const INTEGRATIONS = {
 		],
 		setup: {
 			kind: "access_point",
+			protocol: "kasa",
 			networkPrefix: "TP-LINK_Smart Plug_",
 			needs: [{ key: "wifi", kind: "secret", label: "Home WiFi password" }],
 		},
@@ -143,6 +149,21 @@ export const INTEGRATIONS = {
 			],
 			// The Wi-Fi hub.
 			unsupportedNames: ["Govee_H5151"],
+		},
+	},
+	tapo: {
+		group: "brand",
+		label: "Tapo",
+		discovery: "scan",
+		needs: [],
+		yields: "devices",
+		capabilities: ["camera"],
+		acts: [],
+		setup: {
+			kind: "access_point",
+			protocol: "tapo_camera",
+			networkPrefix: "Tapo_Cam_",
+			needs: [{ key: "wifi", kind: "secret", label: "Home WiFi password" }],
 		},
 	},
 	ifttt: {
