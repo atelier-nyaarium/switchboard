@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -61,6 +62,7 @@ import com.atelier_nyaarium.switchboard.detailOf
 import com.atelier_nyaarium.switchboard.cameraOf
 import com.atelier_nyaarium.switchboard.cameraPrivacyLine
 import com.atelier_nyaarium.switchboard.removeDeviceLine
+import com.atelier_nyaarium.switchboard.vaultEntryToDrop
 import com.atelier_nyaarium.switchboard.detailRetry
 import com.atelier_nyaarium.switchboard.homeDisplayUnit
 import com.atelier_nyaarium.switchboard.deviceRecord
@@ -142,22 +144,38 @@ internal fun AssistantDevicePage(repo: ChatRepository, gatewayId: String, device
 		}
 	}
 	if (removing && record != null) {
+		var dropVault by rememberSaveable(record.id) { mutableStateOf(true) }
+		val holdsVault = record.credential != null
 		ConfirmDialog(
 			title = "Remove ${record.name}?",
 			body = if (record.isSensor()) {
 				removeSensorLine(usesOf(gatewayId, state.gateways.listOn(gatewayId) { it.automations }) { usedBy(record.id, record.name, it) })
 			} else {
-				removeDeviceLine(record.kind)
+				removeDeviceLine(record.kind, holdsVault && dropVault)
 			},
 			confirmText = "Remove",
 			onConfirm = {
 				removing = false
+				val drop = dropVault
 				repo.command {
+					val removed = deviceOps.remove(gatewayId, record)
 					// Its numbers and devices leave the offer.
-					if (deviceOps.remove(gatewayId, record) is DeviceSaved.Stored) automationOps.refresh(gatewayId)
+					if (removed is DeviceSaved.Stored) automationOps.refresh(gatewayId)
+					vaultEntryToDrop(record, drop, removed)?.let { vaultOps.delete(it) }
 				}
 			},
 			onDismiss = { removing = false },
+			extra = if (!holdsVault) null else {
+				{
+					Row(
+						verticalAlignment = Alignment.CenterVertically,
+						modifier = Modifier.fillMaxWidth().clickable { dropVault = !dropVault },
+					) {
+						Checkbox(checked = dropVault, onCheckedChange = { dropVault = it })
+						Text("Also delete its vault entry")
+					}
+				}
+			},
 		)
 	}
 }

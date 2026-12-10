@@ -88,10 +88,19 @@ internal fun DevicesView.liveOf(id: String): DeviceLive? = devices[id]?.live
 internal fun DevicesView.cameraOf(id: String): CameraHeld? = devices[id]?.camera
 
 /** What removing a wired device leaves behind. */
-internal fun removeDeviceLine(kind: String): String = when (kind) {
-	Protocol.Wire.DeviceKind.CAMERA -> "Switchboard stops reading it. The camera keeps its password, which stays in your vault."
+internal fun removeDeviceLine(kind: String, dropsVault: Boolean): String = when (kind) {
+	Protocol.Wire.DeviceKind.CAMERA ->
+		if (dropsVault) {
+			"Switchboard stops reading it. The camera keeps its password, so reset it before setting it up again."
+		} else {
+			"Switchboard stops reading it. The camera keeps its password, which stays in your vault."
+		}
 	else -> "Switchboard stops controlling it. Its own schedule stays on the device."
 }
+
+/** The vault entry a removal takes with it: only once the Gateway let the device go. */
+internal fun vaultEntryToDrop(record: DeviceRecord, drop: Boolean, removed: DeviceSaved): String? =
+	record.credential?.takeIf { drop && removed is DeviceSaved.Stored }
 
 /** On means the lens is covered. */
 internal fun cameraPrivacyLine(state: String): String = when (state) {

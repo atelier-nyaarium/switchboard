@@ -109,6 +109,16 @@ class DeviceRulesTest {
 	}
 
 	@Test
+	fun `a removal takes a camera's vault entry only when asked and only once the Gateway let it go`() {
+		val camera = lamp.copy(kind = Protocol.Wire.DeviceKind.CAMERA, driver = "tapo", credential = "entry-1")
+
+		assertEquals("entry-1", vaultEntryToDrop(camera, drop = true, removed = DeviceSaved.Stored(null)))
+		assertNull(vaultEntryToDrop(camera, drop = false, removed = DeviceSaved.Stored(null)))
+		assertNull(vaultEntryToDrop(camera, drop = true, removed = DeviceSaved.Unanswered("no")))
+		assertNull(vaultEntryToDrop(lamp, drop = true, removed = DeviceSaved.Stored(null)))
+	}
+
+	@Test
 	fun `a camera's lens reads as watching only when the camera said so`() {
 		assertEquals("Lens covered", cameraPrivacyLine(Protocol.Wire.DeviceState.ON))
 		assertEquals("Watching", cameraPrivacyLine(Protocol.Wire.DeviceState.OFF))

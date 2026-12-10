@@ -632,11 +632,19 @@ fun ConfirmDialog(
 	onConfirm: () -> Unit,
 	onDismiss: () -> Unit,
 	confirmEnabled: Boolean = true,
+	extra: (@Composable () -> Unit)? = null,
 ) {
 	AlertDialog(
 		onDismissRequest = onDismiss,
 		title = { Text(title) },
-		text = body?.let { { Text(it) } },
+		text = if (body == null && extra == null) null else {
+			{
+				Column {
+					body?.let { Text(it) }
+					extra?.invoke()
+				}
+			}
+		},
 		confirmButton = { TextButton(onClick = hapticClick(onConfirm), enabled = confirmEnabled) { Text(confirmText) } },
 		dismissButton = { TextButton(onClick = hapticClick(onDismiss)) { Text("Cancel") } },
 	)
