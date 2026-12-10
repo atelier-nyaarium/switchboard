@@ -1,6 +1,6 @@
 {
 	"name": "switchboard",
-	"version": "8.14.92",
+	"version": "8.14.93",
 	"private": true,
 	"type": "module",
 	"scripts": {
